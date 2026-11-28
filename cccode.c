@@ -12,6 +12,7 @@
 #include "ccgen.h"
 #if !KCC_PHASE_GEN
 #include "cclate-v63h.h"
+#include "cclate-v63i.h"
 #else
 extern void kpcode_flush_v63h(int);
 #endif
@@ -659,129 +660,8 @@ flushcode(void)
 		p = &codes[i & (MAXCODE-1)];
 		q = &codes[(i+1) & (MAXCODE-1)];
 
-		/* Applying the exact signed-narrow extension idiom twice is also
-		** idempotent.  This is intentionally an exact six-instruction
-		** match: it needs no value tracking and cannot cross control flow.
-		**
-		**   TRNE R,sign       TRNE R,sign
-		**    TDOA R,[-width]   TDOA R,[-width]
-		**    ANDI R,width-1    ANDI R,width-1
-		*/
-		if (i + 5 < maxcode && !prevskips(p))
-		    {
-		    PCODE *a2, *a3, *b1, *b2, *b3;
-
-		    a2 = q;
-		    a3 = &codes[(i+2) & (MAXCODE-1)];
-		    b1 = &codes[(i+3) & (MAXCODE-1)];
-		    b2 = &codes[(i+4) & (MAXCODE-1)];
-		    b3 = &codes[(i+5) & (MAXCODE-1)];
-		    if (p->Pop == P_TRN+POF_ISSKIP+POS_SKPE
-		      && a2->Pop == P_TRO+POF_ISSKIP+POS_SKPA
-		      && a3->Pop == P_AND
-		      && b1->Pop == p->Pop && b2->Pop == a2->Pop
-		      && b3->Pop == a3->Pop
-		      && (p->Ptype & ~PTF_SKIPPED) == PTA_RCONST
-		      && (a2->Ptype & ~PTF_SKIPPED) == PTA_RCONST
-		      && (a3->Ptype & ~PTF_SKIPPED) == PTV_IMMED
-		      && (b1->Ptype & ~PTF_SKIPPED) == PTA_RCONST
-		      && (b2->Ptype & ~PTF_SKIPPED) == PTA_RCONST
-		      && (b3->Ptype & ~PTF_SKIPPED) == PTV_IMMED
-		      && p->Preg == a2->Preg && p->Preg == a3->Preg
-		      && p->Preg == b1->Preg && p->Preg == b2->Preg
-		      && p->Preg == b3->Preg
-		      && p->Pvalue == b1->Pvalue
-		      && a2->Pvalue == b2->Pvalue
-		      && a3->Pvalue == b3->Pvalue)
-			{
-			b1->Pop = P_NOP;
-			b2->Pop = P_NOP;
-			b3->Pop = P_NOP;
-			}
-		    }
 	if (q->Pop == P_JRST)
 	    optjrst(q);
-        /* Eliminate a dead register-copy temporary used only as the source
-        ** operand of the immediately following arithmetic/logical compare.
-        **
-        **     MOVE T,S
-        **     OP   R,T
-        **
-        ** becomes
-        **
-        **     OP   R,S
-        **
-        ** Do not do this when T is also R: in that case the MOVE replaces
-        ** the old destination value which OP may need.  This late fold is
-        ** deliberately adjacency-only and therefore needs no liveness state.
-        */
-        if (p->Pop == P_MOVE && p->Ptype == PTA_REGIS
-          && q->Ptype == PTA_REGIS && q->Pr2 == p->Preg
-          && q->Preg != p->Preg && !prevskips(p) && !prevskips(q))
-            {
-            switch (q->Pop & POF_OPCODE) {
-            case P_ADD:
-            case P_SUB:
-            case P_IMUL:
-            case P_AND:
-            case P_IOR:
-            case P_XOR:
-            case P_CAM:
-                q->Pr2 = p->Pr2;
-                p->Pop = P_NOP;
-                ++i;
-                continue;
-            default:
-                ;
-            }
-            }
-
-        /* A copied narrow signed value is commonly widened as
-        **
-        **     MOVE  T,S
-        **     TRNE  T,sign
-        **      TDOA T,[-width]
-        **      ANDI T,width-1
-        **
-        ** T remains live after the test, so the test-only copy fold below
-        ** must not discard the MOVE.  Replace the whole idiom instead with
-        ** an equally short, branchless sign extension.
-        */
-        if (i + 3 < maxcode && p->Pop == P_MOVE && p->Ptype == PTA_REGIS
-          && q->Pop == P_TRN+POF_ISSKIP+POS_SKPE
-          && q->Ptype == PTA_RCONST && q->Preg == p->Preg
-          && q->Pvalue > 0 && (q->Pvalue & (q->Pvalue - 1)) == 0
-          && !prevskips(p) && !prevskips(q)) {
-            PCODE *r3, *r4;
-            INT sign;
-            int shift;
-
-            r3 = &codes[(i+2) & (MAXCODE-1)];
-            r4 = &codes[(i+3) & (MAXCODE-1)];
-            sign = q->Pvalue;
-            if (r3->Pop == P_TRO+POF_ISSKIP+POS_SKPA
-              && (r3->Ptype & ~PTF_SKIPPED) == PTA_RCONST
-              && r3->Preg == p->Preg && r3->Pvalue == -(sign << 1)
-              && r4->Pop == P_AND
-              && (r4->Ptype & ~PTF_SKIPPED) == PTV_IMMED
-              && r4->Preg == p->Preg && r4->Pvalue == (sign << 1) - 1) {
-                shift = 35;
-                while (sign > 1) {
-                    sign >>= 1;
-                    --shift;
-                }
-                q->Pop = P_LSH;
-                q->Ptype = PTA_RCONST;
-                q->Pvalue = shift;
-                r3->Pop = P_ASH;
-                r3->Ptype = PTA_RCONST;
-                r3->Pvalue = -shift;
-                r4->Pop = P_NOP;
-                i += 2;
-                continue;
-            }
-        }
-
         /* Test instructions do not alter their AC operand.  A temporary
         ** copy used only to feed TRN/TLN can therefore be removed outright.
         ** Keep the copy when its AC is read again before being replaced.
@@ -800,36 +680,6 @@ flushcode(void)
             ++i;
             continue;
         }
-
-        /* Eliminate a constant temporary used only by the immediately
-        ** following operation.  KCC represents the resulting immediate
-        ** arithmetic/logical form by keeping the opcode and setting PTF_IMM.
-        **
-        **     MOVEI T,C
-        **     OP    R,T
-        **
-        ** becomes OP+I R,C.
-        */
-        if (p->Pop == P_MOVE && p->Ptype == PTV_IMMED
-          && q->Ptype == PTA_REGIS && q->Pr2 == p->Preg
-          && q->Preg != p->Preg && !prevskips(p) && !prevskips(q))
-            {
-            switch (q->Pop & POF_OPCODE) {
-            case P_ADD:
-            case P_SUB:
-            case P_IMUL:
-            case P_AND:
-            case P_IOR:
-            case P_XOR:
-                q->Ptype = PTV_IMMED;
-                q->Pvalue = p->Pvalue;
-                p->Pop = P_NOP;
-                ++i;
-                continue;
-            default:
-                ;
-            }
-            }
 
         /* Keep an index displacement in the final effective address. */
         {
@@ -873,30 +723,6 @@ flushcode(void)
                     continue;
                 }
             }
-            }
-
-        /* Fold a memory fetch consumed only by a following complement.
-        ** SETCM accepts the same ordinary effective-address forms as MOVE.
-        **
-        **     MOVE  T,M
-        **     SETCM R,T
-        **
-        ** becomes SETCM R,M.
-        */
-        if (p->Pop == P_MOVE && !prevskips(p) && !prevskips(q)
-          && q->Pop == P_SETCM && q->Ptype == PTA_REGIS
-          && q->Pr2 == p->Preg
-          && ((p->Ptype & PTF_ADRMODE) == PTA_MINDEXED
-           || (p->Ptype & PTF_ADRMODE) == PTA_RCONST))
-            {
-            q->Ptype = p->Ptype;
-            q->Pptr = p->Pptr;
-            q->Poffset = p->Poffset;
-            q->Pindex = p->Pindex;
-            q->Pbsize = p->Pbsize;
-            p->Pop = P_NOP;
-            ++i;
-            continue;
             }
 
         /* A copied address used only for the first half of a two-word
@@ -961,42 +787,6 @@ flushcode(void)
             }
         }
 
-		/* MOVE T,R followed by MOVEM T,M can store R directly.
-		** Effective-address evaluation precedes the store, so this remains
-		** valid even when R participates in M's address.
-		*/
-		if (p->Pop == P_MOVE && p->Ptype == PTA_REGIS
-		  && q->Pop == P_MOVEM && q->Preg == p->Preg
-		  /* AC10..AC14 may hold live register variables or incoming
-		  ** ABI parameters after this buffer flush.  The scan below
-		  ** cannot see a future use across the next call/label, so
-		  ** never discard a copy into a preserved register here.
-		  */
-		  && !Register_Preserve(p->Preg)
-		  && !prevskips(p) && !prevskips(q))
-		    {
-            /* Keep a copy whose value is still read before replacement. */
-            if (!reg_live_before_change(i + 2, p->Preg)) {
-                q->Preg = p->Pr2;
-                p->Pop = P_NOP;
-                ++i;
-                continue;
-            }
-		    }
-
-		/* AOS/SOS T,M followed by MOVE R,T can write R directly.
-		** AOS/SOS do not consume the old value of their AC field, so this
-		** is safe even when R participates in the effective address.
-		*/
-		if ((p->Pop == P_AOS || p->Pop == P_SOS)
-		  && q->Pop == P_MOVE && q->Ptype == PTA_REGIS
-		  && q->Pr2 == p->Preg && !prevskips(p) && !prevskips(q))
-		    {
-		    p->Preg = q->Preg;
-		    q->Pop = P_NOP;
-		    ++i;
-		    continue;
-		    }
 
 
 		}
@@ -1018,10 +808,7 @@ flushcode(void)
 
 #if !KCC_PHASE_GEN
         if (optobj)
-            for (i = mincode; i + 1 < maxcode; ++i)
-                if (late_pair_v63h(&codes[i & (MAXCODE-1)],
-                        &codes[(i+1) & (MAXCODE-1)]))
-                    ++i;
+            late_block_v63i(codes, mincode, maxcode, LATE_ALL_LIVE_V63I);
 #else
         if (optobj) kpcode_flush_v63h(1);
 #endif

@@ -1,4 +1,4 @@
-/* CCKGEN.C - compact native KIR2 -> KPCODEA driver. */
+/* CCKGEN.C - compact native KIR2 -> KPCODEB driver. */
 #include "cckir.h"
 #include <stdlib.h>
 #include <string.h>

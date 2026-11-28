@@ -1,4 +1,4 @@
-/* CCKOPT.C - minimal KPCODEA replay driver for the KOPT phase. */
+/* CCKOPT.C - minimal KPCODEB replay driver for the KOPT phase. */
 
 #include "ccsite.h"
 #include "cckpcode.h"
@@ -7,6 +7,7 @@
 #include "ccinitout-v63c.h"
 #include "ccpackedemit-v63d.h"
 #include "cclate-v63h.h"
+#include "cclate-v63i.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -144,13 +145,22 @@ replay(FILE *fp)
     /* KPCODE_MAX_RECORD_WORDS is 2048.  Do not place this fixed streaming
      * buffer on the small native process stack: KOPT is non-reentrant and
      * processes only one record at a time. */
-    static INT w[KPCODE_MAX_RECORD_WORDS];
+    /* A finalized block needs only short PCODE/symbol records. Reuse
+    ** the ordinary large record buffer for that block's storage. */
+    static union {
+        INT words[KPCODE_MAX_RECORD_WORDS];
+        struct {
+            INT words[32];
+            PCODE code[MAXCODE];
+        } block;
+    } storage;
+    INT *w;
+    unsigned int capacity;
     unsigned int kind, n;
     char *s;
     SYMBOL *sym;
     PCODE p;
-    PCODE pending;
-    int count = 0, active = 0, have = 0;
+    int count = 0, active = 0, i;
 
     if (kpcode_read_header(fp, &h) != 0)
         return -1;
@@ -159,7 +169,12 @@ replay(FILE *fp)
     symbol = &rootsym;
     globaltail = &rootsym;
 
-    while (kpcode_read_record(fp, &kind, w, KPCODE_MAX_RECORD_WORDS, &n) == 0) {
+    for (;;) {
+        w = active ? storage.block.words : storage.words;
+        capacity = active ? sizeof(storage.block.words)/sizeof(INT)
+            : KPCODE_MAX_RECORD_WORDS;
+        if (kpcode_read_record(fp, &kind, w, capacity, &n) != 0)
+            return -1;
         /* Only symbol metadata and instructions may occur within a
         ** finalized block; labels, text and fixed expansions are barriers. */
         if (active && kind != KPCODE_REC_PCODE &&
@@ -170,12 +185,14 @@ replay(FILE *fp)
         case KPCODE_REC_FLUSH_BEGIN:
             if (n || active || !optobj) return -1;
             active = 1;
-            count = have = 0;
+            count = 0;
             break;
         case KPCODE_REC_FLUSH_END:
             if (n || !active) return -1;
-            if (have) realcode(&pending);
-            active = have = 0;
+            late_block_v63i(storage.block.code, 0, count, LATE_ALL_LIVE_V63I);
+            for (i = 0; i < count; ++i)
+                realcode(&storage.block.code[i]);
+            active = 0;
             break;
         case KPCODE_REC_MODULE_BEGIN:
             if (n < 2U) return -1;
@@ -213,18 +230,8 @@ replay(FILE *fp)
             if (w[KPCODE_PCODE_SYMID] != 0 && sym == NULL) return -1;
             if (kpcode_decode_pcode(w, n, &p, sym) != 0) return -1;
             if (active) {
-                if (++count > MAXCODE) return -1;
-                if (have) {
-                    int pair = late_pair_v63h(&pending, &p);
-                    realcode(&pending);
-                    if (pair) {
-                        realcode(&p);
-                        have = 0;
-                        break;
-                    }
-                }
-                pending = p;
-                have = 1;
+                if (count >= MAXCODE) return -1;
+                storage.block.code[count++] = p;
             } else realcode(&p);
             break;
         case KPCODE_REC_PACKED_V63D:

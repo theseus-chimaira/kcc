@@ -1,0 +1,221 @@
+/* Finalized-block rewrites. The caller supplies all slots of one flush.
+** No allocator state or label manipulation is permitted here.
+**
+** Liveness is deliberately conservative: all ACs are live on exit
+** unless a caller has proved a narrower live-out mask. A local kill
+** is useful only before an intervening read or control-flow barrier.
+** Unknown operations and addresses which can alias AC memory are
+** barriers, not evidence that a temporary is dead.
+*/
+#ifndef CCLATE_V63I_H
+#define CCLATE_V63I_H
+
+#define LATE_ALL_LIVE_V63I 0177777U
+#define LATE_AT(b,i) (&(b)[(i) & (MAXCODE-1)])
+
+/* Recognize only operations whose AC effects are independent of target
+** expansion. An unconditional overwrite proves death; a skip, call,
+** jump, unknown operation or indirect address never proves it. */
+static int
+late_dead_v63i(PCODE *buf, int first, int end, int reg, unsigned liveout)
+{
+    PCODE *p;
+    int mode, op, kill;
+
+    if (reg < 1 || reg > R_MAXREG)
+        return 0;
+    for (; first < end; ++first) {
+        p = LATE_AT(buf, first);
+        if (p->Pop == P_NOP)
+            continue;
+        if (prevskips(p) || (p->Pop & ~POF_OPCODE) ||
+            (p->Ptype & PTF_IND))
+            return 0;
+        op = p->Pop;
+        mode = p->Ptype;
+        kill = 0;
+        switch (op) {
+        case P_MOVE: case P_MOVN: case P_MOVS: case P_HRRZ:
+        case P_HRLZ: case P_HLLZ: case P_SETCM:
+        case P_SETZ: case P_SETO:
+            kill = 1;
+            break;
+        case P_ADD: case P_SUB: case P_AND: case P_IOR:
+        case P_XOR: case P_IMUL: case P_LSH: case P_ASH:
+        case P_TLZ: case P_TRZ: case P_TLO: case P_TRO:
+            if (p->Preg == reg) return 0;
+            break;
+        default:
+            return 0;
+        }
+        switch (mode) {
+        case PTA_REGIS:
+            if (p->Pr2 == reg) return 0;
+            break;
+        case PTV_IMMED: case PTA_ONEREG:
+            break;
+        case PTA_RCONST:
+            /* Ordinary memory constants below 020 are AC addresses;
+            ** shift and test immediates do not reference memory. */
+            if (op != P_LSH && op != P_ASH && op != P_TLZ &&
+                op != P_TRZ && op != P_TLO && op != P_TRO &&
+                p->Pvalue == reg)
+                return 0;
+            break;
+        case PTA_MINDEXED:
+            if (p->Pindex == reg ||
+                (p->Pindex && p->Pindex != R_SP) ||
+                (!p->Pptr && !p->Pindex && p->Poffset < NREGS))
+                return 0;
+            break;
+        default:
+            return 0;
+        }
+        if (kill && p->Preg == reg)
+            return 1;
+    }
+    return !(liveout & (1U << reg));
+}
+
+/* The exact narrow signed-extension idiom is idempotent and can
+** be emitted as LSH/ASH. Check the masks as well as all three
+** skip slots; arbitrary TRNE/TDOA/AND sequences are not equivalent. */
+static int
+late_sign_v63i(PCODE *a, PCODE *b, PCODE *c)
+{
+    INT sign;
+
+    if (a->Pop != P_TRN+POF_ISSKIP+POS_SKPE ||
+        b->Pop != P_TRO+POF_ISSKIP+POS_SKPA ||
+        c->Pop != P_AND ||
+        a->Ptype != PTA_RCONST ||
+        b->Ptype != (PTA_RCONST | PTF_SKIPPED) ||
+        c->Ptype != (PTV_IMMED | PTF_SKIPPED) ||
+        a->Preg != b->Preg || a->Preg != c->Preg)
+        return 0;
+    sign = a->Pvalue;
+    if (sign <= 0 || sign > 0400000L || (sign & (sign-1)) ||
+        b->Pvalue != -(sign << 1) ||
+        c->Pvalue != (sign << 1)-1)
+        return 0;
+    return 1;
+}
+
+/* Return the number of consumed slots, or zero to try the pair pass. */
+static int
+late_local_v63i(PCODE *buf, int i, int end, unsigned liveout)
+{
+    PCODE *p = LATE_AT(buf, i);
+    PCODE *q = LATE_AT(buf, i+1);
+    PCODE *a, *b, *c;
+    int reg, shift, op;
+    INT sign;
+
+    if (i+5 < end && late_sign_v63i(p, q, LATE_AT(buf, i+2))) {
+        a = LATE_AT(buf, i+3);
+        b = LATE_AT(buf, i+4);
+        c = LATE_AT(buf, i+5);
+        if (late_sign_v63i(a, b, c) && a->Preg == p->Preg &&
+            a->Pvalue == p->Pvalue) {
+            a->Pop = b->Pop = c->Pop = P_NOP;
+        }
+    }
+
+    if (i+3 < end && p->Pop == P_MOVE && p->Ptype == PTA_REGIS &&
+        q->Preg == p->Preg &&
+        late_sign_v63i(q, LATE_AT(buf, i+2), LATE_AT(buf, i+3))) {
+        sign = q->Pvalue;
+        shift = 35;
+        while (sign > 1) {
+            sign >>= 1;
+            --shift;
+        }
+        q->Pop = P_LSH;
+        q->Pvalue = shift;
+        a = LATE_AT(buf, i+2);
+        a->Pop = P_ASH;
+        a->Ptype = PTA_RCONST;
+        a->Pvalue = -shift;
+        LATE_AT(buf, i+3)->Pop = P_NOP;
+        return 4;
+    }
+
+    if (prevskips(p) || prevskips(q))
+        return 0;
+
+    /* Only plain arithmetic/logical ops may substitute an E operand.
+    ** In particular a BOTH form would overwrite the new source AC. */
+    reg = p->Preg;
+    if (p->Pop == P_MOVE && q->Ptype == PTA_REGIS &&
+        q->Pr2 == reg && q->Preg != reg &&
+        (p->Ptype == PTA_REGIS || p->Ptype == PTV_IMMED)) {
+        op = q->Pop;
+        if ((op == P_ADD || op == P_SUB || op == P_IMUL ||
+            op == P_AND || op == P_IOR || op == P_XOR) &&
+            late_dead_v63i(buf, i+2, end, reg, liveout)) {
+            if (p->Ptype == PTA_REGIS)
+                q->Pr2 = p->Pr2;
+            else {
+                q->Ptype = PTV_IMMED;
+                q->Pvalue = p->Pvalue;
+            }
+            p->Pop = P_NOP;
+            return 2;
+        }
+    }
+
+    /* A complement can consume the original memory operand directly.
+    ** The temporary may be the complement destination itself. */
+    if (p->Pop == P_MOVE && q->Pop == P_SETCM &&
+        q->Ptype == PTA_REGIS && q->Pr2 == reg &&
+        ((p->Ptype & PTF_ADRMODE) == PTA_MINDEXED ||
+         (p->Ptype & PTF_ADRMODE) == PTA_RCONST) &&
+        (q->Preg == reg || late_dead_v63i(buf, i+2, end, reg, liveout))) {
+        q->Ptype = p->Ptype;
+        q->Pptr = p->Pptr;
+        q->Poffset = p->Poffset;
+        q->Pindex = p->Pindex;
+        q->Pbsize = p->Pbsize;
+        p->Pop = P_NOP;
+        return 2;
+    }
+
+    /* AOS/SOS can return directly to the new destination only if the
+    ** old AC is not observable afterwards. AC0 discards the result. */
+    if ((p->Pop == P_AOS || p->Pop == P_SOS) && reg &&
+        q->Pop == P_MOVE && q->Ptype == PTA_REGIS && q->Pr2 == reg &&
+        q->Preg && (q->Preg == reg ||
+            late_dead_v63i(buf, i+2, end, reg, liveout))) {
+        p->Preg = q->Preg;
+        q->Pop = P_NOP;
+        return 2;
+    }
+
+    /* A register store can use the original source only if the
+    ** destination EA does not use the removed temporary. */
+    if (p->Pop == P_MOVE && p->Ptype == PTA_REGIS &&
+        q->Pop == P_MOVEM && q->Preg == reg &&
+        q->Ptype == PTA_MINDEXED && q->Pindex != reg &&
+        (q->Pptr || q->Pindex == R_SP || q->Poffset >= NREGS) &&
+        late_dead_v63i(buf, i+2, end, reg, liveout)) {
+        q->Preg = p->Pr2;
+        p->Pop = P_NOP;
+        return 2;
+    }
+    return 0;
+}
+
+static void
+late_block_v63i(PCODE *buf, int first, int end, unsigned liveout)
+{
+    int i, n;
+
+    for (i = first; i+1 < end; ) {
+        n = late_local_v63i(buf, i, end, liveout);
+        if (!n)
+            n = late_pair_v63h(LATE_AT(buf,i), LATE_AT(buf,i+1)) ? 2 : 1;
+        i += n;
+    }
+}
+#undef LATE_AT
+#endif
