@@ -149,7 +149,7 @@ gccabi_dimode_encode_regs(int hi, int lo)
 extern SYMBOL *newlabel(void);		/* CCSYM */
 extern SYMBOL *vlabase_v11(SYMBOL *), *vlaboundsym_v11(TYPE *); /* CCDECL */
 extern NODE *vlaboundexpr_v11(TYPE *); /* CCDECL */
-extern SYMBOL *symfidstr(char *), *symgcreat(char *);
+extern SYMBOL *symfind(char *, int);
 extern int elembsize(TYPE *);			/* CCSYM */
 extern INT sizetype(TYPE *), sizeptobj(TYPE *);
 extern int cmptype(TYPE *, TYPE *);
@@ -1693,13 +1693,7 @@ gdimodehelper(VREG *r1, VREG *r2, int ts, int wantmod)
         name = wantmod ? "__kcc_umoddi3" : "__kcc_udivdi3";
     else
         name = wantmod ? "__kcc_moddi3" : "__kcc_divdi3";
-    s = symfidstr(name);
-    if (s == NULL)
-        {
-        s = symgcreat(name);
-        s->Sclass = SC_EXTREF;
-        }
-    ++s->Srefs;
+    s = symfind(name, SYM_GENREF);
     code6(P_PUSHJ, VR_SP, s);
     code8(P_ADJSP, VR_SP, -4);
     stackoffset -= 4;
@@ -1770,12 +1764,7 @@ gfp_intcast_call(VREG *r, TYPE *from, TYPE *to, int to_float)
     if (pair_in && lo != 2) code00(P_MOVE, 2, lo);
     flushcode();
     vrfree(r);
-    s = symfidstr((char *)name);
-    if (!s) {
-        s = symgcreat((char *)name);
-        s->Sclass = SC_EXTREF;
-    }
-    ++s->Srefs;
+    s = symfind((char *)name, SYM_GENREF);
     code6(P_PUSHJ, VR_SP, s);
     res = pair_out ? vrretdget() : vrretget();
     res->Vrtype = to;

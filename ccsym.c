@@ -661,11 +661,12 @@ symfind(char * str, int creatf)
     register SYMBOL *sym;
     int trunc;
     SYMBOL stmp;
+    INT match = creatf == SYM_GENREF ? SF_GENREF : 0;
 
     BUGMSG(("symfind \"%s\" %d\n", str, creatf))
 	trunc = idcpy(&stmp, str);		/* Set up, puts hash value in Svalue */
     for (sym = htable[(int) stmp.Svalue]; sym != NULL; sym = sym->Snhash)
-	if (((sym->Sflags&(SF_XLOCAL|(SF_OVCLS&~SF_MACRO))) == 0)
+	if (((sym->Sflags&(SF_XLOCAL|(SF_OVCLS&~SF_MACRO))) == match)
 	  && symcmp(sym, &stmp)
 	  && sym->Sclass != SC_UNDEF)
 	    {
@@ -679,6 +680,11 @@ symfind(char * str, int creatf)
 	if (!creatf)
 	    return NULL;
 	sym = symmk(&stmp, (int) stmp.Svalue, &symtail);/* Put on global list */
+        if (match) {
+            sym->Sclass = SC_EXTREF;
+            sym->Sflags = SF_GENREF;
+            sym->Srefs = 1;
+        }
 	}
     if (trunc)
 	note("Identifer truncated: %S", sym);

@@ -616,11 +616,36 @@ outdone (int mainf)
 static int
 outdecl (void)
 {
-    SYMBOL *s = symbol;		/* Start of global sym list */
-    int num = 0;
+    SYMBOL *s, *decl;
+    int generated;
 
-    while ((s = s->Snext) != NULL)
+    /* Backend runtime names are separate from parser scope. Merge their
+    ** references into an explicit external declaration/definition, if any,
+    ** before output. Internal-linkage names are distinct assembler names.
+    ** Emit source declarations first, then remaining generated references
+    ** in generation order, independent of the parser/backend phase split.
+    ** No sorting array or additional per-symbol storage is needed.
+    */
+    for (s = symbol->Snext; s != NULL; s = s->Snext) {
+        if (!(s->Sflags & SF_GENREF)) continue;
+        for (decl = symbol->Snext; decl != NULL; decl = decl->Snext) {
+            if (!(decl->Sflags & SF_GENREF)
+              && (decl->Sclass == SC_EXTREF || decl->Sclass == SC_XEXTREF
+                  || decl->Sclass == SC_EXTDEF)
+              && !strcmp(decl->Sname, s->Sname)) {
+                decl->Srefs += s->Srefs;
+                decl->Sflags |= s->Sflags & SF_ASMREF;
+                s->Srefs = 0;
+                break;
+            }
+        }
+    }
+    for (generated = 0; generated <= 1; ++generated)
+    for (s = symbol->Snext; s != NULL; s = s->Snext)
 	{
+        if (!!(s->Sflags & SF_GENREF) != generated
+          || (generated && s->Srefs == 0))
+            continue;
 	switch (s->Sclass)
 	    {
 	    default:
@@ -663,7 +688,7 @@ outdecl (void)
 	outmiref (s);
 	outnl ();
 	}
-    return num;
+    return 0;
 }
 
 /* MAKPREFILE - determines whether a prefix assembler file is needed

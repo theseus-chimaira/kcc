@@ -409,7 +409,10 @@ enum symbolspec {
 #define SF_ENUMUNSIGNED 04000000000L /* Enum tag: all enumerators nonnegative */
 #define SF_SCOPEALIAS ((INT)1 << 33) /* Parser-only local linkage binding */
 /* SC_EXTREF with SF_SCOPEALIAS uses Ssym for its linkage symbol. */
-#define SF_OVCLS (SF_MACRO|SF_MEMBER|SF_TAG|SF_LABEL)	/* All ov classes */
+/* Backend runtime references are assembler linkage names, not C declarations. */
+#define SF_GENREF 010000000000L
+#define SF_OVCLS (SF_MACRO|SF_MEMBER|SF_TAG|SF_LABEL|SF_GENREF)
+#define SYM_GENREF 2 /* symfind: find/create a backend runtime reference */
 
 
 #if 0
