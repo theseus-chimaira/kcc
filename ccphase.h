@@ -8,7 +8,7 @@
  * format byte (0..255) fits without translation while token spellings
  * remain ordinary source characters.
  *
- * Header: 'K' 'P' 'T' '5'
+ * Header: 'K' 'P' 'T' '6'
  *
  * Token record:
  *   token byte, 16-bit big-endian payload length, payload bytes.
@@ -16,6 +16,10 @@
  * T_FCONST payload is 13 octets: type, deferred diagnostic, hex flag,
  * then two unsigned 36-bit words, five octets each, most significant
  * first. No TYPE pointers or host floating values cross this boundary.
+ * T_ICONST payload: kind, diagnostic mask, five octets of value,
+ * five further octets of high word for LL/ULL, then original spelling.
+ * Narrow values use 36 bits; the wide low limb uses only 35.
+ * The spelling is retained for attribute alignment and diagnostics.
  * Location record:
  *   byte 255, 18-bit file line, 18-bit total line, 18-bit page,
  *   18-bit page line, 16-bit filename length, filename bytes.
@@ -25,7 +29,7 @@
 #define KCC_PHASE_MAGIC_0 'K'
 #define KCC_PHASE_MAGIC_1 'P'
 #define KCC_PHASE_MAGIC_2 'T'
-#define KCC_PHASE_MAGIC_3 '5'
+#define KCC_PHASE_MAGIC_3 '6'
 #define KCC_PHASE_LOCATION 255
 #define KCC_PHASE_MAX_PAYLOAD 65535U
 
@@ -36,5 +40,24 @@ struct kpt_float_v63k {
     int kind, status, hex;
     INT word[2];
 };
+
+enum {
+    KPT_INT_SIGNED, KPT_INT_UNSIGNED, KPT_INT_LONG, KPT_INT_ULONG,
+    KPT_INT_LL, KPT_INT_ULL
+};
+#define KPT_INT_TOOLONG 1
+#define KPT_INT_HEX 2
+#define KPT_INT_BINARY 4
+#define KPT_INT_BINDIGIT 8
+#define KPT_INT_OCTDIGIT 16
+#define KPT_INT_SUFFIX 32
+#define KPT_INT_FLOAT 64
+#define KPT_INT_OVERFLOW 128
+#define KPT_INT_PREFIX(kind) ((kind) >= KPT_INT_LL ? 12U : 7U)
+struct kpt_int_v63l {
+    int kind, status;
+    INT word[2];
+};
+extern void int_literal_v63l(char *, struct kpt_int_v63l *);
 
 #endif

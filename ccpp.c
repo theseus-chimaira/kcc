@@ -12,6 +12,7 @@
 #include "ccsrc.h"
 #include "ccchar.h"
 #include "cclex.h"
+#include "ccphase.h"
 #include <time.h>	/* Needed for __DATE__ and __TIME__ */
 #include <string.h>
 #include <stdlib.h>	/* calloc, free, atoi */
@@ -5343,6 +5344,7 @@ ppifskip(PPTOK *p)
 #define PP_LO ((unsigned INT)0377777777777ULL)
 #define PP_HI ((unsigned INT)0777777777777ULL)
 #define PP_U  ((unsigned INT)0400000000000ULL)
+#include "ccintlit-v63l.h"
 typedef struct { unsigned INT hi, lo; } PPVAL;
 
 static void
@@ -5472,7 +5474,6 @@ ppdiv(PPVAL *a, const PPVAL *b, int mod, int uns)
 static void
 ppifint(char *s, int *bad, PPVAL *v)
 {
-    unsigned INT part, lo, hi, carry;
     int base = 10, d, any = 0, us = 0, ls = 0;
     ppset(v,0,0,0);
     if (s == NULL) { *bad = 1; return; }
@@ -5490,17 +5491,7 @@ ppifint(char *s, int *bad, PPVAL *v)
         else if (c >= 'A' && c <= 'F') d = c-'A'+10;
         else break;
         if (d >= base) break;
-        part = (v->lo & 0777777UL)*base + d;
-        lo = part & 0777777UL;
-        part = (v->lo >> 18)*base + (part >> 18);
-        lo |= (part & 0377777UL) << 18;
-        carry = part >> 17;
-        part = (v->hi & 0777777UL)*base + carry;
-        hi = part & 0777777UL;
-        part = (v->hi >> 18)*base + (part >> 18);
-        if (part >> 18) *bad = 1;
-        v->hi = hi | ((part & 0777777UL) << 18);
-        v->lo = lo;
+        if (int_acc_v63l(&v->hi, &v->lo, base, d)) *bad = 1;
         any = 1; ++s;
     }
     while (*s) {

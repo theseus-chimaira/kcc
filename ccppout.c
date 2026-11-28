@@ -70,25 +70,52 @@ put_location(FILE *fp)
     return putchars(fp, inpfname, n);
 }
 
+static int
+putword_v63l(FILE *fp, unsigned INT word)
+{
+    int shift;
+    for (shift=32;shift>=0;shift-=8)
+        if (putbyte(fp, word>>shift)) return -1;
+    return 0;
+}
+
+/* Narrow integer records need only one target word. */
+static int
+put_integer_v63l(FILE *fp)
+{
+    struct kpt_int_v63l lit;
+    unsigned int n, prefix;
+    char *s = curval.cp;
+
+    if (!s || !*s) return -1;
+    n = (unsigned int)strlen(s);
+    int_literal_v63l(s, &lit);
+    prefix = KPT_INT_PREFIX(lit.kind);
+    if (n > KCC_PHASE_MAX_PAYLOAD - prefix ||
+        putbyte(fp, T_ICONST) || put16(fp, n+prefix) ||
+        putbyte(fp, lit.kind) || putbyte(fp, lit.status) ||
+        putword_v63l(fp, (unsigned INT)lit.word[0]) ||
+        (lit.kind >= KPT_INT_LL &&
+         putword_v63l(fp, (unsigned INT)lit.word[1])))
+        return -1;
+    return putchars(fp, s, n);
+}
+
 /* Store target words in five octets (only four bits in the first).
 ** Carry the lexical diagnostic rather than reporting it here. */
 static int
 put_float_v63k(FILE *fp)
 {
     struct kpt_float_v63k lit;
-    int i, shift;
-    unsigned INT word;
+    int i;
 
     fp_literal_v63k(curval.cp, &lit);
     if (putbyte(fp, T_FCONST) || put16(fp, KPT_FP_BYTES) ||
         putbyte(fp, lit.kind) || putbyte(fp, lit.status) ||
         putbyte(fp, lit.hex))
         return -1;
-    for (i=0;i<2;++i) {
-        word=(unsigned INT)lit.word[i];
-        for (shift=32;shift>=0;shift-=8)
-            if (putbyte(fp, word>>shift)) return -1;
-    }
+    for (i=0;i<2;++i)
+        if (putword_v63l(fp, (unsigned INT)lit.word[i])) return -1;
     return 0;
 }
 
@@ -99,6 +126,7 @@ put_token(FILE *fp, int tok)
     unsigned int n;
 
     if (tok == T_FCONST) return put_float_v63k(fp);
+    if (tok == T_ICONST) return put_integer_v63l(fp);
     s = NULL;
     if (token_has_text(tok))
         s = curval.cp;

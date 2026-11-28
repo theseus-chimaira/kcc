@@ -1600,7 +1600,7 @@ module_loop:
     /*
      * Split native KCPP stops at the cooked preprocessor-token boundary.
      * Diagnostics stay on stderr/outmsgs.  An explicit -o names the binary
-     * KPT5 stream directly; stdout remains the hosted/test fallback.
+     * KPT6 stream directly; stdout remains the hosted/test fallback.
      */
     {
     FILE *ppout = stdout;

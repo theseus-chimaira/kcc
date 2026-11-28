@@ -42,7 +42,6 @@ static int strctok(char *), skipgnuattr(void), skipcxxattr(void),
 	attralignval(char *), gnuattrname(char *, char *);
 static long gnuattr_pending;
 static int gnusize_pending;
-static char *stripintseps(char *, char *, int);
 char ra_expr;
 
 /* Globals used */
@@ -604,7 +603,12 @@ skipgnuattr(void)
 	else if (t == T_ICONST && depth == 3 && inaligned
 	      && curval.cp != NULL)
 	    {
-	    align = attralignval(curval.cp);
+	#if KCC_PHASE_CORELIKE
+    align = attralignval(curval.cp +
+        KPT_INT_PREFIX((unsigned char)curval.cp[0]));
+#else
+    align = attralignval(curval.cp);
+#endif
 	    if (align > 0)
 		{
 		gnuattr_pending &= ~(SF_ALIGN2 | SF_ALIGN4);
@@ -672,26 +676,6 @@ skipcxxattr(void)
 	}
 }
 
-static char *
-stripintseps(char * src, char * buf, int siz)
-{
-    char *d = buf;
-
-    while (*src && siz > 1)
-	{
-	if (*src != '\'')
-	    {
-	    *d++ = *src;
-	    --siz;
-	    }
-	++src;
-	}
-    *d = '\0';
-    if (*src)
-	error("Integer constant too long");
-    return buf;
-}
-
 static int
 zerotok(void)
 {
@@ -744,118 +728,6 @@ strctok(char * s)
     return token = T_SCONST;
 }
 
-#define WD36MASK ((unsigned long long)0777777777777ULL)
-#define DIMODE_LO35MASK ((unsigned long long)0377777777777ULL)
-
-#ifdef __COMPILER_KCC__
-static void
-widefromull(unsigned long long acc, INT *hi, INT *lo)
-{
-    constant.cwide = 1;
-    *lo = (INT)(acc & DIMODE_LO35MASK);
-    *hi = (INT)((acc >> 35) & WD36MASK);
-    constant.cvalue = *lo;
-    constant.chi = *hi;
-}
-
-static unsigned long long
-parsewide_decimal(char *cp)
-{
-    unsigned long long acc = 0;
-
-    while (isdigit(*cp))
-        {
-        acc = acc * 10ULL + (unsigned long long)(*cp - '0');
-        cp++;
-        }
-    return acc;
-}
-
-static unsigned long long
-parsewide_hex(char *cp)
-{
-    unsigned long long acc = 0;
-    int c;
-
-    while (isxdigit(c = *cp))
-        {
-        acc = (acc << 4) + (unsigned long long)toint((char)c);
-        cp++;
-        }
-    return acc;
-}
-
-static unsigned long long
-parsewide_binary(char *cp)
-{
-    unsigned long long acc = 0;
-
-    while (*cp == '0' || *cp == '1')
-        {
-        acc = (acc << 1) + (unsigned long long)(*cp - '0');
-        cp++;
-        }
-    return acc;
-}
-#else
-/*
-** Accumulate a target 71-bit integer without requiring a host integer wider
-** than 64 bits.  The low target word has 35 value bits and the high word 36.
-** Bases accepted by C integer tokens are at most 16, so each individual
-** multiply fits comfortably in hosted unsigned INT.
-*/
-static int
-wideaccum(INT *hip, INT *lop, int base, int digit)
-{
-    unsigned INT hi, lo, prod, carry;
-
-    hi = (unsigned INT)*hip;
-    lo = (unsigned INT)*lop;
-    prod = lo * (unsigned INT)base + (unsigned INT)digit;
-    carry = prod >> 35;
-    lo = prod & (unsigned INT)DIMODE_LO35MASK;
-    prod = hi * (unsigned INT)base + carry;
-    if (prod > (unsigned INT)WD36MASK)
-        return 0;
-    *hip = (INT)prod;
-    *lop = (INT)lo;
-    return 1;
-}
-
-static int
-parsewide_words(char *cp, int base, INT *hip, INT *lop)
-{
-    INT hi, lo;
-    int c, digit, ok;
-
-    hi = lo = 0;
-    ok = 1;
-    while ((c = *cp) != 0)
-        {
-        if (base == 16)
-            {
-            if (!isxdigit(c))
-                break;
-            digit = toint((char)c);
-            }
-        else
-            {
-            if (!isdigit(c))
-                break;
-            digit = c - '0';
-            if (digit >= base)
-                break;
-            }
-        if (!wideaccum(&hi, &lo, base, digit))
-            ok = 0;
-        cp++;
-        }
-    *hip = hi;
-    *lop = lo;
-    return ok;
-}
-#endif
-
 static int
 dzerotok(void)
 {
@@ -864,237 +736,61 @@ dzerotok(void)
     return token = T_FCONST;
 }
 
-/* TRINTCON() - Transform PP-number integer constant
-*/
-#define SIGN ((unsigned INT)1<<(TGSIZ_LONG-1))
-#define MAXPOSLONG ((INT)((~(unsigned INT)0)>>1))
+/* Read a canonical target word from the octet-oriented stream. */
+#if KCC_PHASE_CORELIKE
+static INT
+lex_word_v63l(const unsigned char *p)
+{
+    unsigned INT v = 0;
+    int i;
+    for (i=0;i<5;++i) v=(v<<8)|*p++;
+    return (INT)v;
+}
+#endif
 
+/* Bind the pointer-free descriptor and issue diagnostics only when
+** the integer is actually consumed. Keep the spelling for aligned
+** attributes, which deliberately use their own historical grammar. */
 static int
 trintcon(void)
 {
-    register char *cp;
-    register int c;
-    register INT v = 0;
-    int ovfl = 0;
-    char sepbuf[256];
-    char *numstart;
+    struct kpt_int_v63l lit;
+    char *spelling;
+    int flags;
 
-    if ((cp = curval.cp) == 0)
-	{
-	int_error("trintcon: no str");
-	return zerotok();
-	}
-    cp = stripintseps(cp, sepbuf, sizeof(sepbuf));
-    numstart = cp;
-
-    if ((c = *cp) == '0')		/* Octal/Hex prefix? */
-	{
-	c = *++cp;
-	if (c == 'x' || c == 'X')	/* Hex (base 16) */
-	    {
-	    if (isxdigit(c = *++cp))  /* must have at least one hex digit */
-		{
-		v = toint((char) c);			// FW KCC-NT
-		while (isxdigit(c = *++cp))
-		    {
-		    if (v & ((unsigned INT)017 << (TGSIZ_LONG-4)))
-			ovfl++;
-		    v = ((unsigned INT)v << 4) + toint((char) c); // FW KCC-NT
-		    }
-		}
-	    else
-		error("Illegal hex const %s", curval.cp);
-	    }
-	else if (c == 'b' || c == 'B')	/* Binary (base 2), C23/GNU */
-	    {
-	    c = *++cp;
-	    if (c == '0' || c == '1')
-		{
-		v = c - '0';
-		while ((c = *++cp) == '0' || c == '1')
-		    {
-		    if (v & ((unsigned INT)01 << (TGSIZ_LONG-1)))
-			ovfl++;
-		    v = ((unsigned INT)v << 1) + c - '0';
-		    }
-		}
-	    else
-		error("Illegal binary const %s", curval.cp);
-	    if (isdigit(c))
-		{
-		error("Binary constant cannot have digits other than 0 or 1");
-		return zerotok();
-		}
-	    }
-	else			/* Octal (base 8) */
-	    {
-	    while (isodigit(c))
-		{
-		if (v & ((unsigned INT)07 << (TGSIZ_LONG-3)))
-		    ovfl++;
-		v = ((unsigned INT)v << 3) + c - '0';
-		c = *++cp;
-		}
-	    if (isdigit(c))		/* Helpful msg for common error */
-		{
-		error("Octal constant cannot have '8' or '9'");
-		return zerotok();
-		}
-	    }
-	constant.ctype = (v&SIGN) ? uinttype : inttype;	/* Set right type */
-	}
-    else				/* Decimal (base 10) */
-	{
-	v = c - '0';
-	while (isdigit(c = *++cp))
-	    {
-	    if (v < ((MAXPOSLONG-9)/10))
-		v = v*10 + c - '0';	/* Can't overflow, do it fast */
-	    else			/* Slow unsigned multiply loop */
-		{
-		unsigned INT pv, uv = v;
-		do
-		    {
-		    pv = uv;			/* Remember prev value */
-		    uv = uv*10 + c - '0';
-		    if (uv/10 != pv)
-			++ovfl;	/* If cannot recover, ovflw */
-		    }
-		while (isdigit(c = *++cp))
-		    ;
-		v = uv;
-		break;
-		}
-	    }
-	constant.ctype = (v&SIGN) ? ulongtype:inttype;	/* Set right type */
-	}
-
-    /* Fix up result by checking suffixes and deciding type to use.
-    ** Must use first of the types that can represent the value:
-    ** Decimal:	int, long, ulong
-    ** Oct/Hex:	int, uint, long, ulong
-    **  U     :	uint, ulong
-    **	L     : long, ulong
-    **  UL    : ulong
-    **
-    ** Since for the PDP-10 int and long are the same size, this basically
-    ** just amounts to deciding whether signed or unsigned is appropriate.
-    **	If sign bit set, unsigned type can hold value.
-    **	If overflow is set, no type can hold value, use largest.
-    *
-    *  And now, specifically to please the Plum Hall validation suite:
-    *  Recognize and complain when an integer constant is suffixed with
-    *  a floating constant suffix (as opposed to a random character).
-    *				  MVS, CSI, 6/27/90
-    */
-
-    constant.cwide = 0;
-    constant.chi = 0;
-
-    if (c)
-	{
-	if ((c = toupper((char) c)) == 'L')	// FW KCC-NT
-	    {
-	    if (!*++cp)
-		constant.ctype = (ovfl||(v&SIGN)) ? ulongtype:longtype;
-	    else if (toupper(*cp) == 'L')
-		{
-		++cp;
-		if (!*cp)
-		    constant.ctype = (ovfl||(v&SIGN)) ? ulonglongtype:longlongtype;
-		else if (toupper(*cp) == 'U' && !*++cp)
-		    constant.ctype = ulonglongtype;
-		else
-		    c = -1;
-		}
-	    else if (toupper(*cp++) == 'U')
-		constant.ctype = ulongtype;
-	    else
-		c = -1;		/* Bad */
-	    }
-	else if (c == 'U')
-	    {
-	    if (!*++cp)
-		constant.ctype = (ovfl) ? ulongtype : uinttype;
-	    else if (toupper(*cp) == 'L')
-		{
-		++cp;
-		if (!*cp)
-		    constant.ctype = ulongtype; /* UL is unsigned regardless of value. */
-		else if (toupper(*cp) == 'L' && !*++cp)
-		    constant.ctype = ulonglongtype;
-		else
-		    c = -1;
-		}
-	    else
-		c = -1;		/* Bad */
-	    }
-	else if (c == 'F')
-	    {
-	    error("Invalid floating point constant");
-	    constant.cvalue = v;
-	    return token = T_FCONST;
-	    }
-	else
-	    c = -1;			/* Bad */
-
-	if (c < 0 || *cp)		/* Bad if flag set or anything left */
-	    error("Bad integer constant suffix");
-	}
-
-    if (constant.ctype == longlongtype || constant.ctype == ulonglongtype)
-	{
-	char *start = numstart;
-#ifdef __COMPILER_KCC__
-	unsigned long long acc;
-
-	if (*start == '0' && (start[1] == 'x' || start[1] == 'X'))
-	    acc = parsewide_hex(start + 2);
-	else if (*start == '0' && (start[1] == 'b' || start[1] == 'B'))
-	    acc = parsewide_binary(start + 2);
-	else if (*start == '0')
-	    {
-	    unsigned long long uv = 0;
-	    char *dp = start;
-
-	    while (isodigit(*dp))
-		uv = (uv << 3) + (unsigned long long)(*dp++ - '0');
-	    acc = uv;
-	    }
-	else
-	    acc = parsewide_decimal(start);
-	widefromull(acc, &constant.chi, &constant.cvalue);
+#if KCC_PHASE_CORELIKE
+    const unsigned char *p = (const unsigned char *)curval.cp;
+    lit.kind = p[0];
+    lit.status = p[1];
+    lit.word[0] = lex_word_v63l(p+2);
+    lit.word[1] = lit.kind >= KPT_INT_LL ? lex_word_v63l(p+7) : 0;
+    spelling = curval.cp + KPT_INT_PREFIX(lit.kind);
 #else
-	{
-	INT hi, lo;
-	int base, ok;
-
-	if (*start == '0' && (start[1] == 'x' || start[1] == 'X'))
-	    { base = 16; start += 2; }
-	else if (*start == '0' && (start[1] == 'b' || start[1] == 'B'))
-	    { base = 2; start += 2; }
-	else if (*start == '0')
-	    base = 8;
-	else
-	    base = 10;
-	ok = parsewide_words(start, base, &hi, &lo);
-	if (!ok)
-	    error("Integer constant overflow");
-	constant.cwide = 1;
-	constant.chi = hi & (INT)WD36MASK;
-	constant.cvalue = lo & (INT)DIMODE_LO35MASK;
-	}
+    spelling = curval.cp;
+    int_literal_v63l(spelling, &lit);
 #endif
-	}
-    else
-	{
-	if (ovfl)
-	    {
-	    error("Integer constant overflow");
-	    constant.ctype = ulongtype;
-	    }
-	constant.cvalue = v;
-	}
+    flags = lit.status;
+    if (flags & KPT_INT_TOOLONG) error("Integer constant too long");
+    if (flags & KPT_INT_HEX) error("Illegal hex const %s", spelling);
+    if (flags & KPT_INT_BINARY) error("Illegal binary const %s", spelling);
+    if (flags & KPT_INT_BINDIGIT)
+        error("Binary constant cannot have digits other than 0 or 1");
+    if (flags & KPT_INT_OCTDIGIT)
+        error("Octal constant cannot have '8' or '9'");
+    if (flags & KPT_INT_SUFFIX) error("Bad integer constant suffix");
+    if (flags & KPT_INT_FLOAT) error("Invalid floating point constant");
+    if (flags & KPT_INT_OVERFLOW) error("Integer constant overflow");
+    switch (lit.kind) {
+    case KPT_INT_UNSIGNED: constant.ctype = uinttype; break;
+    case KPT_INT_LONG: constant.ctype = longtype; break;
+    case KPT_INT_ULONG: constant.ctype = ulongtype; break;
+    case KPT_INT_LL: constant.ctype = longlongtype; break;
+    case KPT_INT_ULL: constant.ctype = ulonglongtype; break;
+    default: constant.ctype = inttype; break;
+    }
+    constant.cwide = lit.kind >= KPT_INT_LL;
+    constant.chi = lit.word[1];
+    constant.cvalue = lit.word[0];
     return token = T_ICONST;
 }
 
@@ -1108,17 +804,11 @@ trfltcon(void)
     struct kpt_float_v63k lit;
 #if KCC_PHASE_CORELIKE
     const unsigned char *p = (const unsigned char *)curval.cp;
-    int i, j;
-    unsigned INT v;
-
-    lit.kind = *p++;
-    lit.status = *p++;
-    lit.hex = *p++;
-    for (i=0;i<2;++i) {
-        v=0;
-        for (j=0;j<5;++j) v=(v<<8)|*p++;
-        lit.word[i]=(INT)v;
-    }
+    lit.kind = p[0];
+    lit.status = p[1];
+    lit.hex = p[2];
+    lit.word[0] = lex_word_v63l(p+3);
+    lit.word[1] = lex_word_v63l(p+8);
 #else
     fp_literal_v63k(curval.cp, &lit);
 #endif

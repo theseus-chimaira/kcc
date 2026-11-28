@@ -4,6 +4,7 @@
 #include "cclex.h"
 #include "ccphase.h"
 #include <stdlib.h>
+#include <string.h>
 
 extern SYMBOL *symfind(char *, int);
 
@@ -108,7 +109,7 @@ ppinit(void)
     d = getbyte(in);
     if (a != KCC_PHASE_MAGIC_0 || b != KCC_PHASE_MAGIC_1 ||
         c != KCC_PHASE_MAGIC_2 || d != KCC_PHASE_MAGIC_3)
-        jerr("Input is not a KCC KPT5 preprocessor stream");
+        jerr("Input is not a KCC KPT6 preprocessor stream");
 }
 
 int
@@ -127,7 +128,7 @@ nextpp(void)
     }
 
     /* T_EOF is a terminal lexer state, not merely another record.  Native
-     * DAIMOS files contain complete 36-bit words, so a byte-oriented KPT5
+     * DAIMOS files contain complete 36-bit words, so a byte-oriented KPT6
      * stream can have up to three zero padding bytes after its final record.
      * Parsers are allowed to request EOF repeatedly; never expose that
      * physical container padding as token data. */
@@ -173,6 +174,18 @@ nextpp(void)
              (unsigned char)tokbuf[3] > 017 ||
              (unsigned char)tokbuf[8] > 017))
             jerr("Corrupt floating token in KCC preprocessor stream");
+
+        if (tag == T_ICONST) {
+            unsigned int kind, prefix;
+            kind = (unsigned char)tokbuf[0];
+            prefix = KPT_INT_PREFIX(kind);
+            if (kind > KPT_INT_ULL || n <= prefix ||
+                (unsigned char)tokbuf[2] >
+                    (kind >= KPT_INT_LL ? 7 : 017) ||
+                (kind >= KPT_INT_LL && (unsigned char)tokbuf[7] > 017) ||
+                strlen(tokbuf+prefix) != n-prefix)
+                jerr("Corrupt integer token in KCC preprocessor stream");
+        }
 
         curpp = tag;
         curptr = NULL;
