@@ -1,4 +1,4 @@
-/* CCKOPT.C - minimal KPCODE9 replay driver for the KOPT phase. */
+/* CCKOPT.C - minimal KPCODEA replay driver for the KOPT phase. */
 
 #include "ccsite.h"
 #include "cckpcode.h"
@@ -6,6 +6,7 @@
 #include "ccasemit-v63b.h"
 #include "ccinitout-v63c.h"
 #include "ccpackedemit-v63d.h"
+#include "cclate-v63h.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -148,6 +149,8 @@ replay(FILE *fp)
     char *s;
     SYMBOL *sym;
     PCODE p;
+    PCODE pending;
+    int count = 0, active = 0, have = 0;
 
     if (kpcode_read_header(fp, &h) != 0)
         return -1;
@@ -157,7 +160,23 @@ replay(FILE *fp)
     globaltail = &rootsym;
 
     while (kpcode_read_record(fp, &kind, w, KPCODE_MAX_RECORD_WORDS, &n) == 0) {
+        /* Only symbol metadata and instructions may occur within a
+        ** finalized block; labels, text and fixed expansions are barriers. */
+        if (active && kind != KPCODE_REC_PCODE &&
+            kind != KPCODE_REC_SYMBOL && kind != KPCODE_REC_SYMBOL_LINK &&
+            kind != KPCODE_REC_FLUSH_END)
+            return -1;
         switch (kind) {
+        case KPCODE_REC_FLUSH_BEGIN:
+            if (n || active || !optobj) return -1;
+            active = 1;
+            count = have = 0;
+            break;
+        case KPCODE_REC_FLUSH_END:
+            if (n || !active) return -1;
+            if (have) realcode(&pending);
+            active = have = 0;
+            break;
         case KPCODE_REC_MODULE_BEGIN:
             if (n < 2U) return -1;
             debcsi = (int)w[0];
@@ -193,7 +212,20 @@ replay(FILE *fp)
                 ? getsym((unsigned int)w[KPCODE_PCODE_SYMID]) : NULL;
             if (w[KPCODE_PCODE_SYMID] != 0 && sym == NULL) return -1;
             if (kpcode_decode_pcode(w, n, &p, sym) != 0) return -1;
-            realcode(&p);
+            if (active) {
+                if (++count > MAXCODE) return -1;
+                if (have) {
+                    int pair = late_pair_v63h(&pending, &p);
+                    realcode(&pending);
+                    if (pair) {
+                        realcode(&p);
+                        have = 0;
+                        break;
+                    }
+                }
+                pending = p;
+                have = 1;
+            } else realcode(&p);
             break;
         case KPCODE_REC_PACKED_V63D:
             if (n != PACKED_RECORD_WORDS_V63D || packed_emit_v63d(w) != 0)

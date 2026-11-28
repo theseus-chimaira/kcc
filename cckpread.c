@@ -1,4 +1,4 @@
-/* CCKPREAD.C - bounded KPCODE9 stream reader */
+/* CCKPREAD.C - bounded KPCODEA stream reader */
 
 #include "cckpcode.h"
 #include <string.h>

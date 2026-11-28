@@ -1,4 +1,4 @@
-/* CCKPWRITE.C - bounded KPCODE9 stream writer */
+/* CCKPWRITE.C - bounded KPCODEA stream writer */
 
 #include "cckpcode.h"
 #include <string.h>

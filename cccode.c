@@ -10,6 +10,11 @@
 
 #include "cc.h"
 #include "ccgen.h"
+#if !KCC_PHASE_GEN
+#include "cclate-v63h.h"
+#else
+extern void kpcode_flush_v63h(int);
+#endif
 #include <string.h>		/* For memcpy, memcmp */
 #include <stdlib.h>		/* for calloc() */
 
@@ -654,21 +659,6 @@ flushcode(void)
 		p = &codes[i & (MAXCODE-1)];
 		q = &codes[(i+1) & (MAXCODE-1)];
 
-		/* Idempotent bit clearing is sometimes requested independently by
-		** two DImode normalization paths.  An immediately repeated TLZ on
-		** the same AC with the same mask cannot change the value again.
-		*/
-		if (p->Pop == P_TLZ && q->Pop == P_TLZ
-		  && (p->Ptype & ~PTF_SKIPPED) == PTA_RCONST
-		  && (q->Ptype & ~PTF_SKIPPED) == PTA_RCONST
-		  && p->Preg == q->Preg && p->Pvalue == q->Pvalue
-		  && !prevskips(p) && !prevskips(q))
-		    {
-		    q->Pop = P_NOP;
-		    ++i;
-		    continue;
-		    }
-
 		/* Applying the exact signed-narrow extension idiom twice is also
 		** idempotent.  This is intentionally an exact six-instruction
 		** match: it needs no value tracking and cannot cross control flow.
@@ -711,18 +701,6 @@ flushcode(void)
 		    }
 	if (q->Pop == P_JRST)
 	    optjrst(q);
-		if (p->Pop == P_MOVE && q->Pop == P_AND
-		  && p->Preg == q->Preg && !prevskips(p) && !prevskips(q)
-		  && q->Ptype == (PTA_RCONST+PTF_IMM)
-		  && q->Pvalue == ((INT)0777777000000))
-		    {
-		    p->Pop = P_HLLZ;
-		    q->Pop = P_NOP;
-		    ++i;
-		    continue;
-		    }
-
-
         /* Eliminate a dead register-copy temporary used only as the source
         ** operand of the immediately following arithmetic/logical compare.
         **
@@ -983,78 +961,6 @@ flushcode(void)
             }
         }
 
-        /* Adjacent register copies form one double-word copy.  The target
-        ** expansion already handles overlapping pairs on machines without
-        ** native DMOVE, so this does not require extra allocation state.
-        */
-        if (tgmachuse.dmovx
-          && p->Pop == P_MOVE && q->Pop == P_MOVE
-          && !prevskips(p) && !prevskips(q)
-          && p->Ptype == PTA_REGIS && q->Ptype == PTA_REGIS
-          && q->Preg == p->Preg + 1 && q->Pr2 == p->Pr2 + 1) {
-            p->Pop = P_DMOVE;
-            q->Pop = P_NOP;
-            ++i;
-            continue;
-        }
-
-        /* A reverse-ordered adjacent load can also use native DMOVE.
-        ** Keep this target-specific: on PDP-6/KA10, preserving the scalar
-        ** order gives the older peephole passes more useful opportunities.
-        */
-        if (tgmachuse.dmovx
-          && p->Pop == P_MOVE && q->Pop == P_MOVE
-          && !prevskips(p) && !prevskips(q)
-          && p->Ptype == PTA_MINDEXED && q->Ptype == PTA_MINDEXED
-          && p->Preg == q->Preg + 1 && p->Pptr == q->Pptr
-          && p->Pindex == q->Pindex && p->Poffset == q->Poffset + 1
-          && q->Pindex != q->Preg && q->Pindex != p->Preg) {
-            q->Pop = P_DMOVE;
-            p->Pop = P_NOP;
-            ++i;
-            continue;
-        }
-
-		/* Adjacent full-word pairs are native double-word transfers.
-		** On PDP-6/KA10 CCOUT expands these back into two ordered MOVEs;
-		** KI10 and later can use DMOVE/DMOVEM directly.
-		*/
-		if ((p->Pop == P_MOVE || p->Pop == P_MOVEM)
-		  && q->Pop == p->Pop && !prevskips(p) && !prevskips(q)
-		  && p->Ptype == PTA_MINDEXED && q->Ptype == PTA_MINDEXED
-		  && q->Preg == p->Preg + 1 && p->Pptr == q->Pptr
-		  && p->Pindex == q->Pindex && q->Poffset == p->Poffset + 1)
-		    {
-		    p->Pop = (p->Pop == P_MOVE) ? P_DMOVE : P_DMOVEM;
-		    q->Pop = P_NOP;
-		    ++i;
-		    continue;
-		    }
-
-		/* Reuse an immediately preceding full-word load of the same
-		** address.  Volatile accesses flush the peephole buffer, so they
-		** cannot reach this fold.
-		*/
-		if (p->Pop == P_MOVE && p->Ptype == PTA_MINDEXED
-		  && q->Ptype == PTA_MINDEXED && sameaddr(p, q, 0)
-		  && !prevskips(p) && !prevskips(q))
-		    {
-		    switch (q->Pop) {
-		    case P_MOVE:
-		    case P_ADD:
-		    case P_SUB:
-		    case P_IMUL:
-		    case P_AND:
-		    case P_IOR:
-		    case P_XOR:
-			q->Ptype = PTA_REGIS;
-			q->Pr2 = p->Preg;
-			break;
-		    default:
-			;
-		    }
-		    }
-
 		/* MOVE T,R followed by MOVEM T,M can store R directly.
 		** Effective-address evaluation precedes the store, so this remains
 		** valid even when R participates in M's address.
@@ -1092,19 +998,7 @@ flushcode(void)
 		    continue;
 		    }
 
-		/* MOVE/HRRZ R,X followed by LSH R,18 is exactly HRLZ R,X.
-		** Do this only here, after the ordinary halfword-store peepholes
-		** have finished, so it cannot hide an HRLM opportunity.
-		*/
-		if ((p->Pop == P_MOVE || p->Pop == P_HRRZ)
-		  && q->Pop == P_LSH && p->Preg == q->Preg
-		  && !prevskips(p) && !prevskips(q)
-		  && q->Ptype == PTA_RCONST && q->Pvalue == 022)
-		    {
-		    p->Pop = P_HRLZ;
-		    q->Pop = P_NOP;
-		    ++i;
-		    }
+
 		}
 
 	/* Keep arithmetic cleanup before realcode/foldtrna: newskip can
@@ -1122,6 +1016,15 @@ flushcode(void)
 		    p->Pop = P_NOP;
 		}
 
+#if !KCC_PHASE_GEN
+        if (optobj)
+            for (i = mincode; i + 1 < maxcode; ++i)
+                if (late_pair_v63h(&codes[i & (MAXCODE-1)],
+                        &codes[(i+1) & (MAXCODE-1)]))
+                    ++i;
+#else
+        if (optobj) kpcode_flush_v63h(1);
+#endif
 	prvskip = (previous && isskip(previous->Pop))	/* If prev was skip, */
 			? PTF_SKIPPED : 0;	/* remember fact for newcode */
 
@@ -1129,6 +1032,10 @@ flushcode(void)
 	    realcode(&codes[(mincode++)&(MAXCODE-1)]);
 	while (mincode < maxcode)
 	    ;
+
+#if KCC_PHASE_GEN
+        if (optobj) kpcode_flush_v63h(0);
+#endif
 
 #if DEBUG_KCC		/* 5/91 KCC size */
 	if (debpho)

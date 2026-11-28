@@ -5,17 +5,17 @@
 #include "ccgen.h"
 
 /*
- * KPCODE9 - versioned machine-oriented stream between KGEN and KOPT.
+ * KPCODEA - versioned machine-oriented stream between KGEN and KOPT.
  *
  * The logical unit is one 36-bit PDP-10 word.  The hosted transport stores
  * each word in five octets (high four bits first); native word-stream I/O can
  * later replace only these transport helpers without changing record layout.
  */
-#define KPCODE_MAGIC "KPCODE9"
+#define KPCODE_MAGIC "KPCODEA"
 #define KPCODE_MAGIC_BYTES 7
-/* v9 adds contiguous initializer bit runs. Prior records retain
+/* v10 adds explicit finalized instruction blocks. Prior records retain
 ** their existing layouts, including canonical target floating words. */
-#define KPCODE_VERSION 9
+#define KPCODE_VERSION 10
 #define KPCODE_INT_CHUNKS 4
 #define KPCODE_WORD_MASK ((unsigned INT)0777777777777)
 
