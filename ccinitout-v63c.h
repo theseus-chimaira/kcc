@@ -9,7 +9,8 @@ enum init_kind_v63c {
     INIT_WORD_V63C = 1,
     INIT_BYTE_V63C,
     INIT_PREFIX_V63C,
-    INIT_ZERO_WORDS_V63C
+    INIT_ZERO_WORDS_V63C,
+    INIT_BITS_V63G
 };
 
 enum init_prefix_v63c {
@@ -21,10 +22,67 @@ enum init_prefix_v63c {
 #if !KCC_PHASE_GEN
 extern void outstr(char *), outnum(INT), outnl(void), outmiref(SYMBOL *);
 
+static int init_emit_v63c(int, int, int, INT);
+static int init_diff_v63c(SYMBOL *, SYMBOL *, int);
+
+/* Emit a contiguous field or a zero-filled run. The value carries at
+** most one target word; a wider run is zero-extended, never shifted
+** by more than the native word width. The caller supplies the initial
+** bit position and previous assembler byte width. */
+static int
+init_bits_v63g(int state, int bits, unsigned INT value,
+    SYMBOL *left, SYMBOL *right)
+{
+    int pos = state >> 6;
+    int width = state & 077;
+    int take, shift, mode;
+    unsigned INT fragment;
+
+    if (pos > TGSIZ_WORD || pos < 0 || width < 1 ||
+        width > TGSIZ_WORD || bits <= 0 ||
+        bits > 0777777L * TGSIZ_WORD)
+        return -1;
+    while (bits) {
+        if (!pos) {
+            outnl();
+            pos = TGSIZ_WORD;
+        }
+        /* Leave the last word pending for the producer's layout state.
+        ** Compress only complete, strictly preceding zero words. */
+        if (!left && !value && pos == TGSIZ_WORD && bits > TGSIZ_WORD) {
+            INT words = (bits - 1) / TGSIZ_WORD;
+            if (init_emit_v63c(INIT_ZERO_WORDS_V63C, 0, 0, words) != 0)
+                return -1;
+            bits -= words * TGSIZ_WORD;
+        }
+        take = bits;
+        if (!left && take > TGSIZ_CHAR) take = TGSIZ_CHAR;
+        if (take > pos) take = pos;
+        shift = bits - take;
+        fragment = left || shift >= TGSIZ_WORD ? 0 :
+            (value >> shift) & (((unsigned INT)1 << take) - 1);
+        mode = pos == TGSIZ_WORD ? INIT_FIRST_V63C :
+            width == take ? INIT_SAME_V63C : INIT_CHANGE_V63C;
+        if (left) {
+            if (init_emit_v63c(INIT_PREFIX_V63C, mode, take, 0) != 0 ||
+                init_diff_v63c(left, right, shift) != 0)
+                return -1;
+        } else if (init_emit_v63c(INIT_BYTE_V63C, mode, take,
+                (INT)fragment) != 0)
+            return -1;
+        pos -= take;
+        width = take;
+        bits -= take;
+    }
+    return ferror(out) ? -1 : 0;
+}
+
 static int
 init_emit_v63c(int kind, int mode, int size, INT value)
 {
     switch (kind) {
+    case INIT_BITS_V63G:
+        return init_bits_v63g(mode, size, (unsigned INT)value, NULL, NULL);
     case INIT_WORD_V63C:
         if (mode || size) return -1;
         outstr(asmdialect == ASM_GAS ? "\t.word " : "\t");

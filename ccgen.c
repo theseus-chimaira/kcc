@@ -78,7 +78,6 @@ static INT  gizconst(NODE *);
 
 static void gizlist(NODE *, TYPE *, SYMBOL *);
 static int gizpackedtype(TYPE *);
-static INT gizpackedbytes(TYPE *);
 static INT gizpackedbits(TYPE *);
 static void gizpacked(NODE *, TYPE *, SYMBOL *);
 static void gizpackedscalar(NODE *, TYPE *, SYMBOL *);
@@ -2043,23 +2042,10 @@ static int
 gizpackedtype(TYPE *t)
 {
     if (t == NULL) return 0;
-    if (tispacked(t) && (t->Tspec == TS_STRUCT || t->Tspec == TS_UNION)) return 1;
+    if (tispacked(t)) return 1;
     if (t->Tspec == TS_ARRAY)
         return tisinteg(t->Tsubt) || gizpackedtype(t->Tsubt);
     return 0;
-}
-
-/* GIZPACKEDBYTES - exact number of 9-bit C address units occupied by a
-** packed initializer object.
-*/
-static INT
-gizpackedbytes(TYPE *t)
-{
-    if (t == NULL) return 0;
-    if (tispacked(t) && (t->Tspec == TS_STRUCT || t->Tspec == TS_UNION)) return t->Tbytes;
-    if (t->Tspec == TS_ARRAY)
-        return t->Tsize * gizpackedbytes(t->Tsubt);
-    return (tbitsize(t) + TGSIZ_CHAR - 1) / TGSIZ_CHAR;
 }
 
 /* GIZPACKEDBITS - exact number of bits emitted for one packed object.
@@ -2074,37 +2060,38 @@ gizpackedbits(TYPE *t)
 
     if (t == NULL) return 0;
     if (tisbitf(t)) return tbitsize(t);
-    if (tispacked(t) && (t->Tspec == TS_STRUCT || t->Tspec == TS_UNION))
-        return t->Tbytes * TGSIZ_CHAR;
+    if (tispacked(t)) return t->Tbytes * TGSIZ_CHAR;
     if (t->Tspec == TS_ARRAY)
         return t->Tsize * gizpackedbits(t->Tsubt);
     bits = tbitsize(t);
     return ((bits + TGSIZ_CHAR - 1) / TGSIZ_CHAR) * TGSIZ_CHAR;
 }
 
-/* GIZPACKEDPUTBITS - append an exact bit string to the current packed
-** initializer stream.  OUTBYTE cannot itself span a 36-bit word boundary,
-** so split the value at both the current word boundary and 9-bit chunks.
-** Bits are emitted most-significant first, matching the PDP-10 packed
-** member load/store paths.
-*/
+/* Emit a complete contiguous bit run at the final output stage.
+** Track only its final layout in KGEN. The last fragment is bounded
+** by the last word and by the native C-byte width. */
+static void init_bits_record_v63g(int, int, INT);
+
+static void
+init_advance_v63g(int bits, int chunk)
+{
+    INT extent, words;
+    int last;
+
+    extent = (INT)bits + TGSIZ_WORD - bpos;
+    words = (extent - 1) / TGSIZ_WORD;
+    locctr += words;
+    bpos = TGSIZ_WORD - (int)(extent - words * TGSIZ_WORD);
+    last = words ? TGSIZ_WORD - bpos : bits;
+    bsiz = (last - 1) % chunk + 1;
+}
+
 static void
 gizpackedputbits(unsigned INT v, int bits)
 {
-    int take, shift;
-    unsigned INT mask, frag;
-
-    while (bits > 0) {
-        if (bpos <= 0) wdalign();
-        take = bits;
-        if (take > TGSIZ_CHAR) take = TGSIZ_CHAR;
-        if (take > bpos) take = bpos;
-        shift = bits - take;
-        mask = ((unsigned INT)1 << take) - 1;
-        frag = (v >> shift) & mask;
-        outbyte((INT)frag, take);
-        bits -= take;
-    }
+    if (bits <= 0) return;
+    init_bits_record_v63g((bpos << 6) | bsiz, bits, (INT)v);
+    init_advance_v63g(bits, TGSIZ_CHAR);
 }
 
 /* A wide field is a contiguous physical stream, not the two-word
@@ -2200,7 +2187,7 @@ gizpacked(NODE *n, TYPE *t, SYMBOL *s)
 
         if (q != NULL && q->Nop != N_IZLIST) {
             int_error("gizpacked: array izer not list %N", q);
-            outzbs(gizpackedbytes(t));
+            gizpackedputbits(0, (int)gizpackedbits(t));
             return;
         }
         if (q && q->Nleft && q->Nleft->Nop == N_SCONST) {
@@ -2231,7 +2218,7 @@ gizpacked(NODE *n, TYPE *t, SYMBOL *s)
                 gizpacked(q->Nleft, et, s);
                 q = q->Nright;
             } else
-                outzbs(gizpackedbytes(et));
+                gizpackedputbits(0, (int)gizpackedbits(et));
         }
         if (q != NULL)
             int_error("gizpacked: too many array initializers %N", q);
@@ -2244,7 +2231,7 @@ gizpacked(NODE *n, TYPE *t, SYMBOL *s)
     }
     if (n != NULL && n->Nop != N_IZLIST) {
         int_error("gizpacked: struct izer not list %N", n);
-        outzbs(t->Tbytes);
+        gizpackedputbits(0, t->Tbytes * TGSIZ_CHAR);
         return;
     }
 
@@ -2253,7 +2240,7 @@ gizpacked(NODE *n, TYPE *t, SYMBOL *s)
         sm = (q != NULL && q->Nizmem != NULL)
              ? q->Nizmem : t->Tsmtag->Ssmnext;
         if (sm == NULL) {
-            outzbs(t->Tbytes);
+            gizpackedputbits(0, t->Tbytes * TGSIZ_CHAR);
             return;
         }
         if (q != NULL)
@@ -2438,6 +2425,12 @@ init_labeldiff_v63c(SYMBOL *left, SYMBOL *right, int shift)
 }
 #endif
 
+static void
+init_bits_record_v63g(int state, int bits, INT value)
+{
+    init_data_v63c(INIT_BITS_V63G, state, bits, value);
+}
+
 /* OUTVAL - Output value in either byte or word mode. */
 static void
 outval(INT v)
@@ -2498,13 +2491,23 @@ outdiff_v61o(NODE *n, int shift)
 static void
 outdiffbits_v61o(NODE *n, int bits)
 {
-    while (bits > 0) {
-        int take = bpos ? bpos : TGSIZ_WORD;
-        if (take > bits) take = bits;
-        bits -= take;
-        outbyteprefix_v61o(take);
-        outdiff_v61o(n, bits);
+    SYMBOL *left, *right;
+    int state;
+
+    if (bits <= 0) return;
+    left = n->Nleft->Nxfsym;
+    right = n->Nright->Nxfsym;
+    state = (bpos << 6) | bsiz;
+#if KCC_PHASE_GEN
+    {
+        extern void kpcode_initdiff_run_v63g(SYMBOL *, SYMBOL *, int, int);
+        kpcode_initdiff_run_v63g(left, right, state, bits);
     }
+#else
+    if (init_bits_v63g(state, bits, 0, left, right) != 0)
+        jerr("Cannot emit initializer label difference run");
+#endif
+    init_advance_v63g(bits, TGSIZ_WORD);
 }
 
 #if 0	/* 5/91 KCC size */
