@@ -1202,7 +1202,9 @@ foldplus(struct pcode * p)
 		    break;			/* (ie undo what unsetz did) */
 		    }
 	    /* Previous instr should now be a P_MOVEI */
-		switch ((int) q->Pvalue)
+		/* Compare the complete target word, not a host-width int.
+		** A large constant must not masquerade as -1, 0 or 1. */
+		switch (q->Pvalue)
 		    {
 		    case -1:
 			q->Pop = P_NOP;		/* fold:  P_MOVNI R,1 */
