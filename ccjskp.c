@@ -1084,7 +1084,7 @@ unjump(label lab)
 int
 foldtrna(PCODE *p)
 {
-    PCODE *q, *a;
+    PCODE *q, *a, *b;
 
     if (p == NULL
       || p->Pop != P_TRN+POF_ISSKIP+POS_SKPA
@@ -1097,15 +1097,15 @@ foldtrna(PCODE *p)
 
     /* Check hazards before newskip(a), which MUTATES the following MOVE.
      * A rejected fold must leave every instruction unchanged. */
-    for (q = before(p); q != NULL; q = before(q))
+    for (b = before(p); b != NULL; b = before(b))
 	{
-	if (q->Pop == P_NOP)
+	if (b->Pop == P_NOP)
 	    continue;
 	/* A preceding SKIP controls whether this TRNA executes.  Folding
 	 * TRNA/JRST/MOVE across that chain may leave its replacement MOVE
 	 * unguarded and reverse a compound conditional return.  Keep the
 	 * original four-instruction sequence in this case. */
-	if (isskip(q->Pop) || (q->Pop & POF_OPCODE) == P_CAM)
+	if (isskip(b->Pop) || (b->Pop & POF_OPCODE) == P_CAM)
 	    return 0;
 	break;
 	}

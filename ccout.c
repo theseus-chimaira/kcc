@@ -1084,6 +1084,17 @@ realcode (PCODE *p)
 
     typ = (p->Ptype &~ PTF_SKIPPED);	/* Get sanitized addressing type */
 
+    /* v63f: final self-copy cleanup belongs to output, before DMOVE
+    ** expansion.  Retain skipped slots and opcodes with side effects
+    ** (in particular SKIP); -n must emit the original instructions.
+    ** This consumes one PCODE only, including fixed-record expansions,
+    ** and never joins instructions across a record or label boundary.
+    */
+    if (optobj && !prevskips(p) && typ == PTA_REGIS
+      && (p->Pop == P_MOVE || p->Pop == P_DMOVE)
+      && p->Preg == p->Pr2)
+        return;
+
     switch (p->Pop & POF_OPCODE)
 	{
 
