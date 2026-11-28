@@ -117,4 +117,47 @@ int_literal_v63l(char *spelling, struct kpt_int_v63l *lit)
         lit->kind = base == 10 ? KPT_INT_ULONG : KPT_INT_UNSIGNED;
     lit->word[0] = (INT)v;
 }
+/* Historical aligned() prefix parser. It intentionally differs
+** from the integer suffix grammar. Values greater than four need
+** only preserve the first value that exceeds four (at most 79). */
+int
+attralign_v63m(char *cp)
+{
+    int base, c, d, v;
+
+    if (cp == NULL || *cp == '\0')
+	return 0;
+    base = 10;
+    if (*cp == '0')
+	{
+	++cp;
+	if (*cp == 'x' || *cp == 'X')
+	    {
+	    base = 16;
+	    ++cp;
+	    }
+	else
+	    base = 8;
+	}
+    v = 0;
+    while ((c = (unsigned char)*cp) != '\0')
+	{
+	if (c >= '0' && c <= '9')
+	    d = c - '0';
+	else if (c >= 'a' && c <= 'f')
+	    d = c - 'a' + 10;
+	else if (c >= 'A' && c <= 'F')
+	    d = c - 'A' + 10;
+	else
+	    break;
+	if (d >= base)
+	    break;
+	v = v * base + d;
+	if (v > 4)
+	    return v;
+	++cp;
+	}
+    return v;
+}
+
 #endif

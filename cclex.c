@@ -436,45 +436,6 @@ spcident(char * to, char * frm, int cnt)
 }
 
 
-static int
-attralignval(char *cp)
-{
-    int base, c, d, v;
-
-    if (cp == NULL || *cp == '\0')
-	return 0;
-    base = 10;
-    if (*cp == '0')
-	{
-	++cp;
-	if (*cp == 'x' || *cp == 'X')
-	    {
-	    base = 16;
-	    ++cp;
-	    }
-	else
-	    base = 8;
-	}
-    v = 0;
-    while ((c = (unsigned char)*cp) != '\0')
-	{
-	if (c >= '0' && c <= '9')
-	    d = c - '0';
-	else if (c >= 'a' && c <= 'f')
-	    d = c - 'a' + 10;
-	else if (c >= 'A' && c <= 'F')
-	    d = c - 'A' + 10;
-	else
-	    break;
-	if (d >= base)
-	    break;
-	v = v * base + d;
-	if (v > 4)
-	    return v;
-	++cp;
-	}
-    return v;
-}
 
 static int
 gnuattrname(char *name, char *plain)
@@ -604,10 +565,9 @@ skipgnuattr(void)
 	      && curval.cp != NULL)
 	    {
 	#if KCC_PHASE_CORELIKE
-    align = attralignval(curval.cp +
-        KPT_INT_PREFIX((unsigned char)curval.cp[0]));
+    align = (unsigned char)curval.cp[2];
 #else
-    align = attralignval(curval.cp);
+    align = attralign_v63m(curval.cp);
 #endif
 	    if (align > 0)
 		{
@@ -762,8 +722,8 @@ trintcon(void)
     const unsigned char *p = (const unsigned char *)curval.cp;
     lit.kind = p[0];
     lit.status = p[1];
-    lit.word[0] = lex_word_v63l(p+2);
-    lit.word[1] = lit.kind >= KPT_INT_LL ? lex_word_v63l(p+7) : 0;
+    lit.word[0] = lex_word_v63l(p+3);
+    lit.word[1] = lit.kind >= KPT_INT_LL ? lex_word_v63l(p+8) : 0;
     spelling = curval.cp + KPT_INT_PREFIX(lit.kind);
 #else
     spelling = curval.cp;

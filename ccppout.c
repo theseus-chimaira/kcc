@@ -88,12 +88,13 @@ put_integer_v63l(FILE *fp)
     char *s = curval.cp;
 
     if (!s || !*s) return -1;
-    n = (unsigned int)strlen(s);
     int_literal_v63l(s, &lit);
+    n = lit.status & KPT_INT_SPELLING ? (unsigned int)strlen(s) : 0;
     prefix = KPT_INT_PREFIX(lit.kind);
     if (n > KCC_PHASE_MAX_PAYLOAD - prefix ||
         putbyte(fp, T_ICONST) || put16(fp, n+prefix) ||
         putbyte(fp, lit.kind) || putbyte(fp, lit.status) ||
+        putbyte(fp, attralign_v63m(s)) ||
         putword_v63l(fp, (unsigned INT)lit.word[0]) ||
         (lit.kind >= KPT_INT_LL &&
          putword_v63l(fp, (unsigned INT)lit.word[1])))
