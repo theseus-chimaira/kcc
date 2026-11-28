@@ -3658,6 +3658,7 @@ primary(void)
 			*/
 			    note("Call to undeclared function %S", s);
 			    d.Sclass = SC_EXTREF;
+			    d.Sflags = 0; /* No explicit function attributes. */
 			    d.Stype = findftype(inttype, (TYPE *)NULL);
 			    s = funchk(0, SC_EXTREF, &d, s);
                             declared = d.Stype;
