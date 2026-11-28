@@ -10,6 +10,10 @@
 
 #include "cc.h"
 #include "ccchar.h"
+#include "ccphase.h"
+#if !KCC_PHASE_CORELIKE
+#include "ccfloatlit-v63k.h"
+#endif
 #include "cclex.h"	/* Get stuff shared with CCINP */
 #include <stddef.h>	/* ptrdiff_t */
 int strcmp (const char *, const char *);
@@ -1096,185 +1100,45 @@ trintcon(void)
 
 /* TRFLTCON() - Transform floating-point PP-number constant
 */
-/* A fixed decimal grid retains every possible D-format rounding boundary:
-** the smallest relevant midpoint has denominator 2^190. 198 decimal
-** fractional places suffice, with a sticky bit for all remaining digits.
-** Five integer limbs cover the target's 39-digit maximum magnitude.
-** Each base-10^9 limb and twice that limb fit in a native word.
-*/
-#define FPDECBASE 1000000000UL
-#define FPDECFRAC 22
-#define FPDECLIMBS 27
-
-static int
-fp_decimal_nonzero(const unsigned INT *a)
-{
-    int i;
-    for (i=0;i<FPDECLIMBS;++i) if (a[i]) return 1;
-    return 0;
-}
-
-/* Return the integer carry from doubling the fixed decimal grid. */
-static unsigned
-fp_decimal_double(unsigned INT *a)
-{
-    unsigned INT x;
-    unsigned carry=0;
-    int i;
-    for (i=0;i<FPDECLIMBS;++i) {
-        x=a[i]*2+carry;
-        carry=x>=FPDECBASE;
-        a[i]=carry?x-FPDECBASE:x;
-    }
-    return carry;
-}
-
-static int
-fp_decimal_half(unsigned INT *a)
-{
-    unsigned carry=0, next;
-    int i;
-    for (i=FPDECLIMBS-1;i>=0;--i) {
-        next=(unsigned)(a[i]&1);
-        a[i]=(a[i]>>1)+(carry?FPDECBASE/2:0);
-        carry=next;
-    }
-    return carry;
-}
-
-/* Parse a positive literal. Unary minus is evaluated separately.
-** Scan the exponent before converting digits, so very long tokens
-** with compensating exponents need no large temporary allocation.
-*/
+/* Split lexing consumes the canonical KPT5 target image. Integrated
+** lexing uses the same conversion code on the original spelling. */
 static int
 trfltcon(void)
 {
-    char *start=curval.cp, *p=start, *end, *q;
-    INT exponent=0, before=0, digits=0, first=-1, position;
-    int hex=0, dot=0, c, negexp=0, single=0, digit, e, i, sticky=0;
-    unsigned long long f=0;
-    unsigned INT a[FPDECLIMBS];
-    if (p[0]=='0' && (p[1]=='x'||p[1]=='X')) {
-        hex=1; p+=2; start=p;
-        if (!CSTD_HAS(CSTD_C99)) {
-            error("Hexadecimal floating constants require C99");
-            return dzerotok();
-        }
-    }
-    for (;;) {
-        c=*p;
-        if (c=='.' && !dot) { dot=1; ++p; continue; }
-        if (!(hex?isxdigit(c):isdigit(c))) break;
-        digit=hex?toint((char)c):c-'0';
-        if (digit && first<0) first=digits;
-        ++digits;
-        if (!dot) ++before;
-        ++p;
-    }
-    end=p;
-    if (!digits) goto bad;
-    if ((hex && (*p=='p'||*p=='P')) ||
-        (!hex && (*p=='e'||*p=='E'))) {
-        ++p;
-        if (*p=='+'||*p=='-') negexp=*p++=='-';
-        if (!isdigit(*p)) goto bad;
-        while (isdigit(*p)) {
-            /* Saturate beyond any possible source-token compensation.
-            ** The token itself is bounded by the compiler's input arena. */
-            if (exponent<100000000L)
-                exponent=exponent*10+(*p-'0');
-            ++p;
-        }
-    } else if (hex) goto bad;
-    if (negexp) exponent=-exponent;
-    constant.ctype=dbltype;
-    if (*p=='f'||*p=='F') { constant.ctype=flttype; single=1; ++p; }
-    else if (*p=='l'||*p=='L') { constant.ctype=lngdbltype; ++p; }
-    if (*p) goto bad;
-    constant.Cfpwords[0]=constant.Cfpwords[1]=0;
-    if (first<0) return token=T_FCONST;
+    struct kpt_float_v63k lit;
+#if KCC_PHASE_CORELIKE
+    const unsigned char *p = (const unsigned char *)curval.cp;
+    int i, j;
+    unsigned INT v;
 
-    if (hex) {
-        int nbits=0, guard=0;
-        /* Leading nonzero digit establishes the exact binary exponent.
-        ** Retain 62 bits, the first discarded bit and sticky. */
-        for (q=start;q<end;++q) {
-            if (*q=='.') continue;
-            digit=toint(*q);
-            for (i=3;i>=0;--i) {
-                c=(digit>>i)&1;
-                if (!nbits && !c) continue;
-                if (!nbits) {
-                    position=4*(before-first-1)+i+1+exponent+128;
-                    if (position>255) goto overflow;
-                    if (position<0) return token=T_FCONST;
-                    e=(int)position;
-                }
-                if (nbits<62) f=(f<<1)|c;
-                else if (nbits==62) guard=c;
-                else sticky|=c;
-                if (nbits<63) ++nbits;
-            }
-        }
-        while (nbits<62) { f<<=1; ++nbits; }
-        fp_pack_v62c(constant.Cfpwords,f,e,0,single,
-            guard?(sticky?1:0):(sticky?-1:-2),0);
-        return token=T_FCONST;
+    lit.kind = *p++;
+    lit.status = *p++;
+    lit.hex = *p++;
+    for (i=0;i<2;++i) {
+        v=0;
+        for (j=0;j<5;++j) v=(v<<8)|*p++;
+        lit.word[i]=(INT)v;
     }
-
-    /* Decimal position of the first nonzero digit. Reject obviously
-    ** out-of-range values before building the bounded fixed grid. */
-    position=before-first-1+exponent;
-    if (position>38) goto overflow;
-    if (position < -40) return token=T_FCONST;
-    for (i=0;i<FPDECLIMBS;++i) a[i]=0;
-    position=before-1+exponent+9*FPDECFRAC;
-    for (q=start;q<end;++q) {
-        unsigned INT scale;
-        if (*q=='.') continue;
-        digit=*q-'0';
-        if (digit) {
-            if (position<0) sticky=1;
-            else if (position<9*FPDECLIMBS) {
-                i=(int)(position%9);
-                scale=1;
-                while (i--) scale*=10;
-                a[position/9]+=(unsigned INT)digit*scale;
-            }
-        }
-        --position;
+#else
+    fp_literal_v63k(curval.cp, &lit);
+#endif
+    if (lit.hex && !CSTD_HAS(CSTD_C99)) {
+        error("Hexadecimal floating constants require C99");
+        return dzerotok();
     }
-    e=128;
-    /* Normalize to [0.5,1) without intermediate floating rounding. */
-    for (;;) {
-        for (i=FPDECLIMBS-1;i>=FPDECFRAC && !a[i];--i) ;
-        if (i<FPDECFRAC) break;
-        sticky|=fp_decimal_half(a);
-        ++e;
+    if (lit.status == KPT_FP_BAD) {
+        error("Bad floating constant or suffix");
+        return dzerotok();
     }
-    while (a[FPDECFRAC-1]<FPDECBASE/2) {
-        fp_decimal_double(a);
-        --e;
-    }
-    /* Extract binary fraction by exact doubling and subtraction of 1. */
-    for (i=0;i<62;++i) {
-        fp_decimal_double(a);
-        f=(f<<1)|a[FPDECFRAC];
-        a[FPDECFRAC]=0;
-    }
-    fp_decimal_double(a);
-    c=(int)a[FPDECFRAC]; a[FPDECFRAC]=0;
-    sticky|=fp_decimal_nonzero(a);
-    fp_pack_v62c(constant.Cfpwords,f,e,0,single,
-        c?(sticky?1:0):(sticky?-1:-2),0);
+    if (lit.status == KPT_FP_OVERFLOW_F ||
+        lit.status == KPT_FP_OVERFLOW_D)
+        error("Floating constant exponent exceeds PDP-10 %s format",
+              lit.status == KPT_FP_OVERFLOW_F ? "F" : "D");
+    constant.ctype = lit.kind == KPT_FP_FLOAT ? flttype :
+        lit.kind == KPT_FP_LONGDOUBLE ? lngdbltype : dbltype;
+    constant.Cfpwords[0]=lit.word[0];
+    constant.Cfpwords[1]=lit.word[1];
     return token=T_FCONST;
-overflow:
-    error("Floating constant exponent exceeds PDP-10 %s format",
-          single?"F":"D");
-    return dzerotok();
-bad:
-    error("Bad floating constant or suffix");
-    return dzerotok();
 }
 
 

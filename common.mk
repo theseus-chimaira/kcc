@@ -57,7 +57,7 @@ NATIVE_KCC1_MODULES += $(NATIVE_BUILD_DIR)/ccasmb.c $(NATIVE_BUILD_DIR)/cccreg.c
     $(NATIVE_BUILD_DIR)/cceval.c $(NATIVE_BUILD_DIR)/ccgen-core.c \
     $(NATIVE_BUILD_DIR)/ccgen1.c $(NATIVE_BUILD_DIR)/ccgen2.c \
     $(NATIVE_BUILD_DIR)/ccgswi.c $(NATIVE_BUILD_DIR)/ccjskp.c \
-    $(NATIVE_BUILD_DIR)/cclex.c $(NATIVE_BUILD_DIR)/ccnode.c \
+    $(NATIVE_BUILD_DIR)/cclex-parse.c $(NATIVE_BUILD_DIR)/ccnode.c \
     $(NATIVE_BUILD_DIR)/ccout-core.c $(NATIVE_BUILD_DIR)/ccreg.c \
     $(NATIVE_BUILD_DIR)/ccstmt.c $(NATIVE_BUILD_DIR)/ccsym.c \
     $(NATIVE_BUILD_DIR)/cctype.c $(NATIVE_BUILD_DIR)/ccopt.c \
@@ -70,7 +70,7 @@ NATIVE_KPARSE_MODULES += $(NATIVE_BUILD_DIR)/ccasmb.c \
     $(NATIVE_BUILD_DIR)/ccdata-parse.c $(NATIVE_BUILD_DIR)/ccbind-parse.c \
     $(NATIVE_BUILD_DIR)/ccdbug.c $(NATIVE_BUILD_DIR)/ccdecl.c \
     $(NATIVE_BUILD_DIR)/ccerr-parse.c $(NATIVE_BUILD_DIR)/cceval.c \
-    $(NATIVE_BUILD_DIR)/cclex.c $(NATIVE_BUILD_DIR)/ccnode.c \
+    $(NATIVE_BUILD_DIR)/cclex-parse.c $(NATIVE_BUILD_DIR)/ccnode.c \
     $(NATIVE_BUILD_DIR)/ccppin.c $(NATIVE_BUILD_DIR)/ccstmt.c \
     $(NATIVE_BUILD_DIR)/ccsym.c $(NATIVE_BUILD_DIR)/cctype.c \
     $(NATIVE_BUILD_DIR)/ccoututil.c $(NATIVE_BUILD_DIR)/cckirwrite.c \
@@ -185,7 +185,7 @@ NATIVE_VARIANTS = \
 	ccdata-parse:ccdata.c:PARSE ccdata-opt:ccdata.c:OPT ccerr-cpp:ccerr.c:CPP ccerr-core:ccerr.c:CORE ccerr-gen:ccerr.c:GEN ccerr-parse:ccerr.c:PARSE ccerr-opt:ccerr.c:OPT \
 	ccgen-core:ccgen.c:CORE ccgen-gen:ccgen.c:GEN ccgen1-gen:ccgen1.c:GEN ccgen2-gen:ccgen2.c:GEN ccnode-gen:ccnode.c:GEN ccout-cpp:ccout.c:CPP ccout-core:ccout.c:CORE ccout-opt:ccout.c:OPT \
 	ccsym-cpp:ccsym.c:CPP ccsym-gen:ccsym.c:GEN cctype-gen:cctype.c:GEN ccppout:ccppout.c:CPP ccppin:ccppin.c:CORE ccppin-gen:ccppin.c:GEN cckgen-gen:cckgen.c:GEN \
-	ccevalgen:ccevalgen.c:GEN cckpout-gen:cckpout.c:GEN cckpwrite-gen:cckpwrite.c:GEN ccbind-parse:ccbind.c:PARSE cckopt-opt:cckopt.c:OPT cckpread-opt:cckpread.c:OPT
+	ccevalgen:ccevalgen.c:GEN cckpout-gen:cckpout.c:GEN cckpwrite-gen:cckpwrite.c:GEN ccbind-parse:ccbind.c:PARSE cclex-parse:cclex.c:PARSE cckopt-opt:cckopt.c:OPT cckpread-opt:cckpread.c:OPT
 
 # Generate dependencies with the host compiler's own preprocessor.  Unlike
 # makedepend, it understands Clang/GCC builtins and uses the actual system

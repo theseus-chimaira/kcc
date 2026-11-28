@@ -2537,37 +2537,15 @@ fp_unpack_v62c(const INT *w, struct fp_parts_v62c *p)
 ** ties-away (hardware D format). Preserve the previous exponent <=0
 ** flush-to-zero policy; high overflow is a source diagnostic.
 */
+#include "ccfppack-v63k.h"
+
 void
 fp_pack_v62c(INT *w, unsigned long long f, int e, int neg,
              int single, int tail, int mode)
 {
-    unsigned INT h,l;
-    if (single) {
-        unsigned long long lost=f&(FPBIT(35)-1);
-        f>>=35;
-        /* An exact midpoint plus any nonzero tail is above half. */
-        if (lost==FPBIT(34)) tail=tail==-2?0:1;
-        else tail=lost<FPBIT(34)?-1:1;
-    }
-    if (mode!=2 && (tail>0 ||
-        (tail==0 && (mode==3 || (mode==1?!neg:(f&1)))))) ++f;
-    if (f >= FPBIT(single?27:62)) { f>>=1; ++e; }
-    if (!f || e<=0) { w[0]=w[1]=0; return; }
-    if (e>255) {
+    if (fp_pack_core_v63k(w,f,e,neg,single,tail,mode) != 0)
         error("Floating constant exponent exceeds PDP-10 %s format",
               single?"F":"D");
-        w[0]=w[1]=0;
-        return;
-    }
-    if (single) f<<=35;
-    h=((unsigned INT)e<<27)|(unsigned INT)(f>>35);
-    l=(unsigned INT)f&FPM35;
-    if (neg) {
-        l=(-l)&FPM35;
-        h=(~h+(l==0))&FPM36;
-        if (!single) l|=FPSIGN;
-    }
-    w[0]=(INT)h; w[1]=(INT)l;
 }
 
 void

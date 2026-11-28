@@ -3,6 +3,8 @@
 #include "cc.h"
 #include "cclex.h"
 #include "ccphase.h"
+#include "ccchar.h"
+#include "ccfloatlit-v63k.h"
 #include <string.h>
 
 extern int nextpp(void);
@@ -68,12 +70,35 @@ put_location(FILE *fp)
     return putchars(fp, inpfname, n);
 }
 
+/* Store target words in five octets (only four bits in the first).
+** Carry the lexical diagnostic rather than reporting it here. */
+static int
+put_float_v63k(FILE *fp)
+{
+    struct kpt_float_v63k lit;
+    int i, shift;
+    unsigned INT word;
+
+    fp_literal_v63k(curval.cp, &lit);
+    if (putbyte(fp, T_FCONST) || put16(fp, KPT_FP_BYTES) ||
+        putbyte(fp, lit.kind) || putbyte(fp, lit.status) ||
+        putbyte(fp, lit.hex))
+        return -1;
+    for (i=0;i<2;++i) {
+        word=(unsigned INT)lit.word[i];
+        for (shift=32;shift>=0;shift-=8)
+            if (putbyte(fp, word>>shift)) return -1;
+    }
+    return 0;
+}
+
 static int
 put_token(FILE *fp, int tok)
 {
     char *s;
     unsigned int n;
 
+    if (tok == T_FCONST) return put_float_v63k(fp);
     s = NULL;
     if (token_has_text(tok))
         s = curval.cp;
