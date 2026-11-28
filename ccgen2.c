@@ -12,137 +12,56 @@
 #include "cc.h"
 #include "ccgen.h"
 #include "ccwideemit-v63a.h"
+#include "ccasemit-v63b.h"
 #include <string.h>
 #include <stdarg.h>
 
-/*
-** KCCFMT - bounded formatter for generated assembly fragments.
-**
-** ccgen2 only needs a deliberately small printf subset here.  Keeping the
-** formatter local avoids unbounded sprintf() calls and does not introduce a
-** C99 snprintf() dependency into this old host compiler.  Supported
-** conversions are %d, %o, %lo, %s, and %%.
-*/
+/* A fixed assembly operation is emitted only after the PCODE buffer
+** has been flushed, preserving the original codestr() boundary. */
 static void
-kccfmt_putc(char *buf, size_t size, size_t *used, int ch)
+asmcode_v63b(int kind, int count, ...)
 {
-    if (*used + 1 >= size)
-        fatal("ccgen2: generated assembly buffer overflow");
-    buf[(*used)++] = (char)ch;
-}
-
-static void
-kccfmt_unsigned(char *buf, size_t size, size_t *used,
-                unsigned long value, unsigned int base)
-{
-    char digits[3 * sizeof(unsigned long) + 1];
-    size_t n;
-
-    n = 0;
-    do {
-        digits[n++] = (char)('0' + (value % base));
-        value /= base;
-    } while (value != 0);
-    while (n != 0)
-        kccfmt_putc(buf, size, used, digits[--n]);
-}
-
-static int
-kccfmt(char *buf, size_t size, const char *fmt, ...)
-{
+    INT w[ASM_MAX_WORDS_V63B];
     va_list ap;
-    size_t used;
-    int ch;
+    int i;
+#if KCC_PHASE_GEN
+    extern void kpcode_asm_v63b(const INT *, unsigned int);
+#endif
 
-    if (size == 0)
-        fatal("ccgen2: zero-sized generated assembly buffer");
-
-    used = 0;
-    va_start(ap, fmt);
-    while ((ch = (unsigned char)*fmt++) != '\0') {
-        int islong;
-
-        if (ch != '%') {
-            kccfmt_putc(buf, size, &used, ch);
-            continue;
-        }
-        ch = (unsigned char)*fmt++;
-        if (ch == '%') {
-            kccfmt_putc(buf, size, &used, '%');
-            continue;
-        }
-
-        islong = 0;
-        if (ch == 'l') {
-            islong = 1;
-            ch = (unsigned char)*fmt++;
-        }
-
-        switch (ch) {
-        case 'd': {
-            long value;
-            unsigned long magnitude;
-
-            value = islong ? va_arg(ap, long) : (long)va_arg(ap, int);
-            if (value < 0) {
-                kccfmt_putc(buf, size, &used, '-');
-                magnitude = (unsigned long)(-(value + 1)) + 1;
-            } else
-                magnitude = (unsigned long)value;
-            kccfmt_unsigned(buf, size, &used, magnitude, 10);
-            break;
-        }
-        case 'o':
-            if (islong)
-                kccfmt_unsigned(buf, size, &used,
-                                va_arg(ap, unsigned long), 8);
-            else
-                kccfmt_unsigned(buf, size, &used,
-                                (unsigned long)va_arg(ap, unsigned int), 8);
-            break;
-        case 's': {
-            const char *str;
-
-            if (islong)
-                fatal("ccgen2: unsupported generated assembly format");
-            str = va_arg(ap, const char *);
-            while (*str != '\0')
-                kccfmt_putc(buf, size, &used, (unsigned char)*str++);
-            break;
-        }
-        default:
-            fatal("ccgen2: unsupported generated assembly format");
-        }
-    }
+    if (count < 0 || count >= ASM_MAX_WORDS_V63B)
+        jerr("Invalid assembly operation length");
+    w[0] = kind;
+    va_start(ap, count);
+    for (i = 0; i < count; ++i)
+        w[i + 1] = va_arg(ap, INT);
     va_end(ap);
-    buf[used] = '\0';
-    return (int)used;
+    flushcode();
+#if KCC_PHASE_GEN
+    kpcode_asm_v63b(w, (unsigned int)count + 1);
+#else
+    if (asm_emit_v63b(w, (unsigned int)count + 1) != 0)
+        jerr("Cannot emit assembly operation");
+#endif
 }
 
 void
 gccabi_dimode_normalize_reg(int lo)
 {
-    char buf[48];
-    int n;
-    n = kccfmt(buf, sizeof(buf), "\tTLZ\t%o,0400000\n", lo);
-    codestr(buf, n);
+
+    asmcode_v63b(ASM_NORMALIZE_V63B, 1,
+        (INT)lo);
 }
 
 void
 gccabi_dimode_encode_regs(int hi, int lo)
 {
-    char buf[80];
-    int n;
 
     /* Callers pass KCC's canonical high36:low35 internal pair.  Encoding
     ** for the external ABI therefore only has to duplicate the high sign
     ** into bit 35 of the low word.
     */
-    n = kccfmt(buf, sizeof(buf),
-        "\tTLNE\t%o,0400000\n"
-        "\t TLO\t%o,0400000\n",
-        hi, lo);
-    codestr(buf, n);
+    asmcode_v63b(ASM_ENCODE_V63B, 2,
+        (INT)hi, (INT)lo);
 }
 
 
@@ -910,9 +829,8 @@ gdimemload(VREG *q, VREG *idx, int keep)
 static void
 gdimemstore(VREG *reg, VREG *ra)
 {
-    int ar, hi, lo, n;
+    int ar, hi, lo;
     int hflags, lflags;
-    char buf[40];
 
     /*
      * Keep the two DImode value ACs stable while the destination address is
@@ -942,18 +860,18 @@ gdimemstore(VREG *reg, VREG *ra)
         /* Live DImode pairs are already canonical high36:low35.
         ** Only copy the high sign into the external memory representation.
         */
-        n = kccfmt(buf, sizeof(buf), "\tTLNE\t%o,0400000\n", hi);
-        codestr(buf, n);
-        n = kccfmt(buf, sizeof(buf), "\t TLO\t%o,0400000\n", lo);
-        codestr(buf, n);
+        asmcode_v63b(ASM_SIGN_TEST_V63B, 1,
+            (INT)hi);
+        asmcode_v63b(ASM_SIGN_COPY_V63B, 1,
+            (INT)lo);
     }
-    n = kccfmt(buf, sizeof(buf), "\tMOVEM\t%o,0(%o)\n", hi, ar);
-    codestr(buf, n);
-    n = kccfmt(buf, sizeof(buf), "\tMOVEM\t%o,1(%o)\n", lo, ar);
-    codestr(buf, n);
+    asmcode_v63b(ASM_STORE_HIGH_V63B, 2,
+        (INT)hi, (INT)ar);
+    asmcode_v63b(ASM_STORE_LOW_V63B, 2,
+        (INT)lo, (INT)ar);
     {
-        n = kccfmt(buf, sizeof(buf), "\tTLZ\t%o,0400000\n", lo);
-        codestr(buf, n);
+        asmcode_v63b(ASM_NORMALIZE_V63B, 1,
+            (INT)lo);
     }
     vrfree(ra);
 }
@@ -975,8 +893,7 @@ gdimodirectstore(VREG *reg, NODE *nod)
 {
     SYMBOL *s, *msym;
     INT off;
-    int hi, lo, n, index;
-    char buf[40];
+    int hi, lo, index;
 
     if (nod->Nop != Q_IDENT || !reg || !reg->Vrtype
       || !tisdimode(reg->Vrtype))
@@ -1027,18 +944,18 @@ gdimodirectstore(VREG *reg, NODE *nod)
         /* The live pair is already canonical; encode only the duplicated
         ** memory sign bit, then clear it again after the store below.
         */
-        n = kccfmt(buf, sizeof(buf), "\tTLNE\t%o,0400000\n", hi);
-        codestr(buf, n);
-        n = kccfmt(buf, sizeof(buf), "\t TLO\t%o,0400000\n", lo);
-        codestr(buf, n);
+        asmcode_v63b(ASM_SIGN_TEST_V63B, 1,
+            (INT)hi);
+        asmcode_v63b(ASM_SIGN_COPY_V63B, 1,
+            (INT)lo);
     }
 
     codemdx(P_DMOVEM, hi, msym, off, index);
     flushcode();
 
     {
-        n = kccfmt(buf, sizeof(buf), "\tTLZ\t%o,0400000\n", lo);
-        codestr(buf, n);
+        asmcode_v63b(ASM_NORMALIZE_V63B, 1,
+            (INT)lo);
     }
     return 1;
 }
@@ -1049,9 +966,8 @@ static VREG *
 gdimode_from_int(VREG *r, TYPE *tfrom, TYPE *tto, NODE *ln)
 {
     VREG *q;
-    int hi, lo, n;
+    int hi, lo;
     int rflags;
-    char buf[160];
 
     if (!r)
 	return (VREG *)-1;
@@ -1083,16 +999,8 @@ gdimode_from_int(VREG *r, TYPE *tfrom, TYPE *tto, NODE *ln)
     (void) vrtoreal(r);
     hi = vrreal(q);
     lo = vrreal(VR2(q));
-    n = kccfmt(buf, sizeof(buf),
-	"\tMOVE\t%o,0%o\n"
-	"\tMOVE\t%o,0%o\n"
-	"\t%s\t%o,-043\n"
-	"\tAND\t%o,[0377777777777]\n",
-	lo, vrreal(r),
-	hi, vrreal(r),
-	(tisunsign(tfrom) ? "LSH" : "ASH"), hi,
-	lo);
-    codestr(buf, n);
+    asmcode_v63b(ASM_FROM_INT_V63B, 4,
+        (INT)lo, (INT)(vrreal(r)), (INT)hi, (INT)(tisunsign(tfrom) != 0));
     vrfree(r);
     return q;
 }
@@ -1213,8 +1121,7 @@ gdimode_signed_relop_skip(VREG *r1, VREG *r2, int op)
     int rhi, rlo;
     int th, tl, flag;
     int avoid[5], navoid;
-    char buf[64];
-    int n, lab;
+    int lab;
 
     switch (op)
 	{
@@ -1261,11 +1168,8 @@ gdimode_signed_relop_skip(VREG *r1, VREG *r2, int op)
 
     (void) vrstoreal(r1, VR2(r1));
     flushcode();
-    n = kccfmt(buf, sizeof(buf),
-	"\tPUSH\t17,%o\n"
-	"\tPUSH\t17,%o\n",
-	vrreal(r1), vrreal(VR2(r1)));
-    codestr(buf, n);
+    asmcode_v63b(ASM_COMPARE_PUSH_V63B, 2,
+        (INT)(vrreal(r1)), (INT)(vrreal(VR2(r1))));
     stackoffset += 2;
 
     (void) vrstoreal(r2, VR2(r2));
@@ -1302,8 +1206,7 @@ gdimode_unsigned_relop_skip(VREG *r1, VREG *r2, int op)
     int rhi, rlo;
     int th, tl, flag;
     int avoid[5], navoid;
-    char buf[64];
-    int n, lab;
+    int lab;
 
     switch (op)
 	{
@@ -1351,11 +1254,8 @@ gdimode_unsigned_relop_skip(VREG *r1, VREG *r2, int op)
 
     (void) vrstoreal(r1, VR2(r1));
     flushcode();
-    n = kccfmt(buf, sizeof(buf),
-	"\tPUSH\t17,%o\n"
-	"\tPUSH\t17,%o\n",
-	vrreal(r1), vrreal(VR2(r1)));
-    codestr(buf, n);
+    asmcode_v63b(ASM_COMPARE_PUSH_V63B, 2,
+        (INT)(vrreal(r1)), (INT)(vrreal(VR2(r1))));
     stackoffset += 2;
 
     (void) vrstoreal(r2, VR2(r2));
@@ -1468,8 +1368,6 @@ gdimodemul(VREG *r1, VREG *r2)
 {
     int ahi, alo, bhi, blo, scratch;
     int avoid[4];
-    char saved[24], buf[512];
-    int n;
 
     (void) vrstoreal(r1, r2);
     ahi = avoid[0] = vrreal(r1);
@@ -1478,50 +1376,8 @@ gdimodemul(VREG *r1, VREG *r2)
     blo = avoid[3] = vrreal(VR2(r2));
     scratch = gdimode_try_ac(avoid, 4);
 
-    n = kccfmt(buf, sizeof(buf),
-        "\tTRNE\t%o,1\n"
-        "\t TLO\t%o,0400000\n", ahi, alo);
-    codestr(buf, n);
-    if (scratch) {
-        kccfmt(saved, sizeof(saved), "0%o", scratch);
-        n = kccfmt(buf, sizeof(buf), "\tMOVE\t%o,0%o\n", scratch, alo);
-    } else {
-        kccfmt(saved, sizeof(saved), "0(17)");
-        n = kccfmt(buf, sizeof(buf), "\tPUSH\t17,%o\n", alo);
-    }
-    codestr(buf, n);
-
-    /* First cross product in r1; keep the original blo in ahi after
-    ** extracting the modular low word.  Second cross product in r2. */
-    n = kccfmt(buf, sizeof(buf),
-        "\tMUL\t%o,0%o\n"
-        "\tTLZ\t%o,0400000\n"
-        "\tTRNE\t%o,1\n"
-        "\t TLO\t%o,0400000\n"
-        "\tMOVE\t%o,0%o\n"
-        "\tMUL\t%o,%s\n"
-        "\tTLZ\t%o,0400000\n"
-        "\tTRNE\t%o,1\n"
-        "\t TLO\t%o,0400000\n"
-        "\tADD\t%o,0%o\n",
-        ahi, blo, alo, ahi, alo, ahi, blo,
-        bhi, saved, blo, bhi, blo, alo, blo);
-    codestr(buf, n);
-
-    /* Restore the canonical alo, multiply the two original low words,
-    ** add the cross sum to the high result, and return a canonical pair. */
-    n = kccfmt(buf, sizeof(buf),
-        "\tMOVE\t%o,%s\n"
-        "\tTLZ\t%o,0400000\n"
-        "\tMUL\t%o,0%o\n"
-        "\tADD\t%o,0%o\n"
-        "\tMOVE\t%o,0%o\n"
-        "\tMOVE\t%o,0%o\n"
-        "\tTLZ\t%o,0400000\n",
-        bhi, saved, bhi, bhi, ahi, bhi, alo, ahi, bhi, alo, blo, alo);
-    codestr(buf, n);
-    if (!scratch)
-        codestr("\tSUB\t17,[1,,1]\n", sizeof("\tSUB\t17,[1,,1]\n") - 1);
+    asmcode_v63b(ASM_WIDE_MUL_V63B, 5,
+        (INT)ahi, (INT)alo, (INT)bhi, (INT)blo, (INT)scratch);
     vrfree(r2);
     return r1;
 }
@@ -1656,15 +1512,13 @@ static VREG *
 gdimodedivmod(VREG *r1, VREG *r2, int ts, int wantmod)
 {
     int nhi, nlo, dhi, dlo;
-    int qhi, qlo, rhi, rlo;
+    int rhi, rlo;
     int cnt, tmp1, sgn;
     int scratch[5], saved[5], nsaved, i;
     int avoid[16], navoid;
     int is_signed;
     static int divlab;
     int lab;
-    char buf[4000];
-    int n;
 
     int fast;
 
@@ -1719,8 +1573,6 @@ retry_alloc:
     /* The numerator's unprocessed bits shift out at the top while the
     ** quotient bits enter at the bottom.  After 71 iterations the same
     ** pair contains the quotient; no separate quotient ACs are needed. */
-    qhi = nhi;
-    qlo = nlo;
     sgn = 0;
     if (!DIVAC(rhi) || !DIVAC(rlo) || !DIVAC(cnt)
         || !DIVAC(tmp1)
@@ -1769,221 +1621,10 @@ retry_alloc:
 
     lab = divlab++;
 
-    if (is_signed)
-        {
-        n = kccfmt(buf, sizeof(buf),
-            "\tSETZ\t%o,\n"
-            "\tMOVE\t%o,0%o\n"
-            "\tLSH\t%o,-043\n"
-            "\tANDI\t%o,1\n"
-            "\tJUMPE\t%o,%%DIDIV%dN\n"
-            "\tMOVN\t%o,0%o\n"
-            "\tSKIPE\t%o\n"
-            "\tSUBI\t%o,1\n"
-            "\tMOVN\t%o,0%o\n"
-            "\tAND\t%o,[0377777777777]\n"
-            "%%DIDIV%dN:\n",
-            sgn,
-            sgn, nhi,
-            sgn,
-            sgn,
-            sgn, lab,
-            nhi, nhi,
-            nlo,
-            nhi,
-            nlo, nlo,
-            nlo,
-            lab);
-        codestr(buf, n);
-
-        if (wantmod)
-            n = kccfmt(buf, sizeof(buf),
-                "\tMOVE\t%o,0%o\n"
-                "\tLSH\t%o,-043\n"
-                "\tANDI\t%o,1\n"
-                "\tJUMPE\t%o,%%DIDIV%dD\n"
-                "\tMOVN\t%o,0%o\n"
-                "\tSKIPE\t%o\n"
-                "\tSUBI\t%o,1\n"
-                "\tMOVN\t%o,0%o\n"
-                "\tAND\t%o,[0377777777777]\n"
-                "%%DIDIV%dD:\n",
-                tmp1, dhi,
-                tmp1,
-                tmp1,
-                tmp1, lab,
-                dhi, dhi,
-                dlo,
-                dhi,
-                dlo, dlo,
-                dlo,
-                lab);
-        else
-            n = kccfmt(buf, sizeof(buf),
-                "\tMOVE\t%o,0%o\n"
-                "\tLSH\t%o,-043\n"
-                "\tANDI\t%o,1\n"
-                "\tXOR\t%o,0%o\n"
-                "\tJUMPE\t%o,%%DIDIV%dD\n"
-                "\tMOVN\t%o,0%o\n"
-                "\tSKIPE\t%o\n"
-                "\tSUBI\t%o,1\n"
-                "\tMOVN\t%o,0%o\n"
-                "\tAND\t%o,[0377777777777]\n"
-                "%%DIDIV%dD:\n",
-                tmp1, dhi,
-                tmp1,
-                tmp1,
-                sgn, tmp1,
-                tmp1, lab,
-                dhi, dhi,
-                dlo,
-                dhi,
-                dlo, dlo,
-                dlo,
-                lab);
-        codestr(buf, n);
-        }
-
-    /* For magnitudes below 2^35, the native signed IDIV is exact.
-    ** Reuse the numerator pair (no new scratch or stack words).
-    ** The shared sign-restoration tail also handles signed operations. */
-    if (nlo == nhi + 1) {
-        n = kccfmt(buf, sizeof(buf),
-            "\tJUMPN\t%o,%%DIDIV%dW\n"
-            "\tJUMPN\t%o,%%DIDIV%dW\n"
-            "\tJUMPE\t%o,%%DIDIV%dW\n"
-            "\tMOVE\t%o,0%o\n"
-            "\tIDIV\t%o,0%o\n"
-            "\tMOVE\t%o,0%o\n"
-            "\tSETZ\t%o,\n"
-            "\tJRST\t%%DIDIV%dF\n"
-            "%%DIDIV%dW:\n",
-            nhi, lab, dhi, lab, dlo, lab,
-            nhi, nlo, nhi, dlo,
-            wantmod ? rlo : qlo, wantmod ? nlo : nhi,
-            wantmod ? rhi : qhi,
-            lab, lab);
-        codestr(buf, n);
-    }
-
-    /* The low word's sign bit after LSH is the carry into the high
-    ** word.  Test and clear it in place instead of using a second
-    ** scratch AC.  Bias the divisor high word once for unsigned CAM;
-    ** subtracting that biased word then toggling bit 35 is equivalent
-    ** to subtracting the original word modulo 2^36.  The divisor dies
-    ** at the end of the operation. */
-    n = kccfmt(buf, sizeof(buf),
-        "\tAND\t%o,[0377777777777]\n"
-        "\tAND\t%o,[0377777777777]\n"
-        "\tTLC\t%o,0400000\n"
-        "\tSETZ\t%o,\n"
-        "\tSETZ\t%o,\n"
-        "\tMOVEI\t%o,0107\n"
-        "%%DIDIV%dL:\n"
-        /* Save the next numerator bit and shift high36:low35. */
-        "\tMOVE\t%o,0%o\n"
-        "\tLSH\t%o,-043\n"
-        "\tLSH\t%o,1\n"
-        "\tLSH\t%o,1\n"
-        "\tSKIPGE\t%o\n"
-        "\t IORI\t%o,1\n"
-        "\tTLZ\t%o,0400000\n"
-        /* Shift the remainder and insert the saved bit. */
-        "\tLSH\t%o,1\n"
-        "\tLSH\t%o,1\n"
-        "\tSKIPGE\t%o\n"
-        "\t IORI\t%o,1\n"
-        "\tTLZ\t%o,0400000\n"
-        "\tIOR\t%o,0%o\n"
-        /* Compare unsigned high words, then canonical low words. */
-        "\tMOVE\t%o,0%o\n"
-        "\tTLC\t%o,0400000\n"
-        "\tCAML\t%o,0%o\n"
-        "\t JRST\t%%DIDIV%dHC\n"
-        "\tJRST\t%%DIDIV%dNS\n"
-        "%%DIDIV%dHC:\n"
-        "\tCAME\t%o,0%o\n"
-        "\t JRST\t%%DIDIV%dSUB\n"
-        "\tCAML\t%o,0%o\n"
-        "\t JRST\t%%DIDIV%dSUB\n"
-        "\tJRST\t%%DIDIV%dNS\n"
-        "%%DIDIV%dSUB:\n"
-        "\tSUB\t%o,0%o\n"
-        "\tJUMPGE\t%o,%%DIDIV%dSB0\n"
-        "\tADD\t%o,[0400000000000]\n"
-        "\tSUBI\t%o,1\n"
-        "%%DIDIV%dSB0:\n"
-        "\tSUB\t%o,0%o\n"
-        "\tTLC\t%o,0400000\n",
-        nlo, dlo, dhi, rhi, rlo, cnt, lab,
-        tmp1, nhi, tmp1, nhi, nlo, nlo, nhi, nlo,
-        rhi, rlo, rlo, rhi, rlo, rlo, tmp1,
-        tmp1, rhi, tmp1, tmp1, dhi, lab, lab, lab,
-        tmp1, dhi, lab, rlo, dlo, lab, lab, lab,
-        rlo, dlo, rlo, lab, rlo, rhi, lab, rhi, dhi, rhi);
-    codestr(buf, n);
-    if (!wantmod) {
-        n = kccfmt(buf, sizeof(buf), "\tIORI\t%o,1\n", qlo);
-        codestr(buf, n);
-    }
-    n = kccfmt(buf, sizeof(buf),
-        "%%DIDIV%dNS:\n\tSOJG\t%o,%%DIDIV%dL\n", lab, cnt, lab);
-    codestr(buf, n);
-    if (nlo == nhi + 1) {
-        n = kccfmt(buf, sizeof(buf), "%%DIDIV%dF:\n", lab);
-        codestr(buf, n);
-    }
-
-    if (is_signed)
-        {
-        if (wantmod)
-            {
-            n = kccfmt(buf, sizeof(buf),
-                "\tJUMPE\t%o,%%DIDIV%dMR\n"
-                "\tMOVN\t%o,0%o\n"
-                "\tSKIPE\t%o\n"
-                "\tSUBI\t%o,1\n"
-                "\tMOVN\t%o,0%o\n"
-                "\tAND\t%o,[0377777777777]\n"
-                "%%DIDIV%dMR:\n",
-                sgn, lab,
-                rhi, rhi,
-                rlo,
-                rhi,
-                rlo, rlo,
-                rlo,
-                lab);
-            codestr(buf, n);
-            }
-        else
-            {
-            n = kccfmt(buf, sizeof(buf),
-                "\tJUMPE\t%o,%%DIDIV%dMQ\n"
-                "\tMOVN\t%o,0%o\n"
-                "\tSKIPE\t%o\n"
-                "\tSUBI\t%o,1\n"
-                "\tMOVN\t%o,0%o\n"
-                "\tAND\t%o,[0377777777777]\n"
-                "%%DIDIV%dMQ:\n",
-                sgn, lab,
-                qhi, qhi,
-                qlo,
-                qhi,
-                qlo, qlo,
-                qlo,
-                lab);
-            codestr(buf, n);
-            }
-        }
-
-    if (wantmod) {
-        n = kccfmt(buf, sizeof(buf),
-            "\tMOVE\t%o,0%o\n"
-            "\tMOVE\t%o,0%o\n",
-            nhi, rhi, nlo, rlo);
-        codestr(buf, n);
-    }
+    asmcode_v63b(ASM_WIDE_DIV_V63B, 12,
+        (INT)is_signed, (INT)wantmod, (INT)lab, (INT)nhi, (INT)nlo,
+        (INT)dhi, (INT)dlo, (INT)rhi, (INT)rlo, (INT)cnt,
+        (INT)tmp1, (INT)sgn);
 
     for (i = nsaved; i > 0; )
 	{
@@ -2002,8 +1643,6 @@ static void
 gdimodeneg(VREG *r)
 {
     int hi, lo;
-    char buf[160];
-    int n;
 
     (void) vrstoreal(r, VR2(r));
     hi = vrreal(r);
@@ -2012,18 +1651,8 @@ gdimodeneg(VREG *r)
     /* Negate high36:low35 in place.  The high word needs one extra
     ** decrement exactly when the low 35-bit word is nonzero.  Masking the
     ** negated low word supplies modulo-2^35 reduction without a scratch AC. */
-    n = kccfmt(buf, sizeof(buf),
-	"\tMOVN\t%o,%o\n"
-	"\tSKIPE\t%o\n"
-	"\tSUBI\t%o,1\n"
-	"\tMOVN\t%o,%o\n"
-	"\tAND\t%o,[0377777777777]\n",
-	hi, hi,
-	lo,
-	hi,
-	lo, lo,
-	lo);
-    codestr(buf, n);
+    asmcode_v63b(ASM_NEG_V63B, 2,
+        (INT)hi, (INT)lo);
 }
 
 /* 71-bit DImode bitwise and/or/xor: independent ops on both words (anddi_reg_reg). */
@@ -2031,9 +1660,7 @@ static VREG *
 gdimodebitwise(int op, VREG *r1, VREG *r2)
 {
     int r1hi, r1lo, r2hi, r2lo;
-    const char *mn;
-    char buf[128];
-    int n;
+    int mn;
 
     /* Bitwise DImode operations need no scratch AC.  Preserve already
     ** resident, non-overlapping pairs instead of spilling every live value.
@@ -2072,27 +1699,23 @@ gdimodebitwise(int op, VREG *r1, VREG *r2)
 	{
 	case Q_ANDT:
 	case Q_ASAND:
-	    mn = "AND";
+	    mn = 0;
 	    break;
 	case Q_OR:
 	case Q_ASOR:
-	    mn = "IOR";
+	    mn = 1;
 	    break;
 	case Q_XORT:
 	case Q_ASXOR:
-	    mn = "XOR";
+	    mn = 2;
 	    break;
 	default:
 	    int_error("gdimodebitwise: bad op %d", op);
-	    mn = "AND";
+	    mn = 0;
 	}
 
-    n = kccfmt(buf, sizeof(buf),
-	"\t%s\t%o,%o\n"
-	"\t%s\t%o,%o\n",
-	mn, r1hi, r2hi,
-	mn, r1lo, r2lo);
-    codestr(buf, n);
+    asmcode_v63b(ASM_BITWISE_V63B, 5,
+        (INT)mn, (INT)r1hi, (INT)r2hi, (INT)r1lo, (INT)r2lo);
 
     vrfree(r2);
     return r1;
@@ -2103,19 +1726,13 @@ static void
 gdimodecompl(VREG *r)
 {
     int hi, lo;
-    char buf[64];
-    int n;
 
     (void) vrstoreal(r, VR2(r));
     hi = vrreal(r);
     lo = vrreal(VR2(r));
     /* Register pairs are canonical; complement only 71 value bits. */
-    n = kccfmt(buf, sizeof(buf),
-        "\tSETCA\t%o,\n"
-        "\tSETCA\t%o,\n"
-        "\tTLZ\t%o,0400000\n",
-        hi, lo, lo);
-    codestr(buf, n);
+    asmcode_v63b(ASM_COMPL_V63B, 2,
+        (INT)hi, (INT)lo);
 }
 
 /* 71-bit DImode shift via LSHC/ASHC (ashldi3 / ashrdi3 / lshrdi3). */
@@ -2125,8 +1742,6 @@ gdimodeshift(int op, VREG *r1, VREG *r2, int ts)
     int hi, lo;
     int shop;
     int direct_ashc = 0;
-    char buf[384];
-    int n;
 
     (void) vrstoreal(r1, VR2(r1));
     (void) vrtoreal(r2);
@@ -2160,14 +1775,8 @@ gdimodeshift(int op, VREG *r1, VREG *r2, int ts)
     */
     if (!direct_ashc)
         {
-        n = kccfmt(buf, sizeof(buf),
-            "\tTRNE\t%o,1\n"
-            "\t TLO\t%o,0400000\n"
-            "\tLSH\t%o,-1\n",
-            hi,
-            lo,
-            hi);
-        codestr(buf, n);
+        asmcode_v63b(ASM_SHIFT_PRE_V63B, 2,
+            (INT)hi, (INT)lo);
         }
 
     code4(shop, r1, r2);
@@ -2176,23 +1785,14 @@ gdimodeshift(int op, VREG *r1, VREG *r2, int ts)
     lo = vrreal(VR2(r1));
     if (direct_ashc)
         {
-        n = kccfmt(buf, sizeof(buf),
-            "\tAND\t%o,[0377777777777]\n",
-            lo);
+        asmcode_v63b(ASM_SHIFT_SIGNED_POST_V63B, 1,
+            (INT)lo);
         }
     else
         {
-        n = kccfmt(buf, sizeof(buf),
-            "\tLSH\t%o,1\n"
-            "\tJUMPGE\t%o,.+2\n"
-            "\t TRO\t%o,1\n"
-            "\tAND\t%o,[0377777777777]\n",
-            hi,
-            lo,
-            hi,
-            lo);
+        asmcode_v63b(ASM_SHIFT_LOGICAL_POST_V63B, 2,
+            (INT)hi, (INT)lo);
         }
-    codestr(buf, n);
     vrfree(r2);
     return r1;
 }
@@ -2740,8 +2340,7 @@ gboolop(NODE *n, int reverse)
 		{
 		int llo, rlo, t1, t2, th1, th2;
 		int avoid[8], navoid;
-		char buf[128];
-		int n, lcmp, hcmp, h2cmp;
+		int lcmp, hcmp, h2cmp;
 		int savehi, needstk, usestk;
 		int lhi;
 
@@ -2757,11 +2356,8 @@ gboolop(NODE *n, int reverse)
 		avoid[navoid++] = lhi;
 		avoid[navoid++] = llo;
 		t1 = gdimode_pick_ac(avoid, navoid);
-		n = kccfmt(buf, sizeof(buf),
-		    "\tMOVE\t%o,%o\n"
-		    "\tTLC\t%o,0400000\n",
-		    t1, llo, t1);
-		codestr(buf, n);
+		asmcode_v63b(ASM_COMPARE_BIAS_V63B, 2,
+		    (INT)t1, (INT)llo);
 
 		(void) vrstoreal(r2, VR2(r2));
 		flushcode();
@@ -2783,19 +2379,13 @@ gboolop(NODE *n, int reverse)
 		    avoid[navoid++] = th2;
 		    }
 		t2 = gdimode_pick_ac(avoid, navoid);
-		n = kccfmt(buf, sizeof(buf),
-		    "\tMOVE\t%o,%o\n"
-		    "\tTLC\t%o,0400000\n",
-		    t2, rlo, t2);
-		codestr(buf, n);
+		asmcode_v63b(ASM_COMPARE_BIAS_V63B, 2,
+		    (INT)t2, (INT)rlo);
 
 		if (usestk)
 		    {
-		    n = kccfmt(buf, sizeof(buf),
-			"\tMOVE\t%o,37777777777(17)\n"
-			"\tMOVE\t%o,0(17)\n",
-			th1, th2);
-		    codestr(buf, n);
+		    asmcode_v63b(ASM_COMPARE_RELOAD_V63B, 2,
+		        (INT)th1, (INT)th2);
 		    }
 
 		switch (op)
@@ -3145,8 +2735,7 @@ gassign(NODE *n)
 	if (siz == 2 && r1 && r1->Vrtype && tisdimode(r1->Vrtype)
 	  && !Register_Id(nod) && !ptr)
 	    {
-	    int ar, hi, lo, nout, aflags;
-	    char buf[160];
+	    int ar, hi, lo, aflags;
 
             if (gdimodirectstore(r1, nod)) {
                 if (volat)
@@ -3174,26 +2763,11 @@ gassign(NODE *n)
 	    ** otherwise the low AC is used as the DMOVEM/MOVEM high word.
 	    */
 	    if (tgcpu >= TGCPU_KI)
-		nout = kccfmt(buf, sizeof(buf),
-		    "\tDMOVE\t%o,-1(17)\n"
-		    "\tSUB\t17,[2,,2]\n"
-                    "\tTLNE\t%o,0400000\n"
-                    "\t TLO\t%o,0400000\n"
-		    "\tDMOVEM\t%o,0(%o)\n"
-                    "\tTLZ\t%o,0400000\n",
-		    hi, hi, lo, hi, ar, lo);
+		asmcode_v63b(ASM_STORE_RELOAD_DOUBLE_V63B, 3,
+		    (INT)hi, (INT)lo, (INT)ar);
 	    else
-		nout = kccfmt(buf, sizeof(buf),
-		    "\tMOVE\t%o,-1(17)\n"
-		    "\tMOVE\t%o,0(17)\n"
-		    "\tSUB\t17,[2,,2]\n"
-                    "\tTLNE\t%o,0400000\n"
-                    "\t TLO\t%o,0400000\n"
-		    "\tMOVEM\t%o,0(%o)\n"
-		    "\tMOVEM\t%o,1(%o)\n"
-                    "\tTLZ\t%o,0400000\n",
-		    hi, lo, hi, lo, hi, ar, lo, ar, lo);
-	    codestr(buf, nout);
+		asmcode_v63b(ASM_STORE_RELOAD_SCALAR_V63B, 3,
+		    (INT)hi, (INT)lo, (INT)ar);
 	    stackoffset -= 2;
 	    vrfree(ra);
 	    if (volat)
@@ -3638,18 +3212,13 @@ gbinary(NODE *n)
             dimode_iconst_words(con, &chi, &clo);
             if (chi == 0) {
                 int hi, lo;
-                char abuf[128];
-                int an;
 
                 r1 = genexpr(val);
                 (void) vrstoreal(r1, VR2(r1));
                 hi = vrreal(r1);
                 lo = vrreal(VR2(r1));
-                an = kccfmt(abuf, sizeof(abuf),
-                    "\tSETZ\t%o,\n"
-                    "\tAND\t%o,[%lo]\n",
-                    hi, lo, (long)clo);
-                codestr(abuf, an);
+                asmcode_v63b(ASM_MASK_LOW_V63B, 3,
+                    (INT)hi, (INT)lo, (INT)((long)clo));
                 r1->Vrtype = n->Ntype;
                 return r1;
             }
@@ -3665,8 +3234,6 @@ gbinary(NODE *n)
       && n->Nright && n->Nright->Nop == N_ICONST) {
         INT chi, clo, mask;
         int sh, hi, lo;
-        char abuf[128];
-        int an;
 
         dimode_iconst_words(n->Nright, &chi, &clo);
         sh = dimode_power2_exp(chi, clo);
@@ -3676,19 +3243,17 @@ gbinary(NODE *n)
             hi = vrreal(r1);
             lo = vrreal(VR2(r1));
             if (n->Nop == Q_DIV)
-                an = kccfmt(abuf, sizeof(abuf),
-                    "\tLSHC\t%o,-%o\n"
-                    "\tAND\t%o,[0377777777777]\n",
-                    hi, sh, lo);
+                asmcode_v63b(ASM_DIV_HIGH_UNSIGNED_V63B, 3,
+                    (INT)hi, (INT)sh, (INT)lo);
             else if (sh == 35)
-                an = kccfmt(abuf, sizeof(abuf), "\tSETZ\t%o,\n", hi);
+                asmcode_v63b(ASM_ZERO_HIGH_V63B, 1,
+                    (INT)hi);
             else {
                 mask = (((INT)1 << (sh - 35)) - 1)
                      & dimode_hi36mask();
-                an = kccfmt(abuf, sizeof(abuf), "\tAND\t%o,[%lo]\n",
-                    hi, (long)mask);
+                asmcode_v63b(ASM_MASK_HIGH_V63B, 2,
+                    (INT)hi, (INT)((long)mask));
             }
-            codestr(abuf, an);
             r1->Vrtype = n->Ntype;
             return r1;
         }
@@ -3713,8 +3278,6 @@ gbinary(NODE *n)
         }
         if (sh >= 35 && sh <= 70) {
             int hi, lo, lab;
-            char abuf[512];
-            int an;
 
             himask = sh == 35 ? 0
                 : (((INT)1 << (sh - 35)) - 1) & dimode_hi36mask();
@@ -3724,48 +3287,11 @@ gbinary(NODE *n)
             lo = vrreal(VR2(r1));
             lab = n->Nop == Q_DIV ? p2lab++ : p2modlab++;
             if (n->Nop == Q_DIV)
-                an = kccfmt(abuf, sizeof(abuf),
-                    "\tJUMPGE\t%o,%%DIWP%d\n"
-                    "\tADD\t%o,[0377777777777]\n"
-                    "\tTLZE\t%o,400000\n"
-                    "\t ADDI\t%o,1\n"
-                    "\tADD\t%o,[%lo]\n"
-                    "%%DIWP%d:\n"
-                    "\tASHC\t%o,-%o\n"
-                    "\tAND\t%o,[0377777777777]\n",
-                    hi, lab,
-                    lo,
-                    lo,
-                    hi,
-                    hi, (long)himask,
-                    lab,
-                    hi, sh,
-                    lo);
+                asmcode_v63b(ASM_DIV_HIGH_SIGNED_V63B, 5,
+                    (INT)hi, (INT)lab, (INT)lo, (INT)((long)himask), (INT)sh);
             else
-                an = kccfmt(abuf, sizeof(abuf),
-                    "\tJUMPGE\t%o,%%DIWM%dP\n"
-                    "\tMOVN\t%o,%o\n"
-                    "\tSKIPE\t%o\n"
-                    "\t SUBI\t%o,1\n"
-                    "\tMOVN\t%o,%o\n"
-                    "\tAND\t%o,[0377777777777]\n"
-                    "\tAND\t%o,[%lo]\n"
-                    "\tSKIPE\t%o\n"
-                    "\t SETO\t%o,\n"
-                    "\tMOVN\t%o,%o\n"
-                    "\tAND\t%o,[0377777777777]\n"
-                    "\tJRST\t%%DIWM%dD\n"
-                    "%%DIWM%dP:\n"
-                    "\tAND\t%o,[%lo]\n"
-                    "%%DIWM%dD:\n",
-                    hi, lab,
-                    hi, hi, lo, hi, lo, lo, lo,
-                    hi, (long)himask,
-                    lo, hi, lo, lo, lo,
-                    lab, lab,
-                    hi, (long)himask,
-                    lab);
-            codestr(abuf, an);
+                asmcode_v63b(ASM_MOD_HIGH_SIGNED_V63B, 4,
+                    (INT)hi, (INT)lab, (INT)lo, (INT)((long)himask));
             if (n->Nop == Q_DIV && negdiv)
                 gdimodeneg(r1);
             r1->Vrtype = n->Ntype;
@@ -3789,37 +3315,14 @@ gbinary(NODE *n)
             sh = dimode_negative_power2_exp(chi, clo);
         if (sh > 0 && sh < 35) {
             int hi, lo, lab;
-            char abuf[320];
-            int an;
 
             r1 = genexpr(n->Nleft);
             (void) vrstoreal(r1, VR2(r1));
             hi = vrreal(r1);
             lo = vrreal(VR2(r1));
             lab = p2modlab++;
-            an = kccfmt(abuf, sizeof(abuf),
-                "\tJUMPGE\t%o,%%DIM2%dP\n"
-                "\tMOVN\t%o,%o\n"
-                "\tSKIPE\t%o\n"
-                "\t SUBI\t%o,1\n"
-                "\tMOVN\t%o,%o\n"
-                "\tAND\t%o,[0377777777777]\n"
-                "\tSETZ\t%o,\n"
-                "\tAND\t%o,[%lo]\n"
-                "\tSKIPE\t%o\n"
-                "\t SETO\t%o,\n"
-                "\tMOVN\t%o,%o\n"
-                "\tAND\t%o,[0377777777777]\n"
-                "\tJRST\t%%DIM2%dD\n"
-                "%%DIM2%dP:\n"
-                "\tSETZ\t%o,\n"
-                "\tAND\t%o,[%lo]\n"
-                "%%DIM2%dD:\n",
-                hi, lab,
-                hi, hi, lo, hi, lo, lo, lo,
-                hi, lo, (long)(clo - 1), lo, hi, lo, lo, lo,
-                lab, lab, hi, lo, (long)(clo - 1), lab);
-            codestr(abuf, an);
+            asmcode_v63b(ASM_MOD_LOW_SIGNED_V63B, 4,
+                (INT)hi, (INT)lab, (INT)lo, (INT)((long)(clo - 1)));
             r1->Vrtype = n->Ntype;
             return r1;
         }
@@ -3847,30 +3350,14 @@ gbinary(NODE *n)
         if (sh > 0 && sh < 35) {
             {
                 int hi, lo, lab;
-                char abuf[256];
-                int an;
 
                 r1 = genexpr(n->Nleft);
                 (void) vrstoreal(r1, VR2(r1));
                 hi = vrreal(r1);
                 lo = vrreal(VR2(r1));
                 lab = p2lab++;
-                an = kccfmt(abuf, sizeof(abuf),
-                    "\tJUMPGE\t%o,%%DIP2%d\n"
-                    "\tADD\t%o,[%lo]\n"
-                    "\tTLZE\t%o,400000\n"
-                    "\t ADDI\t%o,1\n"
-                    "%%DIP2%d:\n"
-                    "\tASHC\t%o,-%o\n"
-                    "\tAND\t%o,[0377777777777]\n",
-                    hi, lab,
-                    lo, (long)(clo - 1),
-                    lo,
-                    hi,
-                    lab,
-                    hi, sh,
-                    lo);
-                codestr(abuf, an);
+                asmcode_v63b(ASM_DIV_LOW_SIGNED_V63B, 5,
+                    (INT)hi, (INT)lab, (INT)lo, (INT)((long)(clo - 1)), (INT)sh);
                 if (negdiv)
                     gdimodeneg(r1);
                 r1->Vrtype = n->Ntype;
@@ -6087,8 +5574,6 @@ gincdec(NODE *n, int inc, int pre)
 	    static int dimodeinclab;
 	    int lab;
 	    int rflags, r2flags;
-	    char buf[192];
-	    int len;
 
 	    ra = gaddress(n);
 	    if (tisbitf(n->Ntype)) {
@@ -6117,24 +5602,11 @@ gincdec(NODE *n, int inc, int pre)
 	    (void) vrstoreal(r, VR2(r));
 	    lab = dimodeinclab++;
 	    if (inc > 0)
-		len = kccfmt(buf, sizeof(buf),
-		    "\tADDI\t%o,1\n"
-		    "\tJUMPGE\t%o,%%DIINC%d\n"
-		    "\tAND\t%o,[0377777777777]\n"
-		    "\tADDI\t%o,1\n"
-		    "%%DIINC%d:\n",
-		    vrreal(VR2(r)), vrreal(VR2(r)), lab,
-		    vrreal(VR2(r)), vrreal(r), lab);
+		asmcode_v63b(ASM_INC_V63B, 3,
+		    (INT)(vrreal(VR2(r))), (INT)lab, (INT)(vrreal(r)));
 	    else
-		len = kccfmt(buf, sizeof(buf),
-		    "\tSUBI\t%o,1\n"
-		    "\tJUMPGE\t%o,%%DIDEC%d\n"
-		    "\tADD\t%o,[0400000000000]\n"
-		    "\tSUBI\t%o,1\n"
-		    "%%DIDEC%d:\n",
-		    vrreal(VR2(r)), vrreal(VR2(r)), lab,
-		    vrreal(VR2(r)), vrreal(r), lab);
-	    codestr(buf, len);
+		asmcode_v63b(ASM_DEC_V63B, 3,
+		    (INT)(vrreal(VR2(r))), (INT)lab, (INT)(vrreal(r)));
 	    if (tisbitf(n->Ntype)) {
 	        r = gfieldnormalize_v61i(r, n->Ntype);
 	        (void) gpackedstoreat(r, n, ra);

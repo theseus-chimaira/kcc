@@ -1,0 +1,573 @@
+/* Fixed physical-register assembly fragments for KGEN/KOPT.
+ * The record consists of an operation ID and its numeric operands.
+ * Operand order is explicit in the producer and consumer; no pointers
+ * or printf format strings are read from the intermediate stream.
+ */
+#ifndef CC_AS_EMIT_V63B_H
+#define CC_AS_EMIT_V63B_H
+
+#define ASM_MAX_WORDS_V63B 13
+enum asm_kind_v63b {
+    ASM_WIDE_MUL_V63B = 1,
+    ASM_WIDE_DIV_V63B,
+    ASM_NORMALIZE_V63B,
+    ASM_ENCODE_V63B,
+    ASM_SIGN_TEST_V63B,
+    ASM_SIGN_COPY_V63B,
+    ASM_STORE_HIGH_V63B,
+    ASM_STORE_LOW_V63B,
+    ASM_FROM_INT_V63B,
+    ASM_COMPARE_PUSH_V63B,
+    ASM_NEG_V63B,
+    ASM_BITWISE_V63B,
+    ASM_COMPL_V63B,
+    ASM_SHIFT_PRE_V63B,
+    ASM_SHIFT_SIGNED_POST_V63B,
+    ASM_SHIFT_LOGICAL_POST_V63B,
+    ASM_COMPARE_BIAS_V63B,
+    ASM_COMPARE_RELOAD_V63B,
+    ASM_STORE_RELOAD_DOUBLE_V63B,
+    ASM_STORE_RELOAD_SCALAR_V63B,
+    ASM_MASK_LOW_V63B,
+    ASM_DIV_HIGH_UNSIGNED_V63B,
+    ASM_ZERO_HIGH_V63B,
+    ASM_MASK_HIGH_V63B,
+    ASM_DIV_HIGH_SIGNED_V63B,
+    ASM_MOD_HIGH_SIGNED_V63B,
+    ASM_MOD_LOW_SIGNED_V63B,
+    ASM_DIV_LOW_SIGNED_V63B,
+    ASM_INC_V63B,
+    ASM_DEC_V63B,
+};
+
+#if !KCC_PHASE_GEN
+#include <string.h>
+/* Write the original templates directly; no temporary assembly buffer. */
+#define EMIT(...) do { if (fprintf(out, __VA_ARGS__) < 0) return -1; } while (0)
+
+static int
+asm_mul_v63b(const INT *w)
+{
+    unsigned int ahi = (unsigned int)w[1], alo = (unsigned int)w[2];
+    unsigned int bhi = (unsigned int)w[3], blo = (unsigned int)w[4];
+    unsigned int scratch = (unsigned int)w[5];
+    char saved[24];
+
+    if (!ahi || ahi > 017 || !alo || alo > 017 ||
+        !bhi || bhi > 017 || !blo || blo > 017 || scratch > 017)
+        return -1;
+    EMIT(
+        "\tTRNE\t%o,1\n"
+        "\t TLO\t%o,0400000\n", ahi, alo);
+    if (scratch) {
+        sprintf(saved, "0%o", scratch);
+        EMIT("\tMOVE\t%o,0%o\n", scratch, alo);
+    } else {
+        strcpy(saved, "0(17)");
+        EMIT("\tPUSH\t17,%o\n", alo);
+    }
+
+    /* First cross product in r1; keep the original blo in ahi after
+    ** extracting the modular low word.  Second cross product in r2. */
+    EMIT(
+        "\tMUL\t%o,0%o\n"
+        "\tTLZ\t%o,0400000\n"
+        "\tTRNE\t%o,1\n"
+        "\t TLO\t%o,0400000\n"
+        "\tMOVE\t%o,0%o\n"
+        "\tMUL\t%o,%s\n"
+        "\tTLZ\t%o,0400000\n"
+        "\tTRNE\t%o,1\n"
+        "\t TLO\t%o,0400000\n"
+        "\tADD\t%o,0%o\n",
+        ahi, blo, alo, ahi, alo, ahi, blo,
+        bhi, saved, blo, bhi, blo, alo, blo);
+
+    /* Restore the canonical alo, multiply the two original low words,
+    ** add the cross sum to the high result, and return a canonical pair. */
+    EMIT(
+        "\tMOVE\t%o,%s\n"
+        "\tTLZ\t%o,0400000\n"
+        "\tMUL\t%o,0%o\n"
+        "\tADD\t%o,0%o\n"
+        "\tMOVE\t%o,0%o\n"
+        "\tMOVE\t%o,0%o\n"
+        "\tTLZ\t%o,0400000\n",
+        bhi, saved, bhi, bhi, ahi, bhi, alo, ahi, bhi, alo, blo, alo);
+    if (!scratch)
+        EMIT("\tSUB\t17,[1,,1]\n");
+    return 0;
+}
+
+static int
+asm_div_v63b(const INT *w)
+{
+    int is_signed = (int)w[1], wantmod = (int)w[2], lab = (int)w[3];
+    unsigned int nhi = (unsigned int)w[4], nlo = (unsigned int)w[5];
+    unsigned int dhi = (unsigned int)w[6], dlo = (unsigned int)w[7];
+    unsigned int rhi = (unsigned int)w[8], rlo = (unsigned int)w[9];
+    unsigned int cnt = (unsigned int)w[10], tmp1 = (unsigned int)w[11];
+    unsigned int sgn = (unsigned int)w[12];
+    unsigned int qhi = nhi, qlo = nlo;
+    int i;
+
+    if ((is_signed != 0 && is_signed != 1) ||
+        (wantmod != 0 && wantmod != 1) || lab < 0)
+        return -1;
+    for (i = 4; i <= 11; ++i)
+        if (w[i] <= 0 || w[i] > 017) return -1;
+    if (sgn > 017 || (!!sgn != is_signed)) return -1;
+    if (is_signed)
+        {
+        EMIT(
+            "\tSETZ\t%o,\n"
+            "\tMOVE\t%o,0%o\n"
+            "\tLSH\t%o,-043\n"
+            "\tANDI\t%o,1\n"
+            "\tJUMPE\t%o,%%DIDIV%dN\n"
+            "\tMOVN\t%o,0%o\n"
+            "\tSKIPE\t%o\n"
+            "\tSUBI\t%o,1\n"
+            "\tMOVN\t%o,0%o\n"
+            "\tAND\t%o,[0377777777777]\n"
+            "%%DIDIV%dN:\n",
+            sgn,
+            sgn, nhi,
+            sgn,
+            sgn,
+            sgn, lab,
+            nhi, nhi,
+            nlo,
+            nhi,
+            nlo, nlo,
+            nlo,
+            lab);
+
+        if (wantmod)
+            EMIT(
+                "\tMOVE\t%o,0%o\n"
+                "\tLSH\t%o,-043\n"
+                "\tANDI\t%o,1\n"
+                "\tJUMPE\t%o,%%DIDIV%dD\n"
+                "\tMOVN\t%o,0%o\n"
+                "\tSKIPE\t%o\n"
+                "\tSUBI\t%o,1\n"
+                "\tMOVN\t%o,0%o\n"
+                "\tAND\t%o,[0377777777777]\n"
+                "%%DIDIV%dD:\n",
+                tmp1, dhi,
+                tmp1,
+                tmp1,
+                tmp1, lab,
+                dhi, dhi,
+                dlo,
+                dhi,
+                dlo, dlo,
+                dlo,
+                lab);
+        else
+            EMIT(
+                "\tMOVE\t%o,0%o\n"
+                "\tLSH\t%o,-043\n"
+                "\tANDI\t%o,1\n"
+                "\tXOR\t%o,0%o\n"
+                "\tJUMPE\t%o,%%DIDIV%dD\n"
+                "\tMOVN\t%o,0%o\n"
+                "\tSKIPE\t%o\n"
+                "\tSUBI\t%o,1\n"
+                "\tMOVN\t%o,0%o\n"
+                "\tAND\t%o,[0377777777777]\n"
+                "%%DIDIV%dD:\n",
+                tmp1, dhi,
+                tmp1,
+                tmp1,
+                sgn, tmp1,
+                tmp1, lab,
+                dhi, dhi,
+                dlo,
+                dhi,
+                dlo, dlo,
+                dlo,
+                lab);
+        }
+
+    /* For magnitudes below 2^35, the native signed IDIV is exact.
+    ** Reuse the numerator pair (no new scratch or stack words).
+    ** The shared sign-restoration tail also handles signed operations. */
+    if (nlo == nhi + 1) {
+        EMIT(
+            "\tJUMPN\t%o,%%DIDIV%dW\n"
+            "\tJUMPN\t%o,%%DIDIV%dW\n"
+            "\tJUMPE\t%o,%%DIDIV%dW\n"
+            "\tMOVE\t%o,0%o\n"
+            "\tIDIV\t%o,0%o\n"
+            "\tMOVE\t%o,0%o\n"
+            "\tSETZ\t%o,\n"
+            "\tJRST\t%%DIDIV%dF\n"
+            "%%DIDIV%dW:\n",
+            nhi, lab, dhi, lab, dlo, lab,
+            nhi, nlo, nhi, dlo,
+            wantmod ? rlo : qlo, wantmod ? nlo : nhi,
+            wantmod ? rhi : qhi,
+            lab, lab);
+    }
+
+    /* The low word's sign bit after LSH is the carry into the high
+    ** word.  Test and clear it in place instead of using a second
+    ** scratch AC.  Bias the divisor high word once for unsigned CAM;
+    ** subtracting that biased word then toggling bit 35 is equivalent
+    ** to subtracting the original word modulo 2^36.  The divisor dies
+    ** at the end of the operation. */
+    EMIT(
+        "\tAND\t%o,[0377777777777]\n"
+        "\tAND\t%o,[0377777777777]\n"
+        "\tTLC\t%o,0400000\n"
+        "\tSETZ\t%o,\n"
+        "\tSETZ\t%o,\n"
+        "\tMOVEI\t%o,0107\n"
+        "%%DIDIV%dL:\n"
+        /* Save the next numerator bit and shift high36:low35. */
+        "\tMOVE\t%o,0%o\n"
+        "\tLSH\t%o,-043\n"
+        "\tLSH\t%o,1\n"
+        "\tLSH\t%o,1\n"
+        "\tSKIPGE\t%o\n"
+        "\t IORI\t%o,1\n"
+        "\tTLZ\t%o,0400000\n"
+        /* Shift the remainder and insert the saved bit. */
+        "\tLSH\t%o,1\n"
+        "\tLSH\t%o,1\n"
+        "\tSKIPGE\t%o\n"
+        "\t IORI\t%o,1\n"
+        "\tTLZ\t%o,0400000\n"
+        "\tIOR\t%o,0%o\n"
+        /* Compare unsigned high words, then canonical low words. */
+        "\tMOVE\t%o,0%o\n"
+        "\tTLC\t%o,0400000\n"
+        "\tCAML\t%o,0%o\n"
+        "\t JRST\t%%DIDIV%dHC\n"
+        "\tJRST\t%%DIDIV%dNS\n"
+        "%%DIDIV%dHC:\n"
+        "\tCAME\t%o,0%o\n"
+        "\t JRST\t%%DIDIV%dSUB\n"
+        "\tCAML\t%o,0%o\n"
+        "\t JRST\t%%DIDIV%dSUB\n"
+        "\tJRST\t%%DIDIV%dNS\n"
+        "%%DIDIV%dSUB:\n"
+        "\tSUB\t%o,0%o\n"
+        "\tJUMPGE\t%o,%%DIDIV%dSB0\n"
+        "\tADD\t%o,[0400000000000]\n"
+        "\tSUBI\t%o,1\n"
+        "%%DIDIV%dSB0:\n"
+        "\tSUB\t%o,0%o\n"
+        "\tTLC\t%o,0400000\n",
+        nlo, dlo, dhi, rhi, rlo, cnt, lab,
+        tmp1, nhi, tmp1, nhi, nlo, nlo, nhi, nlo,
+        rhi, rlo, rlo, rhi, rlo, rlo, tmp1,
+        tmp1, rhi, tmp1, tmp1, dhi, lab, lab, lab,
+        tmp1, dhi, lab, rlo, dlo, lab, lab, lab,
+        rlo, dlo, rlo, lab, rlo, rhi, lab, rhi, dhi, rhi);
+    if (!wantmod) {
+        EMIT("\tIORI\t%o,1\n", qlo);
+    }
+    EMIT(
+        "%%DIDIV%dNS:\n\tSOJG\t%o,%%DIDIV%dL\n", lab, cnt, lab);
+    if (nlo == nhi + 1) {
+        EMIT("%%DIDIV%dF:\n", lab);
+    }
+
+    if (is_signed)
+        {
+        if (wantmod)
+            {
+            EMIT(
+                "\tJUMPE\t%o,%%DIDIV%dMR\n"
+                "\tMOVN\t%o,0%o\n"
+                "\tSKIPE\t%o\n"
+                "\tSUBI\t%o,1\n"
+                "\tMOVN\t%o,0%o\n"
+                "\tAND\t%o,[0377777777777]\n"
+                "%%DIDIV%dMR:\n",
+                sgn, lab,
+                rhi, rhi,
+                rlo,
+                rhi,
+                rlo, rlo,
+                rlo,
+                lab);
+            }
+        else
+            {
+            EMIT(
+                "\tJUMPE\t%o,%%DIDIV%dMQ\n"
+                "\tMOVN\t%o,0%o\n"
+                "\tSKIPE\t%o\n"
+                "\tSUBI\t%o,1\n"
+                "\tMOVN\t%o,0%o\n"
+                "\tAND\t%o,[0377777777777]\n"
+                "%%DIDIV%dMQ:\n",
+                sgn, lab,
+                qhi, qhi,
+                qlo,
+                qhi,
+                qlo, qlo,
+                qlo,
+                lab);
+            }
+        }
+
+    if (wantmod) {
+        EMIT(
+            "\tMOVE\t%o,0%o\n"
+            "\tMOVE\t%o,0%o\n",
+            nhi, rhi, nlo, rlo);
+    }
+
+    return 0;
+}
+
+#undef EMIT
+
+static int
+asm_emit_v63b(const INT *w, unsigned int n)
+{
+    if (!n || n > ASM_MAX_WORDS_V63B) return -1;
+    switch (w[0]) {
+    case ASM_WIDE_MUL_V63B:
+        return n == 6 ? asm_mul_v63b(w) : -1;
+    case ASM_WIDE_DIV_V63B:
+        return n == 13 ? asm_div_v63b(w) : -1;
+
+    case ASM_NORMALIZE_V63B:
+        if (n != 2) return -1;
+        return fprintf(out, "\tTLZ\t%o,0400000\n",
+            (unsigned int)w[1]) < 0 ? -1 : 0;
+    case ASM_ENCODE_V63B:
+        if (n != 3) return -1;
+        return fprintf(out, "\tTLNE\t%o,0400000\n"
+            "\t TLO\t%o,0400000\n",
+            (unsigned int)w[1], (unsigned int)w[2]) < 0 ? -1 : 0;
+    case ASM_SIGN_TEST_V63B:
+        if (n != 2) return -1;
+        return fprintf(out, "\tTLNE\t%o,0400000\n",
+            (unsigned int)w[1]) < 0 ? -1 : 0;
+    case ASM_SIGN_COPY_V63B:
+        if (n != 2) return -1;
+        return fprintf(out, "\t TLO\t%o,0400000\n",
+            (unsigned int)w[1]) < 0 ? -1 : 0;
+    case ASM_STORE_HIGH_V63B:
+        if (n != 3) return -1;
+        return fprintf(out, "\tMOVEM\t%o,0(%o)\n",
+            (unsigned int)w[1], (unsigned int)w[2]) < 0 ? -1 : 0;
+    case ASM_STORE_LOW_V63B:
+        if (n != 3) return -1;
+        return fprintf(out, "\tMOVEM\t%o,1(%o)\n",
+            (unsigned int)w[1], (unsigned int)w[2]) < 0 ? -1 : 0;
+    case ASM_FROM_INT_V63B:
+        if (n != 5) return -1;
+        if (w[4] < 0 || w[4] > 1) return -1;
+        return fprintf(out, "\tMOVE\t%o,0%o\n"
+            "\tMOVE\t%o,0%o\n"
+            "\t%s\t%o,-043\n"
+            "\tAND\t%o,[0377777777777]\n",
+            (unsigned int)w[1], (unsigned int)w[2], (unsigned int)w[3], (unsigned int)w[2],
+            (w[4] ? "LSH" : "ASH"), (unsigned int)w[3], (unsigned int)w[1]) < 0 ? -1 : 0;
+    case ASM_COMPARE_PUSH_V63B:
+        if (n != 3) return -1;
+        return fprintf(out, "\tPUSH\t17,%o\n"
+            "\tPUSH\t17,%o\n",
+            (unsigned int)w[1], (unsigned int)w[2]) < 0 ? -1 : 0;
+    case ASM_NEG_V63B:
+        if (n != 3) return -1;
+        return fprintf(out, "\tMOVN\t%o,%o\n"
+            "\tSKIPE\t%o\n"
+            "\tSUBI\t%o,1\n"
+            "\tMOVN\t%o,%o\n"
+            "\tAND\t%o,[0377777777777]\n",
+            (unsigned int)w[1], (unsigned int)w[1], (unsigned int)w[2], (unsigned int)w[1],
+            (unsigned int)w[2], (unsigned int)w[2], (unsigned int)w[2]) < 0 ? -1 : 0;
+    case ASM_BITWISE_V63B:
+        if (n != 6) return -1;
+        if (w[1] < 0 || w[1] > 2) return -1;
+        return fprintf(out, "\t%s\t%o,%o\n"
+            "\t%s\t%o,%o\n",
+            (w[1] == 0 ? "AND" : w[1] == 1 ? "IOR" : "XOR"), (unsigned int)w[2],
+            (unsigned int)w[3], (w[1] == 0 ? "AND" : w[1] == 1 ? "IOR" : "XOR"),
+            (unsigned int)w[4], (unsigned int)w[5]) < 0 ? -1 : 0;
+    case ASM_COMPL_V63B:
+        if (n != 3) return -1;
+        return fprintf(out, "\tSETCA\t%o,\n"
+            "\tSETCA\t%o,\n"
+            "\tTLZ\t%o,0400000\n",
+            (unsigned int)w[1], (unsigned int)w[2], (unsigned int)w[2]) < 0 ? -1 : 0;
+    case ASM_SHIFT_PRE_V63B:
+        if (n != 3) return -1;
+        return fprintf(out, "\tTRNE\t%o,1\n"
+            "\t TLO\t%o,0400000\n"
+            "\tLSH\t%o,-1\n",
+            (unsigned int)w[1], (unsigned int)w[2], (unsigned int)w[1]) < 0 ? -1 : 0;
+    case ASM_SHIFT_SIGNED_POST_V63B:
+        if (n != 2) return -1;
+        return fprintf(out, "\tAND\t%o,[0377777777777]\n",
+            (unsigned int)w[1]) < 0 ? -1 : 0;
+    case ASM_SHIFT_LOGICAL_POST_V63B:
+        if (n != 3) return -1;
+        return fprintf(out, "\tLSH\t%o,1\n"
+            "\tJUMPGE\t%o,.+2\n"
+            "\t TRO\t%o,1\n"
+            "\tAND\t%o,[0377777777777]\n",
+            (unsigned int)w[1], (unsigned int)w[2], (unsigned int)w[1],
+            (unsigned int)w[2]) < 0 ? -1 : 0;
+    case ASM_COMPARE_BIAS_V63B:
+        if (n != 3) return -1;
+        return fprintf(out, "\tMOVE\t%o,%o\n"
+            "\tTLC\t%o,0400000\n",
+            (unsigned int)w[1], (unsigned int)w[2], (unsigned int)w[1]) < 0 ? -1 : 0;
+    case ASM_COMPARE_RELOAD_V63B:
+        if (n != 3) return -1;
+        return fprintf(out, "\tMOVE\t%o,37777777777(17)\n"
+            "\tMOVE\t%o,0(17)\n",
+            (unsigned int)w[1], (unsigned int)w[2]) < 0 ? -1 : 0;
+    case ASM_STORE_RELOAD_DOUBLE_V63B:
+        if (n != 4) return -1;
+        return fprintf(out, "\tDMOVE\t%o,-1(17)\n"
+            "\tSUB\t17,[2,,2]\n"
+            "\tTLNE\t%o,0400000\n"
+            "\t TLO\t%o,0400000\n"
+            "\tDMOVEM\t%o,0(%o)\n"
+            "\tTLZ\t%o,0400000\n",
+            (unsigned int)w[1], (unsigned int)w[1], (unsigned int)w[2], (unsigned int)w[1],
+            (unsigned int)w[3], (unsigned int)w[2]) < 0 ? -1 : 0;
+    case ASM_STORE_RELOAD_SCALAR_V63B:
+        if (n != 4) return -1;
+        return fprintf(out, "\tMOVE\t%o,-1(17)\n"
+            "\tMOVE\t%o,0(17)\n"
+            "\tSUB\t17,[2,,2]\n"
+            "\tTLNE\t%o,0400000\n"
+            "\t TLO\t%o,0400000\n"
+            "\tMOVEM\t%o,0(%o)\n"
+            "\tMOVEM\t%o,1(%o)\n"
+            "\tTLZ\t%o,0400000\n",
+            (unsigned int)w[1], (unsigned int)w[2], (unsigned int)w[1], (unsigned int)w[2],
+            (unsigned int)w[1], (unsigned int)w[3], (unsigned int)w[2], (unsigned int)w[3],
+            (unsigned int)w[2]) < 0 ? -1 : 0;
+    case ASM_MASK_LOW_V63B:
+        if (n != 4) return -1;
+        return fprintf(out, "\tSETZ\t%o,\n"
+            "\tAND\t%o,[%lo]\n",
+            (unsigned int)w[1], (unsigned int)w[2],
+            (unsigned long)((unsigned INT)w[3] & 0777777777777)) < 0 ? -1 : 0;
+    case ASM_DIV_HIGH_UNSIGNED_V63B:
+        if (n != 4) return -1;
+        return fprintf(out, "\tLSHC\t%o,-%o\n"
+            "\tAND\t%o,[0377777777777]\n",
+            (unsigned int)w[1], (unsigned int)w[2], (unsigned int)w[3]) < 0 ? -1 : 0;
+    case ASM_ZERO_HIGH_V63B:
+        if (n != 2) return -1;
+        return fprintf(out, "\tSETZ\t%o,\n",
+            (unsigned int)w[1]) < 0 ? -1 : 0;
+    case ASM_MASK_HIGH_V63B:
+        if (n != 3) return -1;
+        return fprintf(out, "\tAND\t%o,[%lo]\n",
+            (unsigned int)w[1], (unsigned long)((unsigned INT)w[2] & 0777777777777)) < 0 ? -1 : 0;
+    case ASM_DIV_HIGH_SIGNED_V63B:
+        if (n != 6) return -1;
+        return fprintf(out, "\tJUMPGE\t%o,%%DIWP%d\n"
+            "\tADD\t%o,[0377777777777]\n"
+            "\tTLZE\t%o,400000\n"
+            "\t ADDI\t%o,1\n"
+            "\tADD\t%o,[%lo]\n"
+            "%%DIWP%d:\n"
+            "\tASHC\t%o,-%o\n"
+            "\tAND\t%o,[0377777777777]\n",
+            (unsigned int)w[1], (int)w[2], (unsigned int)w[3], (unsigned int)w[3],
+            (unsigned int)w[1], (unsigned int)w[1],
+            (unsigned long)((unsigned INT)w[4] & 0777777777777), (int)w[2], (unsigned int)w[1],
+            (unsigned int)w[5], (unsigned int)w[3]) < 0 ? -1 : 0;
+    case ASM_MOD_HIGH_SIGNED_V63B:
+        if (n != 5) return -1;
+        return fprintf(out, "\tJUMPGE\t%o,%%DIWM%dP\n"
+            "\tMOVN\t%o,%o\n"
+            "\tSKIPE\t%o\n"
+            "\t SUBI\t%o,1\n"
+            "\tMOVN\t%o,%o\n"
+            "\tAND\t%o,[0377777777777]\n"
+            "\tAND\t%o,[%lo]\n"
+            "\tSKIPE\t%o\n"
+            "\t SETO\t%o,\n"
+            "\tMOVN\t%o,%o\n"
+            "\tAND\t%o,[0377777777777]\n"
+            "\tJRST\t%%DIWM%dD\n"
+            "%%DIWM%dP:\n"
+            "\tAND\t%o,[%lo]\n"
+            "%%DIWM%dD:\n",
+            (unsigned int)w[1], (int)w[2], (unsigned int)w[1], (unsigned int)w[1],
+            (unsigned int)w[3], (unsigned int)w[1], (unsigned int)w[3], (unsigned int)w[3],
+            (unsigned int)w[3], (unsigned int)w[1],
+            (unsigned long)((unsigned INT)w[4] & 0777777777777), (unsigned int)w[3],
+            (unsigned int)w[1], (unsigned int)w[3], (unsigned int)w[3], (unsigned int)w[3],
+            (int)w[2], (int)w[2], (unsigned int)w[1],
+            (unsigned long)((unsigned INT)w[4] & 0777777777777), (int)w[2]) < 0 ? -1 : 0;
+    case ASM_MOD_LOW_SIGNED_V63B:
+        if (n != 5) return -1;
+        return fprintf(out, "\tJUMPGE\t%o,%%DIM2%dP\n"
+            "\tMOVN\t%o,%o\n"
+            "\tSKIPE\t%o\n"
+            "\t SUBI\t%o,1\n"
+            "\tMOVN\t%o,%o\n"
+            "\tAND\t%o,[0377777777777]\n"
+            "\tSETZ\t%o,\n"
+            "\tAND\t%o,[%lo]\n"
+            "\tSKIPE\t%o\n"
+            "\t SETO\t%o,\n"
+            "\tMOVN\t%o,%o\n"
+            "\tAND\t%o,[0377777777777]\n"
+            "\tJRST\t%%DIM2%dD\n"
+            "%%DIM2%dP:\n"
+            "\tSETZ\t%o,\n"
+            "\tAND\t%o,[%lo]\n"
+            "%%DIM2%dD:\n",
+            (unsigned int)w[1], (int)w[2], (unsigned int)w[1], (unsigned int)w[1],
+            (unsigned int)w[3], (unsigned int)w[1], (unsigned int)w[3], (unsigned int)w[3],
+            (unsigned int)w[3], (unsigned int)w[1], (unsigned int)w[3],
+            (unsigned long)((unsigned INT)w[4] & 0777777777777), (unsigned int)w[3],
+            (unsigned int)w[1], (unsigned int)w[3], (unsigned int)w[3], (unsigned int)w[3],
+            (int)w[2], (int)w[2], (unsigned int)w[1], (unsigned int)w[3],
+            (unsigned long)((unsigned INT)w[4] & 0777777777777), (int)w[2]) < 0 ? -1 : 0;
+    case ASM_DIV_LOW_SIGNED_V63B:
+        if (n != 6) return -1;
+        return fprintf(out, "\tJUMPGE\t%o,%%DIP2%d\n"
+            "\tADD\t%o,[%lo]\n"
+            "\tTLZE\t%o,400000\n"
+            "\t ADDI\t%o,1\n"
+            "%%DIP2%d:\n"
+            "\tASHC\t%o,-%o\n"
+            "\tAND\t%o,[0377777777777]\n",
+            (unsigned int)w[1], (int)w[2], (unsigned int)w[3],
+            (unsigned long)((unsigned INT)w[4] & 0777777777777), (unsigned int)w[3],
+            (unsigned int)w[1], (int)w[2], (unsigned int)w[1], (unsigned int)w[5],
+            (unsigned int)w[3]) < 0 ? -1 : 0;
+    case ASM_INC_V63B:
+        if (n != 4) return -1;
+        return fprintf(out, "\tADDI\t%o,1\n"
+            "\tJUMPGE\t%o,%%DIINC%d\n"
+            "\tAND\t%o,[0377777777777]\n"
+            "\tADDI\t%o,1\n"
+            "%%DIINC%d:\n",
+            (unsigned int)w[1], (unsigned int)w[1], (int)w[2], (unsigned int)w[1],
+            (unsigned int)w[3], (int)w[2]) < 0 ? -1 : 0;
+    case ASM_DEC_V63B:
+        if (n != 4) return -1;
+        return fprintf(out, "\tSUBI\t%o,1\n"
+            "\tJUMPGE\t%o,%%DIDEC%d\n"
+            "\tADD\t%o,[0400000000000]\n"
+            "\tSUBI\t%o,1\n"
+            "%%DIDEC%d:\n",
+            (unsigned int)w[1], (unsigned int)w[1], (int)w[2], (unsigned int)w[1],
+            (unsigned int)w[3], (int)w[2]) < 0 ? -1 : 0;
+    default:
+        return -1;
+    }
+}
+#endif
+#endif

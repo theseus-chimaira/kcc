@@ -1,4 +1,4 @@
-/* CCKPOUT.C - KGEN output shim writing the KPCODE4 stream. */
+/* CCKPOUT.C - KGEN output shim writing the KPCODE5 stream. */
 
 #include "cckpcode.h"
 #include "ccwideemit-v63a.h"
@@ -23,7 +23,7 @@ static int
 write_words(unsigned int kind, const INT *words, unsigned int nwords)
 {
     if (kpcode_write_record(out, kind, words, nwords) != 0) {
-        jerr("Cannot write KPCODE4 record %u", kind);
+        jerr("Cannot write KPCODE5 record %u", kind);
         return -1;
     }
     return 0;
@@ -74,7 +74,7 @@ symid_raw(SYMBOL *s)
         p = (struct kp_symmap *)realloc((char *)symmap,
             cap * sizeof(struct kp_symmap));
         if (p == NULL)
-            efatal("Out of memory for KPCODE4 symbol map");
+            efatal("Out of memory for KPCODE5 symbol map");
         symmap = p;
         capsymmap = cap;
     }
@@ -99,9 +99,9 @@ emit_symbol(SYMBOL *s)
         link[1] = (INT)sid;
         if (kpcode_write_symbol(out, id, s) != 0 ||
             write_words(KPCODE_REC_SYMBOL_LINK, link, 2) != 0)
-            jerr("Cannot write KPCODE4 symbol");
+            jerr("Cannot write KPCODE5 symbol");
     } else if (kpcode_write_symbol(out, id, s) != 0)
-        jerr("Cannot write KPCODE4 symbol");
+        jerr("Cannot write KPCODE5 symbol");
     return id;
 }
 
@@ -111,7 +111,7 @@ pack_target_flags(void)
     INT f;
 
 #if HOST_DAIMOS || !defined(__COMPILER_KCC__)
-    /* KPCODE4 carries canonical target words, not the producer's
+    /* KPCODE5 carries canonical target words, not the producer's
     ** host floating representation. A native KOPT must not remap them. */
     f = 1;
 #else
@@ -143,11 +143,11 @@ outinit(void)
     if (longidents) cf |= KPCODE_CF_LONGIDENTS;
     h.compile_flags = cf;
     if (kpcode_write_header(out, &h) != 0)
-        jerr("Cannot write KPCODE4 header");
+        jerr("Cannot write KPCODE5 header");
     prefix[0] = (INT)debcsi;
     if (write_string(KPCODE_REC_MODULE_BEGIN, prefix, 1, inpfname,
             (unsigned int)strlen(inpfname)) != 0)
-        jerr("Cannot write KPCODE4 module header");
+        jerr("Cannot write KPCODE5 module header");
     kpseg = 1;
     _word_cnt = 0;
 }
@@ -162,7 +162,7 @@ outdone(int mainf)
     for (s = symbol != NULL ? symbol->Snext : NULL; s != NULL; s = s->Snext) {
         id = emit_symbol(s);
         if (kpcode_write_symbol(out, id, s) != 0)
-            jerr("Cannot update KPCODE4 global symbol");
+            jerr("Cannot update KPCODE5 global symbol");
         rec[0] = (INT)id;
         if (write_words(KPCODE_REC_GLOBAL_SYMBOL, rec, 1) != 0)
             break;
@@ -183,7 +183,7 @@ realcode(PCODE *p)
         return;
     sid = KPCODE_HAS_SYMBOL(p) ? emit_symbol(p->Pptr) : 0U;
     if (kpcode_write_pcode(out, p, sid) != 0)
-        jerr("Cannot write KPCODE4 pseudo instruction");
+        jerr("Cannot write KPCODE5 pseudo instruction");
     ++_word_cnt;
 }
 
@@ -191,6 +191,12 @@ void
 kpcode_wide_v63a(const INT *w)
 {
     write_words(KPCODE_REC_WIDE_V63A, w, WIDE_WORDS_V63A);
+}
+
+void
+kpcode_asm_v63b(const INT *w, unsigned int n)
+{
+    write_words(KPCODE_REC_ASM_V63B, w, n);
 }
 
 void
@@ -232,7 +238,7 @@ outid(char *s)
 {
     if (write_string(KPCODE_REC_OUTID, NULL, 0, s,
             (unsigned int)strlen(s)) != 0)
-        jerr("Cannot write KPCODE4 identifier");
+        jerr("Cannot write KPCODE5 identifier");
 }
 
 void
@@ -243,7 +249,7 @@ outscon(char *s, int len, int bsiz)
     prefix[1] = (INT)bsiz;
     if (write_string(KPCODE_REC_OUTSCON, prefix, 2, s,
             (unsigned int)len) != 0)
-        jerr("Cannot write KPCODE4 string constant");
+        jerr("Cannot write KPCODE5 string constant");
 }
 
 void
@@ -259,14 +265,14 @@ outstr(char *s)
 {
     if (write_string(KPCODE_REC_TEXT, NULL, 0, s,
             (unsigned int)strlen(s)) != 0)
-        jerr("Cannot write KPCODE4 text");
+        jerr("Cannot write KPCODE5 text");
 }
 
 void
 outnstr(char *s, int len)
 {
     if (write_string(KPCODE_REC_TEXT, NULL, 0, s, (unsigned int)len) != 0)
-        jerr("Cannot write KPCODE4 text");
+        jerr("Cannot write KPCODE5 text");
 }
 
 void
