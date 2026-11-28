@@ -1,7 +1,8 @@
-/* CCKOPT.C - minimal KPCODE3 replay driver for the KOPT phase. */
+/* CCKOPT.C - minimal KPCODE4 replay driver for the KOPT phase. */
 
 #include "ccsite.h"
 #include "cckpcode.h"
+#include "ccwideemit-v63a.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -190,6 +191,10 @@ replay(FILE *fp)
             if (w[KPCODE_PCODE_SYMID] != 0 && sym == NULL) return -1;
             if (kpcode_decode_pcode(w, n, &p, sym) != 0) return -1;
             realcode(&p);
+            break;
+        case KPCODE_REC_WIDE_V63A:
+            if (n != WIDE_WORDS_V63A || wide_emit_v63a(w) != 0)
+                return -1;
             break;
         case KPCODE_REC_OUTLAB:
             if (n != 1U || (sym = getsym((unsigned int)w[0])) == NULL) return -1;

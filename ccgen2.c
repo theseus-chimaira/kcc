@@ -11,6 +11,7 @@
 
 #include "cc.h"
 #include "ccgen.h"
+#include "ccwideemit-v63a.h"
 #include <string.h>
 #include <stdarg.h>
 
@@ -1175,6 +1176,28 @@ gdimode_pick_ac(int avoid[], int navoid)
 }
 
 
+/* Keep the existing opaque-assembly flush boundary. The split compiler
+** transports a fixed-register operation, not a generated text buffer. */
+static void
+widecode_v63a(int kind, int flags, int op, int lab,
+    int h1, int l1, int h2, int l2, int flag)
+{
+    INT w[WIDE_WORDS_V63A];
+#if KCC_PHASE_GEN
+    extern void kpcode_wide_v63a(const INT *);
+#endif
+
+    w[0] = kind; w[1] = flags; w[2] = op; w[3] = lab;
+    w[4] = h1; w[5] = l1; w[6] = h2; w[7] = l2; w[8] = flag;
+    flushcode();
+#if KCC_PHASE_GEN
+    kpcode_wide_v63a(w);
+#else
+    if (wide_emit_v63a(w) != 0)
+        jerr("Cannot emit wide operation");
+#endif
+}
+
 /* Emit a final true-jump for signed DImode relational comparisons.
 ** KCC's DImode value is carried as a signed high word plus a masked low
 ** word.  Signed ordering therefore compares the high word first, and only
@@ -1190,27 +1213,18 @@ gdimode_signed_relop_skip(VREG *r1, VREG *r2, int op)
     int rhi, rlo;
     int th, tl, flag;
     int avoid[5], navoid;
-    char buf[1400];
+    char buf[64];
     int n, lab;
-    char *hrel, *lrel;
 
     switch (op)
 	{
 	case P_CAM+POF_ISSKIP+POS_SKPL:
-	    hrel = "CAML";
-	    lrel = "CAML";
 	    break;
 	case P_CAM+POF_ISSKIP+POS_SKPLE:
-	    hrel = "CAML";
-	    lrel = "CAMLE";
 	    break;
 	case P_CAM+POF_ISSKIP+POS_SKPG:
-	    hrel = "CAMG";
-	    lrel = "CAMG";
 	    break;
 	case P_CAM+POF_ISSKIP+POS_SKPGE:
-	    hrel = "CAMG";
-	    lrel = "CAMGE";
 	    break;
 	default:
 	    return 0;
@@ -1236,26 +1250,8 @@ gdimode_signed_relop_skip(VREG *r1, VREG *r2, int op)
 	    if ((f = gdimode_try_ac(a, na)) != 0)
 		{
 		lab = labno++;
-		n = kccfmt(buf, sizeof(buf),
-		    "\tSETZ\t%o,\n"
-		    "\t%s\t%o,%o\n"
-		    "\tJRST\t%%DICMP%dH\n"
-		    "\tJRST\t%%DICMP%dT\n"
-		    "%%DICMP%dH:\n"
-		    "\tCAME\t%o,%o\n"
-		    "\tJRST\t%%DICMP%dD\n"
-		    "\tJRST\t%%DICMP%dE\n"
-		    "%%DICMP%dE:\n"
-		    "\t%s\t%o,%o\n"
-		    "\tJRST\t%%DICMP%dD\n"
-		    "%%DICMP%dT:\n"
-		    "\tMOVEI\t%o,1\n"
-		    "%%DICMP%dD:\n"
-		    "\tJUMPN\t%o,.+2\n",
-		    f, hrel, h1, h2, lab, lab, lab,
-		    h1, h2, lab, lab, lab, lrel, l1, l2,
-		    lab, lab, f, lab, f);
-		codestr(buf, n);
+		widecode_v63a(WIDE_COMPARE_V63A, 0, op, lab,
+		    h1, l1, h2, l2, f);
 		vrfree(r1);
 		vrfree(r2);
 		return 1;
@@ -1286,44 +1282,8 @@ gdimode_signed_relop_skip(VREG *r1, VREG *r2, int op)
     avoid[navoid++] = tl;
     flag = gdimode_pick_ac(avoid, navoid);
     lab = labno++;
-
-    n = kccfmt(buf, sizeof(buf),
-	"\tSETZ\t%o,\n"
-	"\tMOVE\t%o,-1(17)\n"
-	"\tMOVE\t%o,0(17)\n"
-	"\t%s\t%o,%o\n"
-	"\tJRST\t%%DICMP%dH\n"
-	"\tJRST\t%%DICMP%dT\n"
-	"%%DICMP%dH:\n"
-	"\tCAME\t%o,%o\n"
-	"\tJRST\t%%DICMP%dD\n"
-	"\tJRST\t%%DICMP%dE\n"
-	"%%DICMP%dE:\n"
-	"\t%s\t%o,%o\n"
-	"\tJRST\t%%DICMP%dD\n"
-	"%%DICMP%dT:\n"
-	"\tMOVEI\t%o,1\n"
-	"%%DICMP%dD:\n"
-	"\tSUB\t17,[2,,2]\n"
-	"\tJUMPN\t%o,.+2\n",
-	flag,
-	th,
-	tl,
-	hrel, th, rhi,
-	lab,
-	lab,
-	lab,
-	th, rhi,
-	lab,
-	lab,
-	lab,
-	lrel, tl, rlo,
-	lab,
-	lab,
-	flag,
-	lab,
-	flag);
-    codestr(buf, n);
+    widecode_v63a(WIDE_COMPARE_V63A, WIDE_STACK_V63A,
+        op, lab, th, tl, rhi, rlo, flag);
     stackoffset -= 2;
     vrfree(r1);
     vrfree(r2);
@@ -1342,27 +1302,18 @@ gdimode_unsigned_relop_skip(VREG *r1, VREG *r2, int op)
     int rhi, rlo;
     int th, tl, flag;
     int avoid[5], navoid;
-    char buf[1600];
+    char buf[64];
     int n, lab;
-    char *hrel, *lrel;
 
     switch (op)
 	{
 	case P_CAM+POF_ISSKIP+POS_SKPL:
-	    hrel = "CAML";
-	    lrel = "CAML";
 	    break;
 	case P_CAM+POF_ISSKIP+POS_SKPLE:
-	    hrel = "CAML";
-	    lrel = "CAMLE";
 	    break;
 	case P_CAM+POF_ISSKIP+POS_SKPG:
-	    hrel = "CAMG";
-	    lrel = "CAMG";
 	    break;
 	case P_CAM+POF_ISSKIP+POS_SKPGE:
-	    hrel = "CAMG";
-	    lrel = "CAMGE";
 	    break;
 	default:
 	    return 0;
@@ -1389,28 +1340,8 @@ gdimode_unsigned_relop_skip(VREG *r1, VREG *r2, int op)
 	    if ((f = gdimode_try_ac(a, na)) != 0)
 		{
 		lab = labno++;
-		n = kccfmt(buf, sizeof(buf),
-		    "\tTLC\t%o,0400000\n"
-		    "\tTLC\t%o,0400000\n"
-		    "\tSETZ\t%o,\n"
-		    "\t%s\t%o,%o\n"
-		    "\tJRST\t%%DIUCMP%dH\n"
-		    "\tJRST\t%%DIUCMP%dT\n"
-		    "%%DIUCMP%dH:\n"
-		    "\tCAME\t%o,%o\n"
-		    "\tJRST\t%%DIUCMP%dD\n"
-		    "\tJRST\t%%DIUCMP%dE\n"
-		    "%%DIUCMP%dE:\n"
-		    "\t%s\t%o,%o\n"
-		    "\tJRST\t%%DIUCMP%dD\n"
-		    "%%DIUCMP%dT:\n"
-		    "\tMOVEI\t%o,1\n"
-		    "%%DIUCMP%dD:\n"
-		    "\tJUMPN\t%o,.+2\n",
-		    h1, h2, f, hrel, h1, h2, lab, lab, lab,
-		    h1, h2, lab, lab, lab, lrel, l1, l2,
-		    lab, lab, f, lab, f);
-		codestr(buf, n);
+		widecode_v63a(WIDE_COMPARE_V63A, WIDE_UNSIGNED_V63A, op, lab,
+		    h1, l1, h2, l2, f);
 		vrfree(r1);
 		vrfree(r2);
 		return 1;
@@ -1441,48 +1372,8 @@ gdimode_unsigned_relop_skip(VREG *r1, VREG *r2, int op)
     avoid[navoid++] = tl;
     flag = gdimode_pick_ac(avoid, navoid);
     lab = labno++;
-
-    n = kccfmt(buf, sizeof(buf),
-	"\tSETZ\t%o,\n"
-	"\tMOVE\t%o,-1(17)\n"
-	"\tTLC\t%o,0400000\n"
-	"\tMOVE\t%o,0(17)\n"
-	"\tTLC\t%o,0400000\n"
-	"\tTLC\t%o,0400000\n"
-	"\t%s\t%o,%o\n"
-	"\tJRST\t%%DIUCMP%dH\n"
-	"\tJRST\t%%DIUCMP%dT\n"
-	"%%DIUCMP%dH:\n"
-	"\tCAME\t%o,%o\n"
-	"\tJRST\t%%DIUCMP%dD\n"
-	"\tJRST\t%%DIUCMP%dE\n"
-	"%%DIUCMP%dE:\n"
-	"\t%s\t%o,%o\n"
-	"\tJRST\t%%DIUCMP%dD\n"
-	"%%DIUCMP%dT:\n"
-	"\tMOVEI\t%o,1\n"
-	"%%DIUCMP%dD:\n"
-	"\tSUB\t17,[2,,2]\n"
-	"\tJUMPN\t%o,.+2\n",
-	flag,
-	th, th,
-	tl, tl,
-	rhi,
-	hrel, th, rhi,
-	lab,
-	lab,
-	lab,
-	th, rhi,
-	lab,
-	lab,
-	lab,
-	lrel, tl, rlo,
-	lab,
-	lab,
-	flag,
-	lab,
-	flag);
-    codestr(buf, n);
+    widecode_v63a(WIDE_COMPARE_V63A, WIDE_UNSIGNED_V63A | WIDE_STACK_V63A,
+        op, lab, th, tl, rhi, rlo, flag);
     stackoffset -= 2;
     vrfree(r1);
     vrfree(r2);
@@ -1495,8 +1386,6 @@ static VREG *
 gdimode_addsub(VREG *r1, VREG *r2, int is_sub)
 {
     int r1hi, r1lo, r2hi, r2lo;
-    char buf[384];
-    int n;
 
     /* The low halves are canonical unsigned 35-bit values.  Their sign bit
     ** after ADD/SUB is therefore exactly the carry/borrow bit; apply it
@@ -1534,29 +1423,16 @@ gdimode_addsub(VREG *r1, VREG *r2, int is_sub)
         {
         static int sublab;
         int lab = sublab++;
-        n = kccfmt(buf, sizeof(buf),
-            "\tSUB\t%o,%o\n"
-            "\tJUMPGE\t%o,%%DISUB%d\n"
-            "\tADD\t%o,[0400000000000]\n"
-            "\tSUBI\t%o,1\n"
-            "%%DISUB%d:\n"
-            "\tSUB\t%o,%o\n",
-            r1lo, r2lo, r1lo, lab, r1lo, r1hi, lab, r1hi, r2hi);
+        widecode_v63a(WIDE_ADD_SUB_V63A, 1, 0, lab,
+            r1hi, r1lo, r2hi, r2lo, 0);
         }
     else
         {
         static int addlab;
         int lab = addlab++;
-        n = kccfmt(buf, sizeof(buf),
-            "\tADD\t%o,%o\n"
-            "\tJUMPGE\t%o,%%DIADD%d\n"
-            "\tAND\t%o,[0377777777777]\n"
-            "\tADDI\t%o,1\n"
-            "%%DIADD%d:\n"
-            "\tADD\t%o,%o\n",
-            r1lo, r2lo, r1lo, lab, r1lo, r1hi, lab, r1hi, r2hi);
+        widecode_v63a(WIDE_ADD_SUB_V63A, 0, 0, lab,
+            r1hi, r1lo, r2hi, r2lo, 0);
         }
-    codestr(buf, n);
     vrfree(r2);
     return r1;
 }
