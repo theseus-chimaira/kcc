@@ -5,17 +5,17 @@
 #include "ccgen.h"
 
 /*
- * KPCODE6 - versioned machine-oriented stream between KGEN and KOPT.
+ * KPCODE7 - versioned machine-oriented stream between KGEN and KOPT.
  *
  * The logical unit is one 36-bit PDP-10 word.  The hosted transport stores
  * each word in five octets (high four bits first); native word-stream I/O can
  * later replace only these transport helpers without changing record layout.
  */
-#define KPCODE_MAGIC "KPCODE6"
+#define KPCODE_MAGIC "KPCODE7"
 #define KPCODE_MAGIC_BYTES 7
-/* v6 adds final static initializer output; all previous record
-** layouts, including canonical target floating-point words, are retained. */
-#define KPCODE_VERSION 6
+/* v7 adds finalized packed aggregate operations. Prior records retain
+** their existing layouts, including canonical target floating words. */
+#define KPCODE_VERSION 7
 #define KPCODE_INT_CHUNKS 4
 #define KPCODE_WORD_MASK ((unsigned INT)0777777777777)
 
@@ -43,7 +43,8 @@ enum kpcode_record_kind {
     KPCODE_REC_WIDE_V63A,
     KPCODE_REC_ASM_V63B,
     KPCODE_REC_INIT_V63C,
-    KPCODE_REC_INITDIFF_V63C
+    KPCODE_REC_INITDIFF_V63C,
+    KPCODE_REC_PACKED_V63D
 };
 
 #define KPCODE_MAX_RECORD_WORDS 2048

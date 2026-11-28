@@ -1,10 +1,11 @@
-/* CCKOPT.C - minimal KPCODE6 replay driver for the KOPT phase. */
+/* CCKOPT.C - minimal KPCODE7 replay driver for the KOPT phase. */
 
 #include "ccsite.h"
 #include "cckpcode.h"
 #include "ccwideemit-v63a.h"
 #include "ccasemit-v63b.h"
 #include "ccinitout-v63c.h"
+#include "ccpackedemit-v63d.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -193,6 +194,10 @@ replay(FILE *fp)
             if (w[KPCODE_PCODE_SYMID] != 0 && sym == NULL) return -1;
             if (kpcode_decode_pcode(w, n, &p, sym) != 0) return -1;
             realcode(&p);
+            break;
+        case KPCODE_REC_PACKED_V63D:
+            if (n != PACKED_RECORD_WORDS_V63D || packed_emit_v63d(w) != 0)
+                return -1;
             break;
         case KPCODE_REC_INIT_V63C:
             if (n != 3 + KPCODE_INT_CHUNKS ||

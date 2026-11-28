@@ -1145,6 +1145,17 @@ flushcode(void)
     previous = NULL;
 }
 
+/* A finalized multi-instruction operation cannot be a skip target.
+** Drain the allocator-visible buffer before passing physical registers
+** to the final emitter. No peephole fact survives this boundary. */
+void
+codefixed_v63d(void)
+{
+    flushcode();
+    if (prvskip)
+        efatal("Fixed packed operation follows a skip");
+}
+
 /* CODFALLTHROUGH - Drop only a trailing direct jump to the label that the
 ** caller is about to emit immediately.  Unlike OPTLAB this performs no label
 ** or fan-in restructuring; it is used for shared return epilogues whose

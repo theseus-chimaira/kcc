@@ -1478,6 +1478,11 @@ greturn (NODE *n)
 	    return;			/* Assume tail-recursed, so win! */
 	    }
 
+        if (siz > 2 && tispacked(n->Ntype)) {
+            extern void gpackedreturn_v63d(VREG *, TYPE *);
+            gpackedreturn_v63d(r, n->Ntype);
+        }
+        else
 	if ((n->Ntype->Tspec == TS_STRUCT || n->Ntype->Tspec == TS_UNION)
 	  && siz > 2 && siz <= GCCABI_RET_REGS)
 	    {				/* GCC ABI: 3/4-word aggregate in AC1..AC4 */

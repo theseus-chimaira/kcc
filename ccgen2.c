@@ -13,6 +13,7 @@
 #include "ccgen.h"
 #include "ccwideemit-v63a.h"
 #include "ccasemit-v63b.h"
+#include "ccpackedemit-v63d.h"
 #include <string.h>
 #include <stdarg.h>
 
@@ -6840,6 +6841,33 @@ gpackedbitstorereg(NODE *dst, VREG *src, TYPE *t)
     return src;
 }
 
+/* Pass a fully allocated bit-stream operation to the final emitter. */
+static void packed_record_v63d(const INT *);
+
+static void
+gpackedbitstream_v63d(VREG *dp, VREG *sp, INT bits, int ds, int ss)
+{
+    INT w[PACKED_RECORD_WORDS_V63D];
+    VREG *sv, *dv;
+
+    if (!bits) return;
+    (void)vrstoreal(dp, sp);
+    sv = vrget();
+    sv->Vrflags |= VRF_LOCK;
+    dv = vrget();
+    w[0] = PACKED_BITCOPY_V63D;
+    w[1] = vrreal(dp);
+    w[2] = vrreal(sp);
+    w[3] = vrreal(sv);
+    w[4] = bits;
+    w[5] = vrreal(dv);
+    w[6] = ds;
+    w[7] = ss;
+    packed_record_v63d(w);
+    vrfree(dv);
+    vrfree(sv);
+}
+
 /* GPACKEDBITCOPY - Copy one packed aggregate whose source or destination
 ** begins at an arbitrary bit offset.  Operate on the containing 9-bit byte
 ** stream and preserve unrelated bits in every destination address unit.
@@ -6849,8 +6877,8 @@ gpackedbitstorereg(NODE *dst, VREG *src, TYPE *t)
 static VREG *
 gpackedbitcopy(NODE *dst, NODE *src, TYPE *t, int discard)
 {
-    VREG *da, *sa, *dp, *sp, *sv, *dv;
-    INT dbit, sbit, bits, done;
+    VREG *da, *sa, *dp, *sp;
+    INT dbit, sbit, bits;
     int dflags, sflags;
 
     if (src == NULL)
@@ -6877,188 +6905,43 @@ gpackedbitcopy(NODE *dst, NODE *src, TYPE *t, int discard)
     da->Vrflags |= VRF_LOCK;
     sa->Vrflags |= VRF_LOCK;
 
-    if (discard)
-        {
-        VREG *ns, *nd;
-        INT cur_sbyte, cur_dbyte;
-        int spflags, dpflags;
-
-        cur_sbyte = sbit / TGSIZ_CHAR;
-        cur_dbyte = dbit / TGSIZ_CHAR;
-        sp = vrget();
-        if (cur_sbyte == 0)
-            code0(P_MOVE, sp, sa);
-        else
-            {
-            code1(P_MOVE, sp, cur_sbyte);
-            codek0(P_ADJBP, sp, sa);
-            vrfree(sa);
-            }
-        dp = vrget();
-        if (cur_dbyte == 0)
-            code0(P_MOVE, dp, da);
-        else
-            {
-            code1(P_MOVE, dp, cur_dbyte);
-            codek0(P_ADJBP, dp, da);
-            vrfree(da);
-            }
-        spflags = sp->Vrflags;
-        dpflags = dp->Vrflags;
-        sp->Vrflags |= VRF_LOCK;
-        dp->Vrflags |= VRF_LOCK;
-
-        done = 0;
-        while (done < bits)
-            {
-            INT spos, dpos, sbyte, dbyte, mask, keepmask;
-            int sskip, dskip, take, sshift, dshift;
-
-            spos = sbit + done;
-            dpos = dbit + done;
-            sbyte = spos / TGSIZ_CHAR;
-            dbyte = dpos / TGSIZ_CHAR;
-            while (cur_sbyte < sbyte)
-                {
-                ns = vrget();
-                code1(P_MOVE, ns, 1);
-                codek0(P_ADJBP, ns, sp);
-                vrfree(sp);
-                sp = ns;
-                sp->Vrflags |= VRF_LOCK;
-                ++cur_sbyte;
-                }
-            while (cur_dbyte < dbyte)
-                {
-                nd = vrget();
-                code1(P_MOVE, nd, 1);
-                codek0(P_ADJBP, nd, dp);
-                vrfree(dp);
-                dp = nd;
-                dp->Vrflags |= VRF_LOCK;
-                ++cur_dbyte;
-                }
-
-            sskip = (int)(spos % TGSIZ_CHAR);
-            dskip = (int)(dpos % TGSIZ_CHAR);
-            take = TGSIZ_CHAR - sskip;
-            if (take > TGSIZ_CHAR - dskip)
-                take = TGSIZ_CHAR - dskip;
-            if ((INT)take > bits - done)
-                take = (int)(bits - done);
-
-            sv = vrget();
-            sv->Vrtype = uinttype;
-            codek0(P_LDB, sv, sp);
-            sshift = TGSIZ_CHAR - sskip - take;
-            if (sshift != 0)
-                code8(P_LSH, sv, -sshift);
-            mask = ((INT)1 << take) - 1;
-            code1(P_AND, sv, mask);
-
-            dv = vrget();
-            dv->Vrtype = uinttype;
-            codek0(P_LDB, dv, dp);
-            dshift = TGSIZ_CHAR - dskip - take;
-            keepmask = 0777L ^ (mask << dshift);
-            code1(P_AND, dv, keepmask);
-            if (dshift != 0)
-                code8(P_LSH, sv, dshift);
-            code0(P_IOR, dv, sv);
-            codek0(P_DPB, dv, dp);
-            vrfree(dv);
-            done += take;
-            }
-
-        sp->Vrflags = spflags;
-        vrfree(sp);
-        dp->Vrflags = dpflags;
-        dp->Vrtype = t;
-        return dp;
-        }
-
     {
-    INT cur_sbyte, cur_dbyte;
+    INT sbyte, dbyte;
     int spflags, dpflags;
 
-    cur_sbyte = sbit / TGSIZ_CHAR;
-    cur_dbyte = dbit / TGSIZ_CHAR;
+    sbyte = sbit / TGSIZ_CHAR;
+    dbyte = dbit / TGSIZ_CHAR;
     sp = vrget();
-    if (cur_sbyte == 0)
-        codek0(P_MOVE, sp, sa);
-    else
-        {
-        code1(P_MOVE, sp, cur_sbyte);
+    if (sbyte == 0) {
+        if (discard) code0(P_MOVE, sp, sa);
+        else codek0(P_MOVE, sp, sa);
+    } else {
+        code1(P_MOVE, sp, sbyte);
         codek0(P_ADJBP, sp, sa);
-        }
-    dp = vrget();
-    if (cur_dbyte == 0)
-        codek0(P_MOVE, dp, da);
-    else
-        {
-        code1(P_MOVE, dp, cur_dbyte);
-        codek0(P_ADJBP, dp, da);
-        }
-    flushcode();
+        if (discard) vrfree(sa);
+    }
     spflags = sp->Vrflags;
-    dpflags = dp->Vrflags;
     sp->Vrflags |= VRF_LOCK;
+    dp = vrget();
+    if (dbyte == 0) {
+        if (discard) code0(P_MOVE, dp, da);
+        else codek0(P_MOVE, dp, da);
+    } else {
+        code1(P_MOVE, dp, dbyte);
+        codek0(P_ADJBP, dp, da);
+        if (discard) vrfree(da);
+    }
+    dpflags = dp->Vrflags;
     dp->Vrflags |= VRF_LOCK;
-
-    done = 0;
-    while (done < bits)
-        {
-        INT spos, dpos, sbyte, dbyte, mask, keepmask;
-        int sskip, dskip, take, sshift, dshift;
-
-        spos = sbit + done;
-        dpos = dbit + done;
-        sbyte = spos / TGSIZ_CHAR;
-        dbyte = dpos / TGSIZ_CHAR;
-        while (cur_sbyte < sbyte)
-            {
-            code00(P_IBP, 0, vrtoreal(sp));
-            ++cur_sbyte;
-            }
-        while (cur_dbyte < dbyte)
-            {
-            code00(P_IBP, 0, vrtoreal(dp));
-            ++cur_dbyte;
-            }
-        sskip = (int)(spos % TGSIZ_CHAR);
-        dskip = (int)(dpos % TGSIZ_CHAR);
-        take = TGSIZ_CHAR - sskip;
-        if (take > TGSIZ_CHAR - dskip)
-            take = TGSIZ_CHAR - dskip;
-        if ((INT)take > bits - done)
-            take = (int)(bits - done);
-
-        sv = vrget();
-        sv->Vrtype = uinttype;
-        code00(P_LDB, vrtoreal(sv), vrtoreal(sp));
-        sshift = TGSIZ_CHAR - sskip - take;
-        if (sshift != 0)
-            code8(P_LSH, sv, -sshift);
-        mask = ((INT)1 << take) - 1;
-        code1(P_AND, sv, mask);
-
-        dv = vrget();
-        dv->Vrtype = uinttype;
-        code00(P_LDB, vrtoreal(dv), vrtoreal(dp));
-        dshift = TGSIZ_CHAR - dskip - take;
-        keepmask = 0777L ^ (mask << dshift);
-        code1(P_AND, dv, keepmask);
-        if (dshift != 0)
-            code8(P_LSH, sv, dshift);
-        code0(P_IOR, dv, sv);
-        code00(P_DPB, vrtoreal(dv), vrtoreal(dp));
-        vrfree(dv);
-        done += take;
-        }
-
+    gpackedbitstream_v63d(dp, sp, bits,
+        (int)(dbit % TGSIZ_CHAR), (int)(sbit % TGSIZ_CHAR));
     sp->Vrflags = spflags;
     vrfree(sp);
     dp->Vrflags = dpflags;
+    if (discard) {
+        dp->Vrtype = t;
+        return dp;
+    }
     vrfree(dp);
     }
 
@@ -7115,11 +6998,102 @@ gpackedvalue(NODE *src, TYPE *t)
     return r;
 }
 
+/* Final expansion uses only allocated ACs and a bounded byte count. */
+static void
+packed_record_v63d(const INT *w)
+{
+    extern void codefixed_v63d(void);
+#if KCC_PHASE_GEN
+    extern void kpcode_packed_v63d(const INT *);
+#endif
+
+    codefixed_v63d();
+#if KCC_PHASE_GEN
+    kpcode_packed_v63d(w);
+#else
+    if (packed_emit_v63d(w) != 0)
+        efatal("Cannot emit packed operation");
+#endif
+}
+
+static void
+packed_code_v63d(int kind, int dst, int src, int tmp, int bytes, int pad)
+{
+    INT w[PACKED_RECORD_WORDS_V63D];
+
+    w[0] = kind;
+    w[1] = dst;
+    w[2] = src;
+    w[3] = tmp;
+    w[4] = bytes;
+    w[5] = pad;
+    w[6] = w[7] = 0;
+    packed_record_v63d(w);
+}
+
+static void
+gpackedbytes_v63d(VREG *dp, VREG *sp, int bytes, int pad)
+{
+    VREG *q;
+    int dr, sr, tr, df, sf;
+
+    if (!bytes) return;
+    (void)vrstoreal(dp, sp);
+    df = dp->Vrflags;
+    sf = sp->Vrflags;
+    dp->Vrflags |= VRF_LOCK;
+    sp->Vrflags |= VRF_LOCK;
+    q = vrget();
+    dr = vrreal(dp);
+    sr = vrreal(sp);
+    tr = vrreal(q);
+    packed_code_v63d(PACKED_COPY_V63D, dr, sr, tr, bytes, pad);
+    vrfree(q);
+    dp->Vrflags = df;
+    sp->Vrflags = sf;
+}
+
+/* Internal large packed values use native 9-bit byte pointers.
+** ABI destinations are word addresses. Copy only real bytes and
+** zero the padding in the ABI-owned storage. */
+static void
+gpackedabi_v63d(VREG *dst, VREG *src, TYPE *t)
+{
+    int pad = (int)(sizetype(t) * 4 - t->Tbytes);
+
+    (void)vrstoreal(dst, src);
+    pitopc(dst, TGSIZ_CHAR, 0, 1);
+    gpackedbytes_v63d(dst, src, t->Tbytes, pad);
+    vrfree(src);
+    vrfree(dst);
+}
+
+/* Three/four-word register result or a hidden ABI word address. */
+void
+gpackedreturn_v63d(VREG *src, TYPE *t)
+{
+    VREG *dst;
+
+    if (sizetype(t) <= GCCABI_RET_REGS) {
+        code00(P_MOVE, R_SCRREG, vrtoreal(src));
+        flushcode();
+        vrfree(src);
+        /* AC5 is call-volatile; AC16 is output scratch. */
+        packed_code_v63d(PACKED_RETURN_V63D, 1, R_SCRREG, 5,
+            t->Tbytes, 0);
+    } else {
+        dst = vrget();
+        code13(P_MOVE, dst, -1 - stackoffset);
+        code4(P_MOVE, dst, dst);
+        gpackedabi_v63d(dst, src, t);
+    }
+}
+
 static VREG *
 gpackedcopy(NODE *dst, NODE *src, TYPE *t, int discard)
 {
-    VREG *da, *sa, *dp, *sp, *q;
-    int i, bytes, dflags, sflags;
+    VREG *da, *sa, *dp, *sp;
+    int bytes, dflags, sflags;
 
     if (((dst->Nop == Q_MEMBER || dst->Nop == Q_DOT)
          && packedbitagg(dst->Nxoff))
@@ -7139,12 +7113,8 @@ gpackedcopy(NODE *dst, NODE *src, TYPE *t, int discard)
         bytes = t->Tbytes;
         da = gaddress(dst);
         sa = rv;
-        /* 3/4-word call results and hidden-result temporaries are returned
-        ** as ordinary word addresses.  Packed copying operates in C address
-        ** units, so convert that temporary address to a native 9-bit byte
-        ** pointer before walking its exact byte extent.
-        */
-        pitopc(sa, TGSIZ_CHAR, 0, 1);
+        /* All large packed expression values use the same byte-pointer
+        ** representation, including calls and chained assignments. */
         dflags = da->Vrflags;
         sflags = sa->Vrflags;
         da->Vrflags |= VRF_LOCK;
@@ -7156,18 +7126,7 @@ gpackedcopy(NODE *dst, NODE *src, TYPE *t, int discard)
         flushcode();
         sp->Vrflags |= VRF_LOCK;
         dp->Vrflags |= VRF_LOCK;
-        for (i = 0; i < bytes; ++i)
-            {
-            q = vrget();
-            code00(P_LDB, vrtoreal(q), vrtoreal(sp));
-            code00(P_DPB, vrtoreal(q), vrtoreal(dp));
-            vrfree(q);
-            if (i + 1 < bytes)
-                {
-                code00(P_IBP, 0, vrtoreal(sp));
-                code00(P_IBP, 0, vrtoreal(dp));
-                }
-            }
+        gpackedbytes_v63d(dp, sp, bytes, 0);
         vrfree(sp);
         vrfree(dp);
         sa->Vrflags = sflags;
@@ -7200,18 +7159,7 @@ gpackedcopy(NODE *dst, NODE *src, TYPE *t, int discard)
         dpflags = dp->Vrflags;
         sp->Vrflags |= VRF_LOCK;
         dp->Vrflags |= VRF_LOCK;
-        for (i = 0; i < bytes; ++i)
-            {
-            q = vrget();
-            code00(P_LDB, vrtoreal(q), vrtoreal(sp));
-            code00(P_DPB, vrtoreal(q), vrtoreal(dp));
-            vrfree(q);
-            if (i + 1 < bytes)
-                {
-                code00(P_IBP, 0, vrtoreal(sp));
-                code00(P_IBP, 0, vrtoreal(dp));
-                }
-            }
+        gpackedbytes_v63d(dp, sp, bytes, 0);
         sp->Vrflags = spflags;
         vrfree(sp);
         dp->Vrflags = dpflags;
@@ -7233,18 +7181,7 @@ gpackedcopy(NODE *dst, NODE *src, TYPE *t, int discard)
         dpflags = dp->Vrflags;
         sp->Vrflags |= VRF_LOCK;
         dp->Vrflags |= VRF_LOCK;
-        for (i = 0; i < bytes; ++i)
-            {
-            q = vrget();
-            code00(P_LDB, vrtoreal(q), vrtoreal(sp));
-            code00(P_DPB, vrtoreal(q), vrtoreal(dp));
-            vrfree(q);
-            if (i + 1 < bytes)
-                {
-                code00(P_IBP, 0, vrtoreal(sp));
-                code00(P_IBP, 0, vrtoreal(dp));
-                }
-            }
+        gpackedbytes_v63d(dp, sp, bytes, 0);
         sp->Vrflags = spflags;
         dp->Vrflags = dpflags;
         vrfree(sp);
@@ -8577,6 +8514,9 @@ gcall (NODE* n)
 	}
 #endif
 
+    if (siz > 2 && tispacked(n->Ntype))
+        pitopc(r, TGSIZ_CHAR, 0, 1);
+
     r->Vrtype = n->Ntype;		/* Set C type of result obj */
     return r;
     }
@@ -8684,6 +8624,11 @@ gfnarg(NODE *n)
 	    code8(P_ADJSP, VR_SP, siz);	/* Make space on the stack */
 	    stackoffset += siz;		/* remember where we are on stack */
 	    code13(P_MOVE, reg, -(siz-1));	/* Get pointer to the space */
+            if (tispacked(n->Ntype)) {
+                VREG *src = genexpr(n);
+                gpackedabi_v63d(reg, src, n->Ntype);
+                break;
+            }
 	    code4s(P_SMOVE, reg, genexpr(n), 0, siz);	/* Copy, release reg */
 	    vrfree(reg);
 	}
@@ -8963,7 +8908,7 @@ gaddress(NODE *n)
               || packedbitscalar(offset) || packedcross(offset)
               || ((n->Nop == Q_MEMBER && n->Nleft->Ntype->Tspec == TS_PTR
                    && tispacked(n->Nleft->Ntype->Tsubt))
-                  || (n->Nop == Q_DOT && tispacked(n->Nleft->Ntype)))))
+                  || tispacked(n->Nleft->Ntype))))
             {
             if (packedbitagg(offset))
                 {
