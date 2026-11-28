@@ -5946,6 +5946,22 @@ guintwiden(VREG *r, int fbitsize, NODE *n)
     ** seeing whether those bits are known to already be zero.
     ** Primary case is that of an LDB data fetch.
     */
+    NODE *load = n;
+
+    /* Qualifier and equal-width integer casts emit no instructions.
+    ** Look through them only to an ordinary byte-pointer load: packed
+    ** and representation-polymorphic loads can sign-extend their value.
+    ** Do not infer this property for a register value or arithmetic.
+    */
+    while (load && load->Nop == N_CAST && load->Ncast == CAST_NONE)
+        load = load->Nleft;
+    if (load != n && load->Nop == N_PTR && tisbyte(load->Ntype)
+      && tbitsize(load->Ntype) <= fbitsize
+      && tisbytepointer(load->Nleft->Ntype)
+      && !(load->Nleft->Ntype->Tflag
+           & (TF_PACKEDPTR | TF_BITPTR | TF_MAYBITPTR)))
+        return r;
+
     if (!(n &&
       (bptrref(n) > 0			/* Win if LDB fetch */
       || (n->Nop == Q_ASGN		/* Or if an assignment of a */
