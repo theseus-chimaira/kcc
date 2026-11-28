@@ -259,7 +259,7 @@ putc(int ch, FILE *fp)
 }
 
 int
-fputs(char *text, FILE *fp)
+fputs(const char *text, FILE *fp)
 {
         if (text == 0)
                 return EOF;
@@ -270,7 +270,7 @@ fputs(char *text, FILE *fp)
 }
 
 int
-puts(char *text)
+puts(const char *text)
 {
         return fputs(text, stdout) == EOF || fputc('\n', stdout) == EOF ?
             EOF : 0;
@@ -611,7 +611,7 @@ fmt_core(FILE *fp, char **dst, const char *fmt, va_list *app)
 }
 
 int
-fprintf(FILE *fp, char *fmt, ...)
+fprintf(FILE *fp, const char *fmt, ...)
 {
         va_list ap;
         int rc;
@@ -623,7 +623,7 @@ fprintf(FILE *fp, char *fmt, ...)
 }
 
 int
-printf(char *fmt, ...)
+printf(const char *fmt, ...)
 {
         va_list ap;
         int rc;
