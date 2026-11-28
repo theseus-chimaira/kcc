@@ -44,6 +44,12 @@ enum kpcode_record_kind {
 
 #define KPCODE_MAX_RECORD_WORDS 2048
 
+/* Only these addressing modes use Pptr.  The peephole buffer may retain
+** inactive fields from earlier instructions and already-freed graphs. */
+#define KPCODE_HAS_SYMBOL(p) \
+    (((p)->Ptype & PTF_ADRMODE) >= PTA_MINDEXED && \
+     ((p)->Ptype & PTF_ADRMODE) <= PTA_PCONST)
+
 /* KPCODE_REC_SEGMENT operation codes. */
 #define KPCODE_SEG_CODE  1
 #define KPCODE_SEG_DATA  2

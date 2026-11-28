@@ -110,7 +110,12 @@ kpcode_write_pcode(FILE *fp, const PCODE *p, unsigned int symid)
     int mode;
 #endif
 
-    if (p == NULL || (p->Pptr != NULL && symid == 0U))
+    if (p == NULL)
+        return -1;
+    if (KPCODE_HAS_SYMBOL(p)) {
+        if ((p->Pptr == NULL) != (symid == 0U))
+            return -1;
+    } else if (symid != 0U)
         return -1;
     words[KPCODE_PCODE_PTYPE] = (INT)p->Ptype;
     words[KPCODE_PCODE_POP] = (INT)p->Pop;

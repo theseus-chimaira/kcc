@@ -180,7 +180,7 @@ realcode(PCODE *p)
 
     if ((p->Pop & POF_OPCODE) == P_TRN && foldtrna(p))
         return;
-    sid = emit_symbol(p->Pptr);
+    sid = KPCODE_HAS_SYMBOL(p) ? emit_symbol(p->Pptr) : 0U;
     if (kpcode_write_pcode(out, p, sid) != 0)
         jerr("Cannot write KPCODE3 pseudo instruction");
     ++_word_cnt;
