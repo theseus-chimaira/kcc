@@ -5,17 +5,17 @@
 #include "ccgen.h"
 
 /*
- * KPCODEB - versioned machine-oriented stream between KGEN and KOPT.
+ * KPCODEC - versioned machine-oriented stream between KGEN and KOPT.
  *
  * The logical unit is one 36-bit PDP-10 word.  The hosted transport stores
  * each word in five octets (high four bits first); native word-stream I/O can
  * later replace only these transport helpers without changing record layout.
  */
-#define KPCODE_MAGIC "KPCODEB"
+#define KPCODE_MAGIC "KPCODEC"
 #define KPCODE_MAGIC_BYTES 7
-/* v11 moves signed extension and proven local dead copies into KOPT. Prior records retain
+/* v12 moves the remaining local address and copy folds into KOPT. Prior records retain
 ** their existing layouts, including canonical target floating words. */
-#define KPCODE_VERSION 11
+#define KPCODE_VERSION 12
 #define KPCODE_INT_CHUNKS 4
 #define KPCODE_WORD_MASK ((unsigned INT)0777777777777)
 

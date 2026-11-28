@@ -20,7 +20,7 @@ static int
 late_dead_v63i(PCODE *buf, int first, int end, int reg, unsigned liveout)
 {
     PCODE *p;
-    int mode, op, kill;
+    int mode, op, kill, conditional, skipped = 0;
 
     if (reg < 1 || reg > R_MAXREG)
         return 0;
@@ -28,11 +28,16 @@ late_dead_v63i(PCODE *buf, int first, int end, int reg, unsigned liveout)
         p = LATE_AT(buf, first);
         if (p->Pop == P_NOP)
             continue;
-        if (prevskips(p) || (p->Pop & ~POF_OPCODE) ||
-            (p->Ptype & PTF_IND))
+        op = p->Pop & POF_OPCODE;
+        if ((p->Ptype & PTF_IND) || (p->Pop & POF_BOTH))
             return 0;
-        op = p->Pop;
-        mode = p->Ptype;
+        if (p->Pop != op &&
+            !(isskip(p->Pop) && (op == P_TRN || op == P_TLN ||
+                op == P_CAI || op == P_CAM)))
+            return 0;
+        conditional = skipped || prevskips(p);
+        skipped = isskip(p->Pop);
+        mode = p->Ptype & ~PTF_SKIPPED;
         kill = 0;
         switch (op) {
         case P_MOVE: case P_MOVN: case P_MOVS: case P_HRRZ:
@@ -43,6 +48,7 @@ late_dead_v63i(PCODE *buf, int first, int end, int reg, unsigned liveout)
         case P_ADD: case P_SUB: case P_AND: case P_IOR:
         case P_XOR: case P_IMUL: case P_LSH: case P_ASH:
         case P_TLZ: case P_TRZ: case P_TLO: case P_TRO:
+        case P_TRN: case P_TLN: case P_CAI: case P_CAM:
             if (p->Preg == reg) return 0;
             break;
         default:
@@ -71,10 +77,10 @@ late_dead_v63i(PCODE *buf, int first, int end, int reg, unsigned liveout)
         default:
             return 0;
         }
-        if (kill && p->Preg == reg)
+        if (kill && !conditional && p->Preg == reg)
             return 1;
     }
-    return !(liveout & (1U << reg));
+    return !skipped && !(liveout & (1U << reg));
 }
 
 /* The exact narrow signed-extension idiom is idempotent and can
@@ -100,6 +106,9 @@ late_sign_v63i(PCODE *a, PCODE *b, PCODE *c)
         return 0;
     return 1;
 }
+
+/* Remaining local address and copy rewrites. */
+#include "cclate-v63j.h"
 
 /* Return the number of consumed slots, or zero to try the pair pass. */
 static int
@@ -146,6 +155,8 @@ late_local_v63i(PCODE *buf, int i, int end, unsigned liveout)
     /* Only plain arithmetic/logical ops may substitute an E operand.
     ** In particular a BOTH form would overwrite the new source AC. */
     reg = p->Preg;
+    if ((op = late_address_v63j(buf, i, end, liveout)) != 0)
+        return op;
     if (p->Pop == P_MOVE && q->Ptype == PTA_REGIS &&
         q->Pr2 == reg && q->Preg != reg &&
         (p->Ptype == PTA_REGIS || p->Ptype == PTV_IMMED)) {

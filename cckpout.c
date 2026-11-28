@@ -1,4 +1,4 @@
-/* CCKPOUT.C - KGEN output shim writing the KPCODEB stream. */
+/* CCKPOUT.C - KGEN output shim writing the KPCODEC stream. */
 
 #include "cckpcode.h"
 #include "ccwideemit-v63a.h"
@@ -24,7 +24,7 @@ static int
 write_words(unsigned int kind, const INT *words, unsigned int nwords)
 {
     if (kpcode_write_record(out, kind, words, nwords) != 0) {
-        jerr("Cannot write KPCODEB record %u", kind);
+        jerr("Cannot write KPCODEC record %u", kind);
         return -1;
     }
     return 0;
@@ -75,7 +75,7 @@ symid_raw(SYMBOL *s)
         p = (struct kp_symmap *)realloc((char *)symmap,
             cap * sizeof(struct kp_symmap));
         if (p == NULL)
-            efatal("Out of memory for KPCODEB symbol map");
+            efatal("Out of memory for KPCODEC symbol map");
         symmap = p;
         capsymmap = cap;
     }
@@ -100,9 +100,9 @@ emit_symbol(SYMBOL *s)
         link[1] = (INT)sid;
         if (kpcode_write_symbol(out, id, s) != 0 ||
             write_words(KPCODE_REC_SYMBOL_LINK, link, 2) != 0)
-            jerr("Cannot write KPCODEB symbol");
+            jerr("Cannot write KPCODEC symbol");
     } else if (kpcode_write_symbol(out, id, s) != 0)
-        jerr("Cannot write KPCODEB symbol");
+        jerr("Cannot write KPCODEC symbol");
     return id;
 }
 
@@ -112,7 +112,7 @@ pack_target_flags(void)
     INT f;
 
 #if HOST_DAIMOS || !defined(__COMPILER_KCC__)
-    /* KPCODEB carries canonical target words, not the producer's
+    /* KPCODEC carries canonical target words, not the producer's
     ** host floating representation. A native KOPT must not remap them. */
     f = 1;
 #else
@@ -144,11 +144,11 @@ outinit(void)
     if (longidents) cf |= KPCODE_CF_LONGIDENTS;
     h.compile_flags = cf;
     if (kpcode_write_header(out, &h) != 0)
-        jerr("Cannot write KPCODEB header");
+        jerr("Cannot write KPCODEC header");
     prefix[0] = (INT)debcsi;
     if (write_string(KPCODE_REC_MODULE_BEGIN, prefix, 1, inpfname,
             (unsigned int)strlen(inpfname)) != 0)
-        jerr("Cannot write KPCODEB module header");
+        jerr("Cannot write KPCODEC module header");
     kpseg = 1;
     _word_cnt = 0;
 }
@@ -163,7 +163,7 @@ outdone(int mainf)
     for (s = symbol != NULL ? symbol->Snext : NULL; s != NULL; s = s->Snext) {
         id = emit_symbol(s);
         if (kpcode_write_symbol(out, id, s) != 0)
-            jerr("Cannot update KPCODEB global symbol");
+            jerr("Cannot update KPCODEC global symbol");
         rec[0] = (INT)id;
         if (write_words(KPCODE_REC_GLOBAL_SYMBOL, rec, 1) != 0)
             break;
@@ -192,7 +192,7 @@ realcode(PCODE *p)
         return;
     sid = KPCODE_HAS_SYMBOL(p) ? emit_symbol(p->Pptr) : 0U;
     if (kpcode_write_pcode(out, p, sid) != 0)
-        jerr("Cannot write KPCODEB pseudo instruction");
+        jerr("Cannot write KPCODEC pseudo instruction");
     ++_word_cnt;
 }
 
@@ -290,7 +290,7 @@ outid(char *s)
 {
     if (write_string(KPCODE_REC_OUTID, NULL, 0, s,
             (unsigned int)strlen(s)) != 0)
-        jerr("Cannot write KPCODEB identifier");
+        jerr("Cannot write KPCODEC identifier");
 }
 
 void
@@ -301,7 +301,7 @@ outscon(char *s, int len, int bsiz)
     prefix[1] = (INT)bsiz;
     if (write_string(KPCODE_REC_OUTSCON, prefix, 2, s,
             (unsigned int)len) != 0)
-        jerr("Cannot write KPCODEB string constant");
+        jerr("Cannot write KPCODEC string constant");
 }
 
 void
@@ -317,14 +317,14 @@ outstr(char *s)
 {
     if (write_string(KPCODE_REC_TEXT, NULL, 0, s,
             (unsigned int)strlen(s)) != 0)
-        jerr("Cannot write KPCODEB text");
+        jerr("Cannot write KPCODEC text");
 }
 
 void
 outnstr(char *s, int len)
 {
     if (write_string(KPCODE_REC_TEXT, NULL, 0, s, (unsigned int)len) != 0)
-        jerr("Cannot write KPCODEB text");
+        jerr("Cannot write KPCODEC text");
 }
 
 void
