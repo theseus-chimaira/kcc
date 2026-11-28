@@ -2202,13 +2202,28 @@ gizpacked(NODE *n, TYPE *t, SYMBOL *s)
             outzbs(gizpackedbytes(t));
             return;
         }
-        if (et->Tspec == TS_INT && q && q->Nleft
-          && q->Nleft->Nop == N_SCONST && (q->Nleft->Nflag & NF_STRWIDE)) {
+        if (q && q->Nleft && q->Nleft->Nop == N_SCONST) {
             NODE *str = q->Nleft;
-            for (i = 0; i < nelts; ++i)
-                gizpackedputbits(i < str->Nsclen
-                    ? strlit_get(str, (int)i) : 0, TGSIZ_WORD);
-            return;
+
+            if ((tischar(et) && !(str->Nflag & NF_STRWIDE))
+              || (et->Tspec == TS_INT && (str->Nflag & NF_STRWIDE))) {
+                int bits = tbitsize(et);
+                int pad = (int)gizpackedbits(et) - bits;
+
+                /* A string initializes array elements, not one scalar.
+                ** Keep the packed stride and include the terminator only
+                ** when it fits. Zero-fill the remaining elements. */
+                for (i = 0; i < nelts; ++i) {
+                    unsigned INT v = 0;
+                    if (i < str->Nsclen) {
+                        v = strlit_get(str, (int)i);
+                        if (bits == 6) v = tosixbit((int)v);
+                    }
+                    gizpackedputbits(v, bits);
+                    if (pad) gizpackedputbits(0, pad);
+                }
+                return;
+            }
         }
         for (i = 0; i < nelts; ++i) {
             if (q != NULL) {
