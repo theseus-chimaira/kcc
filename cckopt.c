@@ -1,4 +1,4 @@
-/* CCKOPT.C - minimal KPCODE7 replay driver for the KOPT phase. */
+/* CCKOPT.C - minimal KPCODE8 replay driver for the KOPT phase. */
 
 #include "ccsite.h"
 #include "cckpcode.h"

@@ -104,10 +104,16 @@ packed_bitcopy_v63d(const INT *w)
     return ferror(out) ? -1 : 0;
 }
 
+#endif
+#include "ccpackedscalar-v63e.h"
+#if !KCC_PHASE_GEN
 static int
 packed_emit_v63d(const INT *w)
 {
     int src, dst, tmp, bytes, pad, i, ac, used;
+
+    if (w[0] >= PACKED_LOAD_V63E)
+        return packed_scalar_v63e(w);
 
     /* Validate before narrowing INT or emitting any instructions. */
     if (w[1] < 1 || w[1] > 016 || w[2] < 1 || w[2] > 016 ||
