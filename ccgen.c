@@ -11,6 +11,7 @@
 #include "cc.h"
 #include "ccgen.h"
 #include "ccchar.h"
+#include "ccinitout-v63c.h"
 #include <string.h>
 #if HOST_UNIX
 #include <stdlib.h>
@@ -2413,69 +2414,83 @@ wdalign(void)
     }
 }
 
-/* OUTVAL - Output value in either byte or word mode.
+/* The producer retains the layout state needed by aggregate traversal.
+** The consumer receives a final output operation with no NODE or TYPE.
 */
+#if KCC_PHASE_GEN
+extern void kpcode_init_v63c(int, int, int, INT);
+extern void kpcode_initdiff_v63c(SYMBOL *, SYMBOL *, int);
+#define init_data_v63c kpcode_init_v63c
+#define init_labeldiff_v63c kpcode_initdiff_v63c
+#else
+static void
+init_data_v63c(int kind, int mode, int size, INT value)
+{
+    if (init_emit_v63c(kind, mode, size, value) != 0)
+        jerr("Cannot emit initializer data");
+}
+
+static void
+init_labeldiff_v63c(SYMBOL *left, SYMBOL *right, int shift)
+{
+    if (init_diff_v63c(left, right, shift) != 0)
+        jerr("Cannot emit initializer label difference");
+}
+#endif
+
+/* OUTVAL - Output value in either byte or word mode. */
 static void
 outval(INT v)
 {
     if (!bsiz) {
-	outstr("\t");
-	if (asmdialect == ASM_GAS)
-	    outstr(".word ");
-	outnum(v);
-	outnl();
-	++locctr;
+        init_data_v63c(INIT_WORD_V63C, 0, 0, v);
+        ++locctr;
     } else outbyte(v, bsiz);
 }
 
-/* OUTBYTE - like OUTVAL but byte size is specified (changes default).
-**	Must already be in byte mode.
+/* Advance the layout counter and select the original byte prefix.
+** Do not move this state into KOPT: gizlist() uses it to find gaps.
 */
+static int
+byte_prefix_v63c(int siz)
+{
+    int mode;
+
+    if (bpos < siz)
+        wdalign();
+    if (bpos == TGSIZ_WORD)
+        mode = INIT_FIRST_V63C;
+    else if (siz == bsiz)
+        mode = INIT_SAME_V63C;
+    else
+        mode = INIT_CHANGE_V63C;
+    bsiz = siz;
+    bpos -= siz;
+    return mode;
+}
+
+/* Emit a prefix alone before a deferred assembler expression. */
 static void
 outbyteprefix_v61o(int siz)
 {
-    char nbuf[40];
+    int mode = byte_prefix_v63c(siz);
 
-    if (bpos < siz)
-	wdalign();		/* If not enough room, get new wd */
-    if (bpos == TGSIZ_WORD) {	/* If at start of word, */
-	sprintf(nbuf, asmdialect == ASM_GAS ? "\t.byte %d," : "\tBYTE (%d) ", siz);
-	outstr(nbuf);
-	bsiz = siz;			/* and remember the active size */
-    }
-    else if (siz == bsiz) {		/* can skip size if no change */
-	outstr(",");
-    }
-    else {
-	sprintf(nbuf, " (%d) ", siz);	/* Else just output it */
-	outstr(nbuf);
-	bsiz = siz;
-    }
-    bpos -= siz;
+    init_data_v63c(INIT_PREFIX_V63C, mode, siz, 0);
 }
 
+/* Emit one complete byte value in the selected output mode. */
 static void
 outbyte(INT v, int siz)
 {
-    outbyteprefix_v61o(siz);
-    outnum(v & (siz == TGSIZ_WORD ? ~(unsigned INT)0 : (((unsigned INT)1 << siz) - 1)));
+    int mode = byte_prefix_v63c(siz);
+
+    init_data_v63c(INIT_BYTE_V63C, mode, siz, v);
 }
 
-/* Both labels are in the same function's text section. Their word
-** difference is absolute at assembly time; scale to C-byte units. */
 static void
 outdiff_v61o(NODE *n, int shift)
 {
-    outnum(TGSIZ_WORD / TGSIZ_CHAR);
-    outstr("*(");
-    outmiref(n->Nleft->Nxfsym);
-    outstr("-");
-    outmiref(n->Nright->Nxfsym);
-    outstr(")");
-    if (shift) {
-        outstr(">>");
-        outnum(shift);
-    }
+    init_labeldiff_v63c(n->Nleft->Nxfsym, n->Nright->Nxfsym, shift);
 }
 
 /* Emit the low bits of a deferred value, splitting only when the
@@ -2526,12 +2541,7 @@ static void
 outzwds(INT nwds)
 {
     if (nwds > 0) {
-	char nbuf[64];
-	if (asmdialect == ASM_GAS)
-	    sprintf(nbuf, "\t.space %lu\n", (unsigned long)nwds * 4UL);
-	else
-	    sprintf(nbuf, "\tBLOCK %" INT_OFMT "\n", (unsigned INT)nwds); /* This many zero wds */
-	outstr(nbuf);
-	locctr += nwds;
+        init_data_v63c(INIT_ZERO_WORDS_V63C, 0, 0, nwds);
+        locctr += nwds;
     }
 }

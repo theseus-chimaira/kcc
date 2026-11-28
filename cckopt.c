@@ -1,9 +1,10 @@
-/* CCKOPT.C - minimal KPCODE5 replay driver for the KOPT phase. */
+/* CCKOPT.C - minimal KPCODE6 replay driver for the KOPT phase. */
 
 #include "ccsite.h"
 #include "cckpcode.h"
 #include "ccwideemit-v63a.h"
 #include "ccasemit-v63b.h"
+#include "ccinitout-v63c.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -192,6 +193,26 @@ replay(FILE *fp)
             if (w[KPCODE_PCODE_SYMID] != 0 && sym == NULL) return -1;
             if (kpcode_decode_pcode(w, n, &p, sym) != 0) return -1;
             realcode(&p);
+            break;
+        case KPCODE_REC_INIT_V63C:
+            if (n != 3 + KPCODE_INT_CHUNKS ||
+                w[0] < 1 || w[0] > INIT_ZERO_WORDS_V63C ||
+                w[1] < 0 || w[1] > INIT_CHANGE_V63C ||
+                w[2] < 0 || w[2] > TGSIZ_WORD ||
+                init_emit_v63c((int)w[0], (int)w[1], (int)w[2],
+                    kpcode_unpack_int(w + 3)) != 0)
+                return -1;
+            break;
+        case KPCODE_REC_INITDIFF_V63C:
+            if (n != 3U || w[0] <= 0 || w[1] <= 0 ||
+                w[2] < 0 || w[2] > TGSIZ_LONGLONG)
+                return -1;
+            {
+                SYMBOL *left = getsym((unsigned int)w[0]);
+                SYMBOL *right = getsym((unsigned int)w[1]);
+                if (init_diff_v63c(left, right, (int)w[2]) != 0)
+                    return -1;
+            }
             break;
         case KPCODE_REC_ASM_V63B:
             if (asm_emit_v63b(w, n) != 0) return -1;
