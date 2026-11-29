@@ -430,11 +430,14 @@ writestring(FILE *fp, unsigned id, NODE *p)
         unsigned off = 0;
         unsigned bytes = (unsigned)p->Nsclen * STRLIT_STRIDE(p->Nflag);
         while (off < bytes) {
-            INT sw[KIR_MAX_RECORD_WORDS]; unsigned cnt = bytes - off;
-            if (cnt > KIR_MAX_RECORD_WORDS - 2) cnt = KIR_MAX_RECORD_WORDS - 2;
-            sw[0] = id; sw[1] = off;
-            for (i = 0; i < cnt; ++i) sw[i+2] = (unsigned INT)(unsigned char)p->Nsconst[off+i];
-            if (writerec(fp, KIR_REC_STRING, sw, cnt + 2)) return -1;
+            unsigned cnt = bytes - off;
+            if (cnt > KIR_MAX_RECORD_WORDS - 2)
+                cnt = KIR_MAX_RECORD_WORDS - 2;
+            if (put36(fp,KIR_REC_STRING) || put36(fp,cnt+2) ||
+                put36(fp,id) || put36(fp,off)) return -1;
+            for (i = 0; i < cnt; ++i)
+                if (put36(fp,(unsigned char)p->Nsconst[off+i]))
+                    return -1;
             off += cnt;
         }
     }

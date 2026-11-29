@@ -9,6 +9,9 @@
 #define KIR_VERSION 7
 #define KIR_INT_CHUNKS 4
 #define KIR_MAX_RECORD_WORDS 512
+/* Largest non-string record is the fixed symbol record. String payloads
+** are streamed directly, retaining KIR7 record sizes on the wire. */
+#define KIR_FIXED_WORDS (22 + IDENTSIZE)
 #define KIR_LOCAL_ID_FLAG ((unsigned INT)020000000000)
 #define KIR_LOCAL_ID_MASK ((unsigned INT)017777777777)
 

@@ -31,7 +31,7 @@ extern int labmax(void);
 extern void labset(int), labrename(SYMBOL *, unsigned int);
 
 static int get36(FILE *, INT *);
-static int readrec(FILE *, unsigned *, INT *, unsigned, unsigned *);
+static int readrec(FILE *, unsigned *, INT *, unsigned *);
 static INT unpackint(const INT *);
 static void clear_graph(void);
 static void clear_module(void);
@@ -92,13 +92,30 @@ get36(FILE *fp, INT *v)
 }
 
 static int
-readrec(FILE *fp, unsigned *kind, INT *w, unsigned cap, unsigned *np)
+readhead(FILE *fp, unsigned *kind, unsigned *np)
 {
-    INT k,n; unsigned i;
-    if (get36(fp,&k)||get36(fp,&n)||k<=0||n<0||(unsigned INT)n>cap) return -1;
+    INT k,n;
+    if (get36(fp,&k) || get36(fp,&n) || k<=0 ||
+        k>KIR_REC_VLA_OBJECT || n<0 || n>KIR_MAX_RECORD_WORDS)
+        return -1;
     *kind=(unsigned)k; *np=(unsigned)n;
-    for(i=0;i<*np;++i) if(get36(fp,&w[i])) return -1;
     return 0;
+}
+
+static int
+readbody(FILE *fp, INT *w, unsigned n)
+{
+    unsigned i;
+    if (n>KIR_FIXED_WORDS) return -1;
+    for (i=0;i<n;++i)
+        if (get36(fp,&w[i])) return -1;
+    return 0;
+}
+
+static int
+readrec(FILE *fp, unsigned *kind, INT *w, unsigned *np)
+{
+    return readhead(fp,kind,np) || readbody(fp,w,*np) ? -1 : 0;
 }
 
 static INT
@@ -183,10 +200,9 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
     if (hn!=KIR_EXT_WORDS ||
         (head[KIR_EXT_FNSUMMARY_V63Q] & ~(INT)FNSUM_MASK_V63Q))
         return -1;
-    /* Reuse the caller's record buffer.  Separate 512-word arrays in
-     * kir_read_next() and readgraph() exceeded the native PDP-6 startup
-     * stack during a nested KIR read.  Preserve only the graph header
-     * before the next record overwrites that buffer. */
+    /* Preserve only the graph header before the next fixed record
+    ** overwrites the caller's buffer. String records stream directly
+    ** into their graph-owned destination. */
     memcpy(header, head, sizeof(header));
     head = header;
     if ((unsigned INT)head[KIR_EXT_ROOT]>0777777U ||
@@ -211,7 +227,7 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
     if(!last_types||!tr||!local_syms||(ns&&!sr)||(nn&&!last_nodes)) goto bad;
     last_nt=nt; local_ns=ns; last_nn=nn;
     for(i=1;i<=nt;++i){ unsigned id,j=0; TYPE*t;
-        if(readrec(fp,&kind,w,KIR_MAX_RECORD_WORDS,&n)||kind!=KIR_REC_TYPE||n<14) goto bad;
+        if(readrec(fp,&kind,w,&n)||kind!=KIR_REC_TYPE||n<14) goto bad;
         id=(unsigned)w[j++]; if(id==0||id>nt||last_types[id]) goto bad;
         t=(TYPE*)calloc(1,sizeof(TYPE)); if(!t) goto bad; last_types[id]=t;
         t->Tspec=(unsigned char)w[j++]; t->Tbytes=(unsigned short)w[j++]; t->Tflag=unpackint(&w[j]); j+=KIR_INT_CHUNKS;
@@ -231,7 +247,7 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
 
     }
     for(i=0;i<ns;++i){ unsigned id,j=0,k; SYMBOL*s; INT refs;
-        if(readrec(fp,&kind,w,KIR_MAX_RECORD_WORDS,&n)||kind!=KIR_REC_SYMBOL||n<54) goto bad;
+        if(readrec(fp,&kind,w,&n)||kind!=KIR_REC_SYMBOL||n<54) goto bad;
         id=(unsigned)w[j++]; if(id==0) goto bad;
         s=ensuresym(id); if(!s) goto bad;
         sr[i].sym=s;
@@ -252,7 +268,7 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
         int mode, extra;
         INT *v0;
 
-        if (readrec(fp,&kind,w,KIR_MAX_RECORD_WORDS,&n)
+        if (readrec(fp,&kind,w,&n)
           || kind!=KIR_REC_NODE || n<17) goto bad;
         id=(unsigned INT)w[j++];
         p=getnodeid(id);
@@ -338,13 +354,31 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
     free(tr); tr=NULL;
     free(sr); sr=NULL;
     for(;;){
-        if(readrec(fp,&kind,w,KIR_MAX_RECORD_WORDS,&n)) goto bad;
-        if(kind==KIR_REC_EXTEND) break;
-        if(kind==KIR_REC_STRING&&n>=2) {
-            unsigned id=(unsigned)w[0],off=(unsigned)w[1],k; NODE*p;
-            if(id==0||id>nn||(p=getnodeid(id))==NULL||p->Nop!=N_SCONST||off>(unsigned)p->Nsclen*STRLIT_STRIDE(p->Nflag) || n-2>(unsigned)p->Nsclen*STRLIT_STRIDE(p->Nflag)-off)goto bad;
-            for(k=2;k<n;++k)p->Nsconst[off+k-2]=(char)w[k];
+        if (readhead(fp,&kind,&n)) goto bad;
+        if (kind==KIR_REC_STRING) {
+            unsigned off,k,bytes;
+            INT id,offset,value;
+            NODE *p;
+            if (n<2 || get36(fp,&id) || get36(fp,&offset))
+                goto bad;
+            p=getnodeid((unsigned INT)id);
+            if (!p || p->Nop!=N_SCONST || offset<0)
+                goto bad;
+            bytes=(unsigned)p->Nsclen*STRLIT_STRIDE(p->Nflag);
+            if ((unsigned INT)offset>bytes) goto bad;
+            off=(unsigned)offset;
+            if (n-2>bytes-off) goto bad;
+            for (k=2;k<n;++k) {
+                if (get36(fp,&value) || value<0 || value>0377)
+                    goto bad;
+                p->Nsconst[off++]=(char)value;
+            }
             continue;
+        }
+        if (readbody(fp,w,n)) goto bad;
+        if (kind==KIR_REC_EXTEND) {
+            if (n) goto bad;
+            break;
         }
         if(kind==KIR_REC_VLA_TYPE&&n==4) {
             unsigned INT id=(unsigned INT)w[0];
@@ -400,9 +434,9 @@ bad:
 int
 kir_read_next(FILE *fp, int *kindp, NODE **root)
 {
-    unsigned kind,n,i,j,id; INT w[KIR_MAX_RECORD_WORDS]; SYMBOL *s;
+    unsigned kind,n,i,j,id; INT w[KIR_FIXED_WORDS]; SYMBOL *s;
     for (;;) {
-        if(readrec(fp,&kind,w,KIR_MAX_RECORD_WORDS,&n)) return -1;
+        if(readrec(fp,&kind,w,&n)) return -1;
         if (kind == KIR_REC_EXTDEF) {
             if (readgraph(fp, w, n, root, w))
                 return -1;
