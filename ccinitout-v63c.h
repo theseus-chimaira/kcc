@@ -1,6 +1,6 @@
-/* Final static-data emission. KGEN owns initializer layout and counters;
- * KOPT receives only the completed byte/word/space or label-difference
- * operation. Integrated KCC uses the same emission functions.
+/* Final static-data emission primitives and layout-event identifiers.
+ * Since v64q, KOPT owns initializer layout and counters; KGEN sends
+ * resolved layout events. Integrated KCC shares the same consumer.
  */
 #ifndef CC_INIT_OUT_V63C_H
 #define CC_INIT_OUT_V63C_H
@@ -10,7 +10,21 @@ enum init_kind_v63c {
     INIT_BYTE_V63C,
     INIT_PREFIX_V63C,
     INIT_ZERO_WORDS_V63C,
-    INIT_BITS_V63G
+    INIT_BITS_V63G,
+    INIT_LAYOUT_VALUE_V64Q,
+    INIT_LAYOUT_BYTE_V64Q,
+    INIT_LAYOUT_PREFIX_V64Q,
+    INIT_LAYOUT_BEGIN_V64Q,
+    INIT_LAYOUT_END_V64Q,
+    INIT_LAYOUT_SCOPE_V64Q,
+    INIT_LAYOUT_UNSCOPE_V64Q,
+    INIT_LAYOUT_STRUCT_V64Q,
+    INIT_LAYOUT_MEMBER_V64Q,
+    INIT_LAYOUT_FINISH_V64Q,
+    INIT_LAYOUT_BITS_V64Q,
+    INIT_LAYOUT_ZERO_BYTES_V64Q,
+    INIT_LAYOUT_ADVANCE_V64Q,
+    INIT_LAYOUT_STRING_V64Q
 };
 
 enum init_prefix_v63c {

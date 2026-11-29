@@ -11,7 +11,7 @@
 #include "cc.h"
 #include "ccgen.h"
 #include "ccchar.h"
-#include "ccinitout-v63c.h"
+#include "ccinitlayout-v64q.h"
 #include "ccfnsummary-v63q.h"
 #include <string.h>
 #if HOST_UNIX
@@ -83,16 +83,15 @@ static void gizpackedscalar(NODE *, TYPE *, SYMBOL *);
 static void gizpackedputbits(unsigned INT, int);
 static void gizfieldbits_v61i(NODE *, int);
 static void outdiff_v61o(NODE *, int);
-static void outbyteprefix_v61o(int);
+static void outbyteprefix_v61o(void);
 static void outdiffbits_v61o(NODE *, int);
 static void gizbytes(NODE *, TYPE *, SYMBOL *, int);
 static void bytbeg(int), 
-	    wdalign(void), 
 	    outval(INT),
 	    outbyte(INT, int),
 	    outzbs(INT), 
 	    outzwds(INT);
-static INT  bytend(void);
+static void bytend(void);
 #if 0
 static void inicode(), endcode(), gendata(), genfunct(), gliterals();
 static void giz(), gizword(), giznull(), gizexpr();
@@ -105,12 +104,8 @@ static void bytbeg(), wdalign(), outval(), outbyte(),
 static INT bytend();
 #endif
 
-/* OUT data emission vars. */
-static int bsiz;	/* 0 if in word mode, else byte size in bits */
-static int bpw;		/* # bytes per word */
-static int bpos;	/* P of last byte deposited (TGSIZ_WORD at beg of wd)*/
-static INT savlct;	/* Saved loc ctr at start of byte mode */
-static INT locctr;	/* Location counter (only for tracking # wds output) */
+/* Static layout is a streaming consumer operation. */
+static void init_event_v64q(int, int, INT);
 
 /* Number of incoming GCC-ABI argument words reconstructed below the
 ** return PC for the current KCC-generated function.  The epilogue removes
@@ -788,7 +783,7 @@ gizconst(NODE *e)
                 outnum(((unsigned INT)1 << bits) - 1);
             }
             outnl();
-            ++locctr;
+            init_event_v64q(INIT_LAYOUT_ADVANCE_V64Q, 0, 1);
         }
         return CT_CON;
     }
@@ -825,7 +820,8 @@ gizconst(NODE *e)
 	    return CT_CON;		/* Say simple constant generated */
 
 	case N_FCONST:			/* Invoke rtn from CCOUT */
-            locctr += outflt(e->Ntype->Tspec, e->Nfpwords, 0);
+            init_event_v64q(INIT_LAYOUT_ADVANCE_V64Q, 0,
+                outflt(e->Ntype->Tspec, e->Nfpwords, 0));
 	    return CT_CON;		/* Say simple constant generated */
 
 
@@ -865,7 +861,7 @@ gizconst(NODE *e)
 			outstr(".word ");
 		    outptr(pv.pv_id, pv.pv_bsize, pv.pv_off);
 		    outnl();
-		    ++locctr;
+		    init_event_v64q(INIT_LAYOUT_ADVANCE_V64Q, 0, 1);
 		    return res;
 		}
 	    }
@@ -1287,7 +1283,6 @@ gizlist(NODE *n, TYPE *t, SYMBOL *s)	/* N_IZLIST to initialize from */
     SYMBOL *sm;
     INT nelts, elwds;
     INT wdsleft;
-    INT savloc;
 
     /* GNU packed aggregates have an exact C-byte extent that may not be a
     ** whole 36-bit word.  Emit arrays of them as one continuous 9-bit byte
@@ -1296,10 +1291,9 @@ gizlist(NODE *n, TYPE *t, SYMBOL *s)	/* N_IZLIST to initialize from */
     */
     if ((tispacked(t) && (t->Tspec == TS_STRUCT || t->Tspec == TS_UNION))
       || (t->Tspec == TS_ARRAY && gizpackedtype(t->Tsubt))) {
-        int savmode = bsiz;
-        if (!bsiz) bytbeg(TGSIZ_CHAR);
+        init_event_v64q(INIT_LAYOUT_SCOPE_V64Q, TGSIZ_CHAR, 1);
         gizpacked(n, t, s);
-        if (!savmode) bytend();
+        init_event_v64q(INIT_LAYOUT_UNSCOPE_V64Q, 0, 0);
         return;
     }
 
@@ -1359,87 +1353,42 @@ gizlist(NODE *n, TYPE *t, SYMBOL *s)	/* N_IZLIST to initialize from */
     case TS_STRUCT:
 	sm = t->Tsmtag->Ssmnext;	/* Struct has tag */
     gizstruct:
-	savloc = locctr;		/* Remember current loc ctr */
-	for (; n && sm; n = n->Nright, sm = sm->Ssmnext) {
-	    INT w, o, woff;
-	    int p = 0, s = 0, gap;
+        init_event_v64q(INIT_LAYOUT_STRUCT_V64Q, 0, wdsleft);
+        for (; n && sm; n = n->Nright, sm = sm->Ssmnext) {
+            INT o = sm->Ssmoff;
+            int bits = 0;
 
-	    /* First ensure ready to emit right word for this object.
-	    ** P=073,S=0 is the exact-bit-offset form used for an ordinary
-	    ** bit-field whose layout crossed a word boundary.  It is not a
-	    ** byte-pointer P/S encoding, so consume it as an exact bit stream.
-	    ** This also handles fields that themselves straddle a word.
-	    */
-	    if ((o = sm->Ssmoff) < 0) {	/* Byte or bitf object? */
-                unsigned INT code = (unsigned INT)(-o);
+            if (o < 0 && ((-o)&07777L) == 07300L)
+                bits = tbitsize(sm->Stype);
+            init_event_v64q(INIT_LAYOUT_MEMBER_V64Q, bits, o);
+            if (bits) {
+                gizfieldbits_v61i(n->Nleft, bits);
+                continue;
+            }
+            if (o >= 0) {
+                giz(n->Nleft, sm->Stype, sm);
+                continue;
+            }
+            bits = (int)((-o)&077);
 
-                if ((code & 07777L) == 07700L) {
-                    int_error("gizlist: packed cross-word member escaped packed initializer path");
-                    continue;
-                }
-                if ((code & 07777L) == 07300L) {
-                    INT bitoff = (INT)(code >> 12);
-                    INT curbit;
-
-                    s = tbitsize(sm->Stype);
-                    if (!bsiz) bytbeg(1);
-                    curbit = (locctr - savloc) * TGSIZ_WORD
-                           + (TGSIZ_WORD - bpos);
-                    if (curbit > bitoff) {
-                        int_error("gizlist: exact-bit offset clash for %S", sm);
-                        continue;
-                    }
-                    while (curbit < bitoff) {
-                        int take = (int)(bitoff - curbit);
-                        if (take > TGSIZ_WORD) take = TGSIZ_WORD;
-                        gizpackedputbits(0, take);
-                        curbit += take;
-                    }
-                    gizfieldbits_v61i(n->Nleft, s);
-                    continue;
-                }
-		w = (-o) >> 12;		/* Decode word offset */
-		p = (int) (((-o)&07700) >> 6);/* Byte pos within word, in bits */
-		s = (int) ((-o) & 077);		/* Size of object, in bits */
-	    } else bytend(), w = o;	/* Word object, leave byte mode */
-	    woff = locctr - savloc;	/* Find current offset */
-	    if (w != woff) {
-		bytend();		/* Align again in case byte mode */
-		woff = locctr - savloc;	/* Current offset may have changed */
-		if (woff > w)		/* Offset mustn't go backwards!!! */
-		    int_error("gizlist: offset clash for %S", sm);
-		else outzwds(w - woff);
-	    }
-	    /* Right word offset, now see if word or byte/bit object */
-	    if (o >= 0) {		/* If word object, */
-		giz(n->Nleft, sm->Stype, sm);	/* Simply initialize it */
-		continue;
-	    }
-
-	    /* Handle bitfield (or byte) objects differently from word objs */
-	    if (!bsiz) bytbeg(1);	/* Ensure in byte mode */
-	    gap = bpos - (p + s);	/* Get space between */
-	    if (gap) {
-		if (gap < 0) int_error("gizlist: -gap for %S", sm);
-		else outbyte(0L, gap);	/* Space out to right place */
-	    }
 	    if (tisbytearray(sm->Stype))
 		gizbytes(n->Nleft, sm->Stype, sm, 1);
 	    else if (n->Nleft == NULL)
-		outbyte(0L, s);
+		outbyte(0L, bits);
 	    else {
                 NODE *diff = labeldiff_v61o(n->Nleft);
-                if (diff) outdiffbits_v61o(diff, s);
+                if (diff) outdiffbits_v61o(diff, bits);
                 else {
                     if (n->Nleft->Nop != N_ICONST)
                         int_error("gizlist: bitf izer not iconst %N", n);
-                    outbyte(n->Nleft->Niconst, s);
+                    outbyte(n->Nleft->Niconst, bits);
                 }
 	    }
 	}
-	bytend();			/* Done, ensure out of byte mode */
-	wdsleft -= (locctr - savloc);	/* Find # words left if any */
-	break;
+        if (n)
+            int_error("gizlist: too many struct initializers %N", n);
+        init_event_v64q(INIT_LAYOUT_FINISH_V64Q, 0, 0);
+        return;
 
     default:
 	int_error("gizlist: bad izer type: %d %N", t->Tspec, n);
@@ -1495,31 +1444,12 @@ gizpackedbits(TYPE *t)
     return ((bits + TGSIZ_CHAR - 1) / TGSIZ_CHAR) * TGSIZ_CHAR;
 }
 
-/* Emit a complete contiguous bit run at the final output stage.
-** Track only its final layout in KGEN. The last fragment is bounded
-** by the last word and by the native C-byte width. */
-static void init_bits_record_v63g(int, int, INT);
-
-static void
-init_advance_v63g(int bits, int chunk)
-{
-    INT extent, words;
-    int last;
-
-    extent = (INT)bits + TGSIZ_WORD - bpos;
-    words = (extent - 1) / TGSIZ_WORD;
-    locctr += words;
-    bpos = TGSIZ_WORD - (int)(extent - words * TGSIZ_WORD);
-    last = words ? TGSIZ_WORD - bpos : bits;
-    bsiz = (last - 1) % chunk + 1;
-}
-
+/* Emit a resolved bit run; KOPT owns its physical cursor. */
 static void
 gizpackedputbits(unsigned INT v, int bits)
 {
-    if (bits <= 0) return;
-    init_bits_record_v63g((bpos << 6) | bsiz, bits, (INT)v);
-    init_advance_v63g(bits, TGSIZ_CHAR);
+    if (bits > 0)
+        init_event_v64q(INIT_LAYOUT_BITS_V64Q, bits, (INT)v);
 }
 
 /* A wide field is a contiguous physical stream, not the two-word
@@ -1709,7 +1639,6 @@ static void
 gizbytes(NODE *izl, TYPE *t, SYMBOL *s, int lev) /* Level (0 is top level) */
 {
     register NODE *n = izl;
-    int savmode = bsiz;		/* Remember initial mode */
     INT nbs = sizearray(t);	/* # of bottom elements (bytes) in array */
     INT i;
 
@@ -1718,9 +1647,9 @@ gizbytes(NODE *izl, TYPE *t, SYMBOL *s, int lev) /* Level (0 is top level) */
     ** such NULL slots in their normalized N_IZLIST representation.
     */
     if (n == NULL) {
-	if (lev == 0) bytbeg(elembsize(t));
+	if (lev == 0) init_event_v64q(INIT_LAYOUT_SCOPE_V64Q, elembsize(t), 0);
 	outzbs(nbs);
-	if (lev == 0 && !savmode) bytend();
+	if (lev == 0) init_event_v64q(INIT_LAYOUT_UNSCOPE_V64Q, 0, 0);
 	return;
     }
 
@@ -1729,7 +1658,7 @@ gizbytes(NODE *izl, TYPE *t, SYMBOL *s, int lev) /* Level (0 is top level) */
 	return;
     }
     if (lev == 0)
-	bytbeg(elembsize(t));		/* Get into byte mode with this size */
+	init_event_v64q(INIT_LAYOUT_SCOPE_V64Q, elembsize(t), 0);
     for (n = izl; n; n = n->Nright) {
 	if (n->Nleft == NULL) {
 	    i = sizearray(t->Tsubt);
@@ -1752,7 +1681,7 @@ gizbytes(NODE *izl, TYPE *t, SYMBOL *s, int lev) /* Level (0 is top level) */
                     int j;
                     for (j = 0; j < i; ++j) {
                         unsigned INT v = strlit_get(n->Nleft, j);
-                        outval(bsiz == 6 ? (INT)tosixbit((int)v) : (INT)v);
+                        init_event_v64q(INIT_LAYOUT_STRING_V64Q, 0, (INT)v);
                     }
                 }
 		break;
@@ -1764,7 +1693,7 @@ gizbytes(NODE *izl, TYPE *t, SYMBOL *s, int lev) /* Level (0 is top level) */
                 {
                     NODE *diff = labeldiff_v61o(n->Nleft);
                     if (diff) {
-                        outbyteprefix_v61o(bsiz);
+                        outbyteprefix_v61o();
                         outdiff_v61o(diff, 0);
                         nbs--;
                     } else int_error("gizbytes: bad izer for %S %N", s, n);
@@ -1782,197 +1711,98 @@ gizbytes(NODE *izl, TYPE *t, SYMBOL *s, int lev) /* Level (0 is top level) */
     else if (nbs < 0)
 	int_error("gizbytes: too many izers, %S", s);
 
-    if (lev == 0 && !savmode)	/* If at top level, leave byte mode now */
-	bytend();
+    if (lev == 0)
+        init_event_v64q(INIT_LAYOUT_UNSCOPE_V64Q, 0, 0);
     return;
 }
 
-/* OUT Data emission stuff.  Tracks whether in byte or word mode,
-**	plus count of # words emitted so far.
-*/
-
-/* BYTBEG - Initializes to output bytes of given size.
-**	If already in byte mode, does nothing except change bytesize.
-*/
-static void
-bytbeg(int siz)
+#if !KCC_PHASE_GEN
+/* Release consumer layout storage at the end of an integrated module. */
+void
+ginitdone_v64q(void)
 {
-    if (!bsiz) {
-	bpos = TGSIZ_WORD;
-	bpw = TGSIZ_WORD/siz;
-	savlct = locctr;
-    }
-    bsiz = siz;
-}
-
-/* BYTEND - Leaves byte mode, returns # words output
-**	since byte mode was entered (0 if never entered)
-*/
-static INT
-bytend(void)
-{
-    if (!bsiz) return 0;
-    wdalign();			/* Force output to word boundary */
-    bsiz = 0;			/* Leave byte mode */
-    return locctr - savlct;	/* And return # words done so far */
-}
-
-/* WDALIGN - Aligns output to word boundary, doesn't change mode.
-*/
-static void
-wdalign(void)
-{
-    if (bsiz && bpos != TGSIZ_WORD) {
-	outnl();		/* Force out current word */
-	++locctr;		/* and account for it */
-	bpos = TGSIZ_WORD;	/* Now at start of new word */
-    }
-}
-
-/* The producer retains the layout state needed by aggregate traversal.
-** The consumer receives a final output operation with no NODE or TYPE.
-*/
-#if KCC_PHASE_GEN
-extern void kpcode_init_v63c(int, int, int, INT);
-extern void kpcode_initdiff_v63c(SYMBOL *, SYMBOL *, int);
-#define init_data_v63c kpcode_init_v63c
-#define init_labeldiff_v63c kpcode_initdiff_v63c
-#else
-static void
-init_data_v63c(int kind, int mode, int size, INT value)
-{
-    if (init_emit_v63c(kind, mode, size, value) != 0)
-        jerr("Cannot emit initializer data");
-}
-
-static void
-init_labeldiff_v63c(SYMBOL *left, SYMBOL *right, int shift)
-{
-    if (init_diff_v63c(left, right, shift) != 0)
-        jerr("Cannot emit initializer label difference");
+    if (init_layout_done_v64q() != 0 && !nerrors)
+        jerr("Unfinished initializer layout");
 }
 #endif
 
+/* The producer emits semantic layout events; the integrated compiler
+** dispatches them directly and split KGEN writes the same events. */
 static void
-init_bits_record_v63g(int state, int bits, INT value)
+init_event_v64q(int kind, int size, INT value)
 {
-    init_data_v63c(INIT_BITS_V63G, state, bits, value);
+#if KCC_PHASE_GEN
+    extern void kpcode_init_v63c(int, int, int, INT);
+    kpcode_init_v63c(kind, 0, size, value);
+#else
+    if (init_layout_v64q(kind, 0, size, value) != 0)
+        jerr("Invalid initializer layout");
+#endif
 }
 
-/* OUTVAL - Output value in either byte or word mode. */
-static void
-outval(INT v)
+static void bytbeg(int size)
 {
-    if (!bsiz) {
-        init_data_v63c(INIT_WORD_V63C, 0, 0, v);
-        ++locctr;
-    } else outbyte(v, bsiz);
+    init_event_v64q(INIT_LAYOUT_BEGIN_V64Q, size, 0);
 }
 
-/* Advance the layout counter and select the original byte prefix.
-** Do not move this state into KOPT: gizlist() uses it to find gaps.
-*/
-static int
-byte_prefix_v63c(int siz)
+static void bytend(void)
 {
-    int mode;
-
-    if (bpos < siz)
-        wdalign();
-    if (bpos == TGSIZ_WORD)
-        mode = INIT_FIRST_V63C;
-    else if (siz == bsiz)
-        mode = INIT_SAME_V63C;
-    else
-        mode = INIT_CHANGE_V63C;
-    bsiz = siz;
-    bpos -= siz;
-    return mode;
+    init_event_v64q(INIT_LAYOUT_END_V64Q, 0, 0);
 }
 
-/* Emit a prefix alone before a deferred assembler expression. */
-static void
-outbyteprefix_v61o(int siz)
+static void outval(INT value)
 {
-    int mode = byte_prefix_v63c(siz);
-
-    init_data_v63c(INIT_PREFIX_V63C, mode, siz, 0);
+    init_event_v64q(INIT_LAYOUT_VALUE_V64Q, 0, value);
 }
 
-/* Emit one complete byte value in the selected output mode. */
-static void
-outbyte(INT v, int siz)
+static void outbyte(INT value, int size)
 {
-    int mode = byte_prefix_v63c(siz);
-
-    init_data_v63c(INIT_BYTE_V63C, mode, siz, v);
+    init_event_v64q(INIT_LAYOUT_BYTE_V64Q, size, value);
 }
 
-static void
-outdiff_v61o(NODE *n, int shift)
+static void outbyteprefix_v61o(void)
 {
-    init_labeldiff_v63c(n->Nleft->Nxfsym, n->Nright->Nxfsym, shift);
+    init_event_v64q(INIT_LAYOUT_PREFIX_V64Q, 0, 0);
 }
 
-/* Emit the low bits of a deferred value, splitting only when the
-** physical field crosses a word. DAS masks each absolute fragment. */
-static void
-outdiffbits_v61o(NODE *n, int bits)
+static void outdiff_v61o(NODE *n, int shift)
 {
-    SYMBOL *left, *right;
-    int state;
+    SYMBOL *left = n->Nleft->Nxfsym;
+    SYMBOL *right = n->Nright->Nxfsym;
+#if KCC_PHASE_GEN
+    extern void kpcode_initdiff_v63c(SYMBOL *, SYMBOL *, int);
+    kpcode_initdiff_v63c(left, right, shift);
+#else
+    if (init_diff_v63c(left, right, shift) != 0)
+        jerr("Cannot emit initializer label difference");
+#endif
+}
+
+static void outdiffbits_v61o(NODE *n, int bits)
+{
+    SYMBOL *left = n->Nleft->Nxfsym;
+    SYMBOL *right = n->Nright->Nxfsym;
 
     if (bits <= 0) return;
-    left = n->Nleft->Nxfsym;
-    right = n->Nright->Nxfsym;
-    state = (bpos << 6) | bsiz;
 #if KCC_PHASE_GEN
     {
         extern void kpcode_initdiff_run_v63g(SYMBOL *, SYMBOL *, int, int);
-        kpcode_initdiff_run_v63g(left, right, state, bits);
+        kpcode_initdiff_run_v63g(left, right, 0, bits);
     }
 #else
-    if (init_bits_v63g(state, bits, 0, left, right) != 0)
+    if (init_run_v64q(bits, 0, left, right) != 0)
         jerr("Cannot emit initializer label difference run");
 #endif
-    init_advance_v63g(bits, TGSIZ_WORD);
 }
 
-#if 0	/* 5/91 KCC size */
-/* OUTZVALS - Output zero values to fill up space.
-*/
-static void
-outzvals(INT zeros)
+static void outzbs(INT zeros)
 {
-    if (bsiz) outzbs(zeros);
-    else outzwds(zeros);
-}
-#endif
-
-/* OUTZBS - Output zero bytes to fill up space.
-*/
-static void
-outzbs(INT zeros)
-{
-    if (zeros <= 0) return;
-    while (bpos != TGSIZ_WORD && bpos >= bsiz && --zeros >= 0)
-	outval(0L);		/* Add filler til at word boundary */
-    if (zeros >= (bpw = (TGSIZ_WORD/bsiz))) {	/* Full words left? */
-	wdalign();			/* Ensure properly aligned */
-	outzwds(zeros/bpw);		/* Zap those words */
-	zeros %= bpw;			/* Get remaining # bytes */
-    }
-    while (--zeros >= 0)		/* Finish off */
-	outval(0L);
+    if (zeros > 0)
+        init_event_v64q(INIT_LAYOUT_ZERO_BYTES_V64Q, 0, zeros);
 }
 
-/* OUTZWDS - Output zero words to fill up space.
-*/
-static void
-outzwds(INT nwds)
+static void outzwds(INT words)
 {
-    if (nwds > 0) {
-        init_data_v63c(INIT_ZERO_WORDS_V63C, 0, 0, nwds);
-        locctr += nwds;
-    }
+    if (words > 0)
+        init_event_v64q(INIT_ZERO_WORDS_V63C, 0, words);
 }

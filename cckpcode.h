@@ -20,7 +20,8 @@
 /* v16 adds finalized polymorphic packed scalar accesses. */
 /* v17 adds fixed ABI argument stack maps. */
 /* v18 adds ABI tail reloads. */
-#define KPCODE_VERSION 18
+/* v19 streams initializer layout events instead of producer cursor state. */
+#define KPCODE_VERSION 19
 #define KPCODE_INT_CHUNKS 4
 #define KPCODE_WORD_MASK ((unsigned INT)0777777777777)
 

@@ -1856,6 +1856,10 @@ module_loop:
 #if HOST_UNIX
 	kcc_inline_finish_v32();
 #endif
+        {
+            extern void ginitdone_v64q(void);
+            ginitdone_v64q();
+        }
 	outdone (mainflg);		/* Output assembler postamble stuff */
 
 	if (module_pragma)

@@ -4,7 +4,7 @@
 #include "cckpcode.h"
 #include "ccwideemit-v63a.h"
 #include "ccasemit-v63b.h"
-#include "ccinitout-v63c.h"
+#include "ccinitlayout-v64q.h"
 #include "ccpackedemit-v63d.h"
 #include "cclate-v63h.h"
 #include "cclate-v63i.h"
@@ -283,16 +283,13 @@ replay(FILE *fp)
             break;
         case KPCODE_REC_INIT_V63C:
             if (n != 3 + KPCODE_INT_CHUNKS ||
-                w[0] < 1 || w[0] > INIT_BITS_V63G ||
-                w[1] < 0 || w[2] < 0)
+                w[0] < 1 || w[0] > INIT_LAYOUT_STRING_V64Q ||
+                w[1] || w[2] < 0 || w[2] > 0777777L*TGSIZ_WORD)
                 return -1;
-            if (w[0] == INIT_BITS_V63G) {
-                if (w[1] > 07777 || w[2] > 0777777L * TGSIZ_WORD)
-                    return -1;
-            } else if (w[1] > INIT_CHANGE_V63C || w[2] > TGSIZ_WORD)
-                return -1;
-            if (init_emit_v63c((int)w[0], (int)w[1], (int)w[2],
-                    kpcode_unpack_int(w + 3)) != 0)
+            for (i = 3; i < 3 + KPCODE_INT_CHUNKS; ++i)
+                if (w[i] < 0 || w[i] > 0777777) return -1;
+            if (init_layout_v64q((int)w[0], 0, (int)w[2],
+                    kpcode_unpack_int(w+3)) != 0)
                 return -1;
             break;
         case KPCODE_REC_INITDIFF_V63C:
@@ -306,10 +303,9 @@ replay(FILE *fp)
                     if (w[2] < 0 || w[2] > TGSIZ_LONGLONG ||
                         init_diff_v63c(left, right, (int)w[2]) != 0)
                         return -1;
-                } else if (w[2] < 0 || w[2] > 07777 ||
+                } else if (w[2] ||
                            w[3] < 1 || w[3] > TGSIZ_WORD || w[4] ||
-                           init_bits_v63g((int)w[2], (int)w[3], 0,
-                               left, right) != 0)
+                           init_run_v64q((int)w[3], 0, left, right) != 0)
                     return -1;
             }
             break;
@@ -376,7 +372,7 @@ replay(FILE *fp)
             }
             break;
         case KPCODE_REC_MODULE_END:
-            if (n != 1U) return -1;
+            if (n != 1U || init_layout_done_v64q() != 0) return -1;
             outdone((int)w[0]);
             return 0;
         default:
@@ -438,6 +434,7 @@ main(int argc, char **argv)
     }
     outmsgs = stderr;
     rc = replay(infile);
+    if (init_layout_done_v64q() != 0) rc = -1;
     fclose(infile);
     fclose(out);
 #if HOST_DAIMOS
