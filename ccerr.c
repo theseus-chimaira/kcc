@@ -35,6 +35,7 @@ void int_error (char *fmt, ...);
 void efatal (char *fmt, ...);
 
 /* Imported functions */
+#if !KCC_PHASE_PARSE
 static char *
 errstrcpy(char *dst, char *src)
 {
@@ -42,6 +43,7 @@ errstrcpy(char *dst, char *src)
         ++dst;
     return dst;
 }
+#endif
 #if !KCC_PHASE_CPP
 #if !KCC_PHASE_OPT && !KCC_PHASE_GEN
 extern int nextoken(void);		/* CCLEX */
@@ -51,7 +53,9 @@ extern int nextoken(void);		/* CCLEX */
 #define MAX_ERRORS 50
 
 /* Internal functions */
+#if !KCC_PHASE_PARSE
 static char *errmak(char *fmt, va_list ap);
+#endif
 #if SYS_CSI
 static void buf_errmsg(char *);
 #endif
@@ -59,12 +63,15 @@ static void context(char *etype, char *fmt, va_list ap);
 #if !KCC_PHASE_CORE && !KCC_PHASE_OPT && !KCC_PHASE_PARSE
 static void ectran(char *to, char *from, int cnt);
 #endif
-static int evsprintf(char *cp, char *fmt, va_list *aap);
 static char *tokname(int tok);
+#if !KCC_PHASE_PARSE
+static int evsprintf(char *cp, char *fmt, va_list *aap);
 static int edefarg(char *cp, char **afmt, va_list *aap);
+#endif
 #if !KCC_PHASE_CPP && !KCC_PHASE_OPT && !KCC_PHASE_GEN
 static void recover(int n);
 #endif
+#if !KCC_PHASE_PARSE
 static char *errputc(char *, int);
 static char *errputs(char *, char *);
 static char *errputul(char *, unsigned long, int, int);
@@ -73,6 +80,8 @@ static char *errpad(char *, int, int);
 static int errfmtstr(char *, char *, int, int, int);
 static int errfmtnum(char *, unsigned long, int, int, int, int, int, int,
     int, int, int, int);
+
+#endif
 
 #if 0
   static char *errmak();
@@ -92,6 +101,9 @@ static int errfmtnum(char *, unsigned long, int, int, int, int, int, int,
 #endif
 
 
+#if KCC_PHASE_PARSE
+#include "ccdiag-v63z.h"
+#else
 static char *
 errputc(char * cp, int c)
 {
@@ -239,6 +251,8 @@ errfmtnum(char * cp, unsigned long val, int neg, int base, int upper, int width,
     return cp - start;
 }
 
+#endif
+
 /* NOTE - print notification message
 */
 void 
@@ -346,7 +360,9 @@ efatal (char *fmt, ...)
 ** FATAL - print fatal job error message and die.
 */
 
+#if !KCC_PHASE_PARSE
 static char jerrhdr[] = "? KCC";
+#endif
 #if !KCC_PHASE_PARSE
 static char jwarnhdr[] = "% KCC";	/* FW 2A(47) */
 #endif
@@ -354,6 +370,13 @@ static char jwarnhdr[] = "% KCC";	/* FW 2A(47) */
 void 
 jmsg (char *fmt, ...)
 {
+#if KCC_PHASE_PARSE
+    va_list ap;
+    va_start(ap, fmt);
+    if (outmsgs == stdout) diagjob_v63z(outmsgs, "? KCC - ", fmt, ap);
+    diagjob_v63z(stderr, "? KCC - ", fmt, ap);
+    va_end(ap);
+#else
     va_list ap; 
     char *msg;
 
@@ -366,6 +389,7 @@ jmsg (char *fmt, ...)
         fprintf(outmsgs, "%s - %s\n", jerrhdr, msg);
 
     fprintf(stderr, "%s - %s\n", jerrhdr, msg);
+#endif
 }
 
 #if !KCC_PHASE_PARSE
@@ -391,7 +415,11 @@ jerr (char *fmt, ...)
     
     va_start(ap, fmt);
     ++nerrors;
+#if KCC_PHASE_PARSE
+    diagjob_v63z(outmsgs, "? KCC - ", fmt, ap);
+#else
     fprintf(outmsgs, "%s - %s\n", jerrhdr, errmak(fmt, ap));
+#endif
     va_end(ap);
 }
 
@@ -400,7 +428,11 @@ void fatal (char *fmt, ...)
     va_list ap; 
 
     va_start(ap, fmt);
+#if KCC_PHASE_PARSE
+    diagjob_v63z(outmsgs, "? KCC - Fatal error: ", fmt, ap);
+#else
     fprintf(outmsgs, "%s - Fatal error: %s\n", jerrhdr, errmak(fmt, ap));
+#endif
     va_end(ap);
     exit(EXIT_FAILURE);				/* stop program */
 }
@@ -426,6 +458,7 @@ errnomem(char *s)
 /* ERRMAK - Return pointer to a static buffer containing error msg text.
 **	This does not contain a newline.
 */
+#if !KCC_PHASE_PARSE
 static char *
 errmak(char *fmt, va_list ap)
 {
@@ -448,6 +481,8 @@ errmak(char *fmt, va_list ap)
     return emsgbuf;
 }
 
+#endif
+
 #if SYS_CSI 
 /* BUF_ERRMSG - buffer current error message for printing later
 **		in the mixed-listing file.
@@ -487,6 +522,11 @@ buf_errmsg (char *errmsg)
 static void
 context(char *etype, char *fmt, va_list ap)
 {
+#if KCC_PHASE_PARSE
+    fprintf(outmsgs, "\"%s\", line %d: %s", inpfname, fline, etype);
+    diag_v63z(outmsgs, fmt, ap);
+    fputc('\n', outmsgs);
+#else
     char *estr;
 #if !KCC_PHASE_CORELIKE && !KCC_PHASE_OPT
     char *cp, *ep;
@@ -610,6 +650,7 @@ context(char *etype, char *fmt, va_list ap)
     if (erptr != errlin) *erptr = 0;	/* terminate line for printf */
     fputs(errlin, outmsgs);		/* print where we were */
 #endif
+#endif
 }
 
 /* ECTRAN - translate file input string to something nice for
@@ -654,6 +695,7 @@ ectran(char *to, char *from, int cnt)
 }
 #endif
 
+#if !KCC_PHASE_PARSE
 static int
 evsprintf(char *cp, char *fmt, va_list *aap)
 {
@@ -739,6 +781,8 @@ evsprintf(char *cp, char *fmt, va_list *aap)
     return cnt;
 }
 
+#endif
+
 static char *
 tokname(int tok)
 {
@@ -762,6 +806,7 @@ tokname(int tok)
 ** Return value is # chars written, and
 ** FMT is updated to point at last char read.
 */
+#if !KCC_PHASE_PARSE
 static int
 edefarg(char *cp, char **afmt, va_list *aap)
 /* cp Points to place to deposit, afmt Points to 1st char after % */
@@ -887,6 +932,8 @@ edefarg(char *cp, char **afmt, va_list *aap)
 	}
 }
 
+#endif
+
 /* ---------------------- */
 /*	expect token      */
 /* ---------------------- */
@@ -894,7 +941,10 @@ edefarg(char *cp, char **afmt, va_list *aap)
 int
 expect(int t)
 {
-    char *s, str[32];
+    char *s;
+#if !KCC_PHASE_PARSE
+    char str[32];
+#endif
 
     if (t == token) {
 	nextoken();
@@ -913,12 +963,18 @@ expect(int t)
     case T_RBRACE:	s = "close brace";		break;
     case Q_WHILE:	s = "\"while\" keyword";	break;
     default:
+#if KCC_PHASE_PARSE
+        error("Expected token ([token %d]) not found", t);
+        recover(t);
+        return 0;
+#else
 	s = str;
 	s = errputs(s, "[token ");
 	s = errputsl(s, (long)t);
 	s = errputc(s, ']');
 	s = str;
 	break;
+#endif
     }
     error("Expected token (%s) not found", s);
     recover(t);
