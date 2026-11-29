@@ -3630,280 +3630,124 @@ gbinary(NODE *n)
 ** is performed.
 */
 
+/* Common operation classes for binary and compound assignment operators.
+** Keep all register allocation and PCODE operations visible to the existing
+** peepholer; only the instruction selection is table-driven. */
+enum arith_v64t {
+    AR_ADD, AR_SUB, AR_MUL, AR_DIV, AR_MOD,
+    AR_LSH, AR_RSH, AR_AND, AR_XOR, AR_OR
+};
+
 static VREG *
-garithop(int op, struct vreg * r1, struct vreg * r2, int ts)
+garithop(int op, VREG *r1, VREG *r2, int ts)
 {
-    /* A defined shift count fits in one word even if its C type is
-    ** long long.  The count is in the low 35-bit continuation, not
-    ** the high word.  Drop the pair only after reloading it. */
-    if ((op == Q_LSHFT || op == Q_RSHFT || op == Q_ASLSH || op == Q_ASRSH)
-      && vrispair(r2)) {
-        (void) vrstoreal(r2, VR2(r2));
+    static const unsigned char scalar[][3] = {
+        { P_ADD, P_FADR, P_DFAD },
+        { P_SUB, P_FSBR, P_DFSB },
+        { P_IMUL, P_FMPR, P_DFMP },
+        { P_IDIV, P_FDVR, P_DFDV },
+        { P_IDIV, 0, 0 },
+        { P_LSH, 0, 0 },
+        { P_LSH, 0, 0 },
+        { P_AND, 0, 0 },
+        { P_XOR, 0, 0 },
+        { P_IOR, 0, 0 }
+    };
+    int kind, format, opcode, uns, save_reg;
+
+    switch (op) {
+    case Q_PLUS: case Q_ASPLUS: kind = AR_ADD; break;
+    case Q_MINUS: case Q_ASMINUS: kind = AR_SUB; break;
+    case Q_MPLY: case Q_ASMPLY: kind = AR_MUL; break;
+    case Q_DIV: case Q_ASDIV: kind = AR_DIV; break;
+    case Q_MOD: case Q_ASMOD: kind = AR_MOD; break;
+    case Q_LSHFT: case Q_ASLSH: kind = AR_LSH; break;
+    case Q_RSHFT: case Q_ASRSH: kind = AR_RSH; break;
+    case Q_ANDT: case Q_ASAND: kind = AR_AND; break;
+    case Q_XORT: case Q_ASXOR: kind = AR_XOR; break;
+    case Q_OR: case Q_ASOR: kind = AR_OR; break;
+    default:
+        int_error("garithop: bad op %d", op);
+        vrfree(r2);
+        return r1;
+    }
+
+    /* A defined shift count fits in one word. Take the low continuation
+    ** of a pair only after both registers have been materialized. */
+    if ((kind == AR_LSH || kind == AR_RSH) && vrispair(r2)) {
+        (void)vrstoreal(r2, VR2(r2));
         r2 = VR2(r2);
         vrnarrow(r2);
         r2->Vrtype = inttype;
     }
-    switch(op)
-	{
-	case Q_ASPLUS:
-	case Q_PLUS:
-	    switch (ts)
-		{
-		default:
-		    int_error("garithop: bad +");
-		/* FALLTHROUGH */
-		case TS_INT:
-		case TS_UINT:
-		case TS_LONG:
-		case TS_ULONG:
-		    code0(P_ADD,  r1, r2);
-		    break;
-		case TS_LONGLONG:
-		case TS_ULONGLONG:
-		    return gdimodeadd(r1, r2);
-		case TS_FLOAT:
-		    code0(P_FADR, r1, r2);
-		    break;
-		case TS_DOUBLE:
-		case TS_LNGDBL:
-		    code0(P_DFAD, r1, r2);
-		    break;
-		}
-	    break;
+    if (ts == TS_LONGLONG || ts == TS_ULONGLONG) {
+        switch (kind) {
+        case AR_ADD: return gdimodeadd(r1, r2);
+        case AR_SUB: return gdimodesub(r1, r2);
+        case AR_MUL: return gdimodemul(r1, r2);
+        case AR_DIV: case AR_MOD:
+            return gdimodedivmod(r1, r2, ts, kind == AR_MOD);
+        case AR_LSH: case AR_RSH:
+            return gdimodeshift(op, r1, r2, ts);
+        default: return gdimodebitwise(op, r1, r2);
+        }
+    }
 
-	case Q_ASMINUS:
-	case Q_MINUS:
-	    switch (ts)
-		{
-		default:
-		    int_error("garithop: bad -");
-		/* FALLTHROUGH */
-		case TS_INT:
-		case TS_UINT:
-		case TS_LONG:
-		case TS_ULONG:
-		    code0(P_SUB,  r1, r2);
-		    break;
-		case TS_LONGLONG:
-		case TS_ULONGLONG:
-		    return gdimodesub(r1, r2);
-		case TS_FLOAT:
-		    code0(P_FSBR, r1, r2);
-		    break;
-		case TS_DOUBLE:
-		case TS_LNGDBL:
-		    code0(P_DFSB, r1, r2);
-		    break;
-		}
-	    break;
-
-	/*	* Unsigned Multiplication
-	**	MUL R,E
-	**	TRNE R,1	or	LSH R+1,1	or	LSH R+1,1
-	**	 TLOA R+1,400000	LSHC R,-1		LSHC R,-43.
-	**	  TLZ R+1,400000
-	**	result in R+1		result in R+1		result in R
-	*/
-	case Q_ASMPLY:
-	case Q_MPLY:
-	    switch (ts)
-		{
-		default:
-		    int_error("garithop: bad *");
-		/* FALLTHROUGH */
-		case TS_LONGLONG:
-		case TS_ULONGLONG:
-		    return gdimodemul(r1, r2);
-		case TS_UINT:
-		case TS_ULONG:
-		    if (!vrispair(r1))	/* Unless already widened, */
-			vrlowiden(r1);	/* grab two words for the multiply */
-		    code0(P_MUL, r1, r2);
-		    code8(P_TRN+POF_ISSKIP+POS_SKPE, r1, 1);
-		    code8(P_TLO+POF_ISSKIP+POS_SKPA, VR2(r1), 0400000L);
-		    code8(P_TLZ, VR2(r1), 0400000L);
-		    vrnarrow(r1 = VR2(r1));	/* Narrow back, keep 2nd wd */
-		    break;
-		case TS_INT:
-		case TS_LONG:
-		    code0(P_IMUL, r1, r2);
-		    break;
-		case TS_FLOAT:
-		    code0(P_FMPR, r1, r2);
-		    break;
-		case TS_DOUBLE:
-		case TS_LNGDBL:
-		    code0(P_DFMP, r1, r2);
-		    break;
-		}
-	    break;
-
-    /* Integer division is done differently from other integer operations
-    ** because the IDIV instruction produces a doubleword result.
-    ** Note that we can't do the apparent optimization of using ASH or AND
-    ** when the divisor is a constant power of two, because they perform
-    ** inconsistently with IDIV on negative numbers.
-    */
-	case Q_ASDIV:
-	case Q_DIV:
-	    switch (ts)
-		{
-		default:
-		    int_error("garithop: bad /");
-		/* FALLTHROUGH */
-		case TS_LONGLONG:
-		case TS_ULONGLONG:
-		    return gdimodedivmod(r1, r2, ts, 0);
-		case TS_INT:
-		case TS_UINT:
-		case TS_LONG:
-		case TS_ULONG: /* Hair for integer division */
-			{
-			int save_reg = r1->Vrloc;
-			if (!vrispair(r1))	/*Unless already widened by gbinary,*/
-			    vrlowiden(r1);	/* grab two words for the division. */
-			code0((tspisunsigned(ts) ? P_UIDIV : P_IDIV), r1, r2);
-			vrnarrow(r1);		/* Narrow back, keep 1st word */
-			if (Register_Preserve(save_reg) && save_reg != r1->Vrloc)
-			    {
-			    code00(P_MOVE, save_reg, r1->Vrloc);
-			    r1->Vrloc = save_reg;
-			    }
-			folddiv(r1);		/* Do cse on result */
-			break;
-			}
-		case TS_FLOAT:
-		    code0(P_FDVR, r1, r2);
-		    break;
-		case TS_DOUBLE:
-		case TS_LNGDBL:
-		    code0(P_DFDV, r1, r2);
-		    break;
-		}
-	    break;
-
-	case Q_ASMOD:
-	case Q_MOD:
-	    switch (ts)
-		{
-		default:
-		    int_error("garithop: bad %%");
-		/* FALLTHROUGH */
-		case TS_LONGLONG:
-		case TS_ULONGLONG:
-		    return gdimodedivmod(r1, r2, ts, 1);
-		case TS_INT:
-		case TS_UINT:
-		case TS_LONG:
-		case TS_ULONG:
-					/* Hair for integer remainder */
-		    if (!vrispair(r1))	/* Unless already widened by gbinary,*/
-			vrlowiden(r1);	/* grab two words for the division. */
-		    code0((tspisunsigned(ts) ? P_UIDIV : P_IDIV), r1, r2);
-		    vrnarrow(r1 = VR2(r1)); /* Narrow back, keep 2nd word */
-		    folddiv(r1);		/* Do cse on result */
-		    break;
-		}
-	    break;
-
-	case Q_ASRSH:
-	case Q_RSHFT:
-	    if (ts == TS_LONGLONG || ts == TS_ULONGLONG)
-		return gdimodeshift(op, r1, r2, ts);
-	    code0(P_MOVN, r2, r2);		/* negate arg to make right shift */
-					/* Then drop through to do shift */
-	/* FALLTHROUGH */
-	case Q_ASLSH:
-	case Q_LSHFT:
-	    switch (ts)
-		{
-		default:
-		    int_error("garithop: bad shift");
-
-		/* FALLTHROUGH */
-		case TS_LONGLONG:
-		case TS_ULONGLONG:
-		    return gdimodeshift(op, r1, r2, ts);
-
-		case TS_INT:	/* Signed values use arith shift for >> */
-		case TS_LONG:
-		    if (op == Q_ASRSH || op == Q_RSHFT)
-			{
-			code4(P_ASH, r1, r2);
-			break;
-			}
-		/* Drop thru if <<, for logical shift. */
-		/* According to CARM, << is always logical even if signed */
-
-		/* FALLTHROUGH */
-		case TS_UINT:		/* Unsigned values use logical shift */
-		case TS_ULONG:
-		    code4(P_LSH, r1, r2);	/* this takes arg as if PTA_RCONST */
-		    break;
-		}
-	    break;
-
-	case Q_ASOR:
-	case Q_OR:
-	    switch (ts)
-		{
-		default:
-		    int_error("garithop: bad |");
-		/* FALLTHROUGH */
-		case TS_LONGLONG:
-		case TS_ULONGLONG:
-		    return gdimodebitwise(op, r1, r2);
-		case TS_INT:
-		case TS_UINT:
-		case TS_LONG:
-		case TS_ULONG:
-		    code0 (P_IOR, r1, r2);
-		    break;
-		}
-	    break;
-
-	case Q_ASAND:
-	case Q_ANDT:
-	    switch (ts)
-		{
-		default:
-		    int_error("garithop: bad &");
-		/* FALLTHROUGH */
-		case TS_LONGLONG:
-		case TS_ULONGLONG:
-		    return gdimodebitwise(op, r1, r2);
-		case TS_INT:
-		case TS_UINT:
-		case TS_LONG:
-		case TS_ULONG:
-		    code0 (P_AND, r1, r2);
-		    break;
-		}
-	    break;
-
-	case Q_ASXOR:
-	case Q_XORT:
-	    switch (ts)
-		{
-		default:
-		    int_error("garithop: bad ^");
-		/* FALLTHROUGH */
-		case TS_LONGLONG:
-		case TS_ULONGLONG:
-		    return gdimodebitwise(op, r1, r2);
-		case TS_INT:
-		case TS_UINT:
-		case TS_LONG:
-		case TS_ULONG:
-		    code0 (P_XOR, r1, r2);
-		    break;
-		}
-	    break;
-
-	default:
-	    int_error("garithop: bad op %d", op);
-	    vrfree(r2);
-	}
+    switch (ts) {
+    case TS_FLOAT: format = 1; break;
+    case TS_DOUBLE: case TS_LNGDBL: format = 2; break;
+    case TS_INT: case TS_UINT: case TS_LONG: case TS_ULONG:
+        format = 0; break;
+    default:
+        int_error("garithop: bad type %d for %Q", ts, op);
+        format = 0; break;
+    }
+    opcode = scalar[kind][format];
+    if (!opcode) {
+        int_error("garithop: invalid floating operation %Q", op);
+        return r1;
+    }
+    if (format) {
+        code0(opcode, r1, r2);
+        return r1;
+    }
+    uns = tspisunsigned(ts) != 0;
+    switch (kind) {
+    case AR_MUL:
+        if (!uns) break;
+        /* MUL returns a 35-bit low limb. Recover bit 35 from the high
+        ** limb before narrowing to the full unsigned target word. */
+        if (!vrispair(r1)) vrlowiden(r1);
+        code0(P_MUL, r1, r2);
+        code8(P_TRN+POF_ISSKIP+POS_SKPE, r1, 1);
+        code8(P_TLO+POF_ISSKIP+POS_SKPA, VR2(r1), 0400000L);
+        code8(P_TLZ, VR2(r1), 0400000L);
+        vrnarrow(r1 = VR2(r1));
+        return r1;
+    case AR_DIV: case AR_MOD:
+        save_reg = r1->Vrloc;
+        if (!vrispair(r1)) vrlowiden(r1);
+        code0(uns ? P_UIDIV : P_IDIV, r1, r2);
+        if (kind == AR_MOD) r1 = VR2(r1);
+        vrnarrow(r1);
+        if (kind == AR_DIV && Register_Preserve(save_reg)
+          && save_reg != r1->Vrloc) {
+            code00(P_MOVE, save_reg, r1->Vrloc);
+            r1->Vrloc = save_reg;
+        }
+        folddiv(r1);
+        return r1;
+    case AR_RSH:
+        code0(P_MOVN, r2, r2);
+        if (!uns) opcode = P_ASH;
+        /* FALLTHROUGH */
+    case AR_LSH:
+        code4(opcode, r1, r2);
+        return r1;
+    default:
+        break;
+    }
+    code0(opcode, r1, r2);
     return r1;
 }
 
@@ -4675,6 +4519,22 @@ gcastptr(VREG *r, TYPE *tfrom, TYPE *tto)
     return r;
 }
 
+/* Normalize a scalar to its declared bit width without hiding the
+** emitted operations from the register allocator or the peepholer. */
+static void
+gscalarwidth_v64t(VREG *r, int bits, int uns)
+{
+    if (uns)
+        code1(P_AND, r, ((INT)1 << bits) - 1);
+    else if (bits == TGSIZ_HALFWD)
+        code0(P_HRRE, r, r);
+    else {
+        code8(P_TRN+POF_ISSKIP+POS_SKPE, r, ((INT)1 << (bits-1)));
+        code8(P_TRO+POF_ISSKIP+POS_SKPA, r, -((INT)1 << bits));
+        code1(P_AND, r, ((INT)1 << bits) - 1);
+    }
+}
+
 static VREG *
 gcastr(int cop, struct vreg * r, struct type * tfrom, struct type * tto, struct node * ln)
 {
@@ -4754,18 +4614,7 @@ gcastr(int cop, struct vreg * r, struct type * tfrom, struct type * tto, struct 
 		*/
 		if (bits < TGSIZ_WORD)
 		    {
-		    if (tisunsign(tto))
-			code1(P_AND, r, ((INT)1 << bits) - 1);
-		    else if (bits == TGSIZ_HALFWD)
-			code0(P_HRRE, r, r);
-		    else
-			{
-			code8(P_TRN+POF_ISSKIP+POS_SKPE, r,
-			      ((INT)1 << (bits-1)));
-			code8(P_TRO+POF_ISSKIP+POS_SKPA, r,
-			      -((INT)1 << bits));
-			code1(P_AND, r, ((INT)1 << bits) - 1);
-			}
+		    gscalarwidth_v64t(r, bits, tisunsign(tto));
 		    }
 		}
 	    else if (tisdimode(tto) && tisdimode(tfrom))
@@ -4777,18 +4626,7 @@ gcastr(int cop, struct vreg * r, struct type * tfrom, struct type * tto, struct 
 		/* Match assignment conversion for explicit narrow casts. */
 		if (!r)
 		    return (VREG *)-1;
-		if (tisunsign(tto))
-		    code1(P_AND, r, ((INT)1 << bits) - 1);
-		else if (bits == TGSIZ_HALFWD)
-		    code0(P_HRRE, r, r);
-		else
-		    {
-		    code8(P_TRN+POF_ISSKIP+POS_SKPE, r,
-			  ((INT)1 << (bits-1)));
-		    code8(P_TRO+POF_ISSKIP+POS_SKPA, r,
-			  -((INT)1 << bits));
-		    code1(P_AND, r, ((INT)1 << bits) - 1);
-		    }
+		gscalarwidth_v64t(r, bits, tisunsign(tto));
 		}
 	    else if (!r)				/* Just checking? */
 		return gintwiden(r, tfrom, tto, ln);
@@ -4901,11 +4739,6 @@ gintwiden(VREG *r, TYPE *tfrom, TYPE *tto, NODE *n)
 
 	    if (!r)
 		return (VREG *)-1;		/* Stop if just checking. */
-	    if (fbits == TGSIZ_HALFWD)	/* Special case */
-		{
-		code0(P_HRRE, r, r);		/* Extend sign of halfwd */
-		return r;
-		}
 	    if (fbits == 32 && tbitsize(tto) == TGSIZ_WORD) {
 		/* Exact 32-bit integers occupy either a packed 32-bit field or
 		** a full word.  Discard any storage padding, then arithmetic
@@ -4915,9 +4748,7 @@ gintwiden(VREG *r, TYPE *tfrom, TYPE *tto, NODE *n)
 		code8(P_ASH, r, -(TGSIZ_WORD - fbits));
 		return r;
 	    }
-	    code8(P_TRN+POF_ISSKIP+POS_SKPE, r, ((INT)1 << (fbits-1)));
-	    code8(P_TRO+POF_ISSKIP+POS_SKPA, r, -((INT)1 << fbits));
-	    code1(P_AND, r, ((INT)1 << fbits)-1);	/* Positive, zap! */
+            gscalarwidth_v64t(r, fbits, 0);
 	    }
 	}
     return r;
@@ -5258,105 +5089,69 @@ gincdec(NODE *n, int inc, int pre)
 	    }
 
 
-        /* Increment/decrement through a function-boundary exact-width pointer
-        ** must preserve the pointer's runtime representation.  If the pointer
-        ** expression has side effects, save its raw word once and reuse it for
-        ** the dynamic load and store.
-        */
-        if (maybitptrderef(n))
-            {
-            int saved, pdepth;
-            TYPE *optype;
-
-            saved = sideffp(n);
-            pdepth = 0;
-            if (saved)
-                {
-                ra = genexpr(n->Nleft);
-                code0(P_PUSH, VR_SP, ra);
-                ++stackoffset;
-                pdepth = stackoffset;
-                vrfree(ra);
-                r = gmaybitloaddepth(n, pdepth);
-                }
-            else
-                r = gmaybitload(n);
-
-            if (!pre)
-                {
-                r2 = vrget();
-                r2->Vrtype = n->Ntype;
-                codek0(P_MOVE, r2, r);
-                }
-            code1((inc > 0 ? P_ADD : P_SUB), r, 1);
-            optype = (tbitsize(n->Ntype) < TGSIZ_WORD) ? inttype : n->Ntype;
-            if (optype != n->Ntype)
-                r = gcastr(CAST_IT_IT, r, optype, n->Ntype, n);
-            if (saved)
-                {
-                r = gmaybitstoredepth(r, n, pdepth);
-                code8(P_ADJSP, VR_SP, -1);
-                --stackoffset;
-                }
-            else
-                r = gmaybitstore(r, n);
-            if (!pre)
-                {
-                vrfree(r);
-                r = r2;
-                }
-            if (volat)
-                flushcode();
-            return r;
-            }
-
-        if (((n->Nop == Q_MEMBER || n->Nop == Q_DOT)
-             && (packedcross(n->Nxoff) || packedbit(n->Nxoff) || packedbitscalar(n->Nxoff) || crossbit(n->Nxoff)))
-          || packedptrderef(n) || bitptrmember(n))
-            {
+        /* Packed and representation-polymorphic scalar updates share
+        ** arithmetic and postfix handling. Preserve the original pointer
+        ** or packed base when evaluating a side-effecting lvalue once. */
+        if (maybitptrderef(n) ||
+            (((n->Nop == Q_MEMBER || n->Nop == Q_DOT)
+              && (packedcross(n->Nxoff) || packedbit(n->Nxoff)
+               || packedbitscalar(n->Nxoff) || crossbit(n->Nxoff)))
+             || packedptrderef(n) || bitptrmember(n))) {
+            int dynamic = maybitptrderef(n);
+            int saved = sideffp(n), pdepth = 0;
             TYPE *optype;
 
             ra = NULL;
-            if (sideffp(n))
-                {
+            if (dynamic) {
+                if (saved) {
+                    ra = genexpr(n->Nleft);
+                    code0(P_PUSH, VR_SP, ra);
+                    ++stackoffset;
+                    pdepth = stackoffset;
+                    vrfree(ra);
+                    r = gmaybitloaddepth(n, pdepth);
+                } else
+                    r = gmaybitload(n);
+            } else if (saved) {
                 int raflags;
                 ra = gaddress(n);
                 raflags = ra->Vrflags;
                 ra->Vrflags |= VRF_LOCK;
                 r = gpackedloadat(n, ra);
                 ra->Vrflags = raflags;
-                }
-            else
+            } else
                 r = gpackedload(n);
-            if (!pre)
-                {
+            if (!pre) {
                 r2 = vrget();
                 r2->Vrtype = n->Ntype;
                 codek0(P_MOVE, r2, r);
-                }
-            code1((inc > 0 ? P_ADD : P_SUB), r, 1);
-            optype = (tbitsize(n->Ntype) < TGSIZ_WORD) ? inttype : n->Ntype;
+            }
+            code1(inc > 0 ? P_ADD : P_SUB, r, 1);
+            optype = tbitsize(n->Ntype) < TGSIZ_WORD ? inttype : n->Ntype;
             if (optype != n->Ntype)
                 r = gcastr(CAST_IT_IT, r, optype, n->Ntype, n);
-            if (ra != NULL)
-                {
+            if (dynamic) {
+                if (saved) {
+                    r = gmaybitstoredepth(r, n, pdepth);
+                    code8(P_ADJSP, VR_SP, -1);
+                    --stackoffset;
+                } else
+                    r = gmaybitstore(r, n);
+            } else if (ra != NULL) {
                 int raflags = ra->Vrflags;
                 ra->Vrflags |= VRF_LOCK;
-                (void) gpackedstoreat(r, n, ra);
+                (void)gpackedstoreat(r, n, ra);
                 ra->Vrflags = raflags;
                 vrfree(ra);
-                }
-            else
-                (void) gpackedstore(r, n);
-            if (!pre)
-                {
+            } else
+                (void)gpackedstore(r, n);
+            if (!pre) {
                 vrfree(r);
                 r = r2;
-                }
-            if (volat)
-                flushcode();
-            return r;
             }
+            if (volat) flushcode();
+            return r;
+        }
 
         /* Function-boundary exact-width pointers may be either native byte
         ** pointers or logical S=1 pointers.  Increment/decrement must retain
