@@ -1912,6 +1912,8 @@ labmax(void)
     return maxlabel;
 }
 
+/* Label rebasing and PCODE reference counts belong to the backend. */
+#if !KCC_PHASE_PARSE
 void
 labset(int n)
 {
@@ -1936,6 +1938,8 @@ reflabel(struct symbol * lab, int count)
     if (lab != NULL && lab->Sclass == SC_ILABEL)
 	lab->Svalue += count;
 }
+
+#endif
 
 /* FREELABEL - release a label
 **

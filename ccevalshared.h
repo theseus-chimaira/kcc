@@ -4,9 +4,11 @@
  */
 #ifndef CCEVAL_SHARED_H
 #define CCEVAL_SHARED_H
+#if !KCC_PHASE_PARSE
 static INT value(NODE *, NODE *);
 static NODE *lookup(SYMBOL *, NODE *);
 static int unset;
+#endif
 
 int
 sideffp(NODE *n)
@@ -81,6 +83,8 @@ sideffp(NODE *n)
     }
 }
 
+/* Loop-entry evaluation is a generator consumer, not a parser one. */
+#if !KCC_PHASE_PARSE
 INT
 istrue(NODE *test, NODE *bindings)
 {
@@ -153,4 +157,5 @@ lookup(SYMBOL *var, NODE *bindings)
     }
 }
 
+#endif
 #endif

@@ -11,7 +11,7 @@
 #endif
 
 /* Globals shared between CCPP and CCERR for raw-source error context. */
-#if !KCC_PHASE_CORE
+#if !KCC_PHASE_CORE && !KCC_PHASE_PARSE
 EXT char errlin[ERRLSIZE];	/* error context - circular buffer */
 EXT char *erptr;		/* pointer into it */
 EXT int erpleft;		/* # chars left until wraparound */

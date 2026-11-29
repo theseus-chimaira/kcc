@@ -35,8 +35,6 @@ extern int hash(char *);		/* CCSYM */
 static NODE *copyflag(NODE *, NODE *), *setlog(NODE *, int);
 static INT ecanon(NODE *);
 static NODE *eseqdisc(NODE *, NODE *), *evalcast(NODE *);
-static INT value(NODE *, NODE *);
-static NODE *lookup(SYMBOL *, NODE *);
 static NODE *eval(NODE *), *evalunop(NODE *), *evalbinop(NODE *);
 static void dimode_neg_iconst(NODE *), dimode_compl_iconst(NODE *);
 static NODE *evalb1op(NODE *), *evallog(NODE *), *evalfun(NODE *);

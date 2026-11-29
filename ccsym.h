@@ -895,7 +895,9 @@ EXT SYMBOL
     *symbol,		/* Global symbol table head ptr */
     *csymbol,		/* Current symbol */
     *minsym;		/* minimum variable ptr (CC, CCSYM) */
+#if !KCC_PHASE_PARSE
 EXT SYMBOL bytsym;	/* Symbol for $BYTE */
+#endif
 
 extern SYMBOL *htable[];	/* Symbol hash table (CCSYM, CCDATA) */
 extern TYPE *ttable[];		/* Type hash table (CCSYM, CCDATA) */

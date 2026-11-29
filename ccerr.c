@@ -56,7 +56,7 @@ static char *errmak(char *fmt, va_list ap);
 static void buf_errmsg(char *);
 #endif
 static void context(char *etype, char *fmt, va_list ap);
-#if !KCC_PHASE_CORE && !KCC_PHASE_OPT
+#if !KCC_PHASE_CORE && !KCC_PHASE_OPT && !KCC_PHASE_PARSE
 static void ectran(char *to, char *from, int cnt);
 #endif
 static int evsprintf(char *cp, char *fmt, va_list *aap);
@@ -347,7 +347,9 @@ efatal (char *fmt, ...)
 */
 
 static char jerrhdr[] = "? KCC";
+#if !KCC_PHASE_PARSE
 static char jwarnhdr[] = "% KCC";	/* FW 2A(47) */
+#endif
 
 void 
 jmsg (char *fmt, ...)
@@ -366,6 +368,7 @@ jmsg (char *fmt, ...)
     fprintf(stderr, "%s - %s\n", jerrhdr, msg);
 }
 
+#if !KCC_PHASE_PARSE
 /* FW 2A(47) */
 void 
 jwarn (char *fmt, ...)
@@ -377,6 +380,8 @@ jwarn (char *fmt, ...)
     fprintf (outmsgs, "%s - %s\n", jwarnhdr, errmak (fmt, ap));
     va_end(ap);
     }
+
+#endif
 
 void 
 jerr (char *fmt, ...)
@@ -610,7 +615,7 @@ context(char *etype, char *fmt, va_list ap)
 /* ECTRAN - translate file input string to something nice for
 **	error message output.  Always adds a NUL after "cnt" chars.
 */
-#if !KCC_PHASE_CORE && !KCC_PHASE_OPT
+#if !KCC_PHASE_CORE && !KCC_PHASE_OPT && !KCC_PHASE_PARSE
 static void
 ectran(char *to, char *from, int cnt)
 {

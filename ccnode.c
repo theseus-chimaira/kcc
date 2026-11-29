@@ -189,11 +189,16 @@ NODE *ndefop(int op)			{ NSET(op,0,0,0,0) }
 NODE *ndeft(int op, TYPE *t)  		{ NSET(op,t,0,0,0) }
 NODE *ndeftf(int op, TYPE *t, int f)	{ NSET(op,t,f,0,0) }
 NODE *ndeftl(int op, TYPE *t, NODE *l)	{ NSET(op,t,0,l,0) }
+#if !KCC_PHASE_PARSE
 NODE *ndeftr(int op, TYPE *t, NODE *r)	{ NSET(op,t,0,0,r) }
+#endif
 NODE *ndefl(int op, NODE *l)		{ NSET(op,0,0,l,0) }
+#if !KCC_PHASE_PARSE
 NODE *ndefr(int op, NODE *r)		{ NSET(op,0,0,0,r) }
+#endif
 NODE *ndeflr(int op, NODE *l, NODE *r)	{ NSET(op,0,0,l,r) }
 
+#if !KCC_PHASE_PARSE
 /* Decode literal storage independently of host byte size or endianness.
 ** Ordinary strings retain one host character per element. */
 unsigned INT
@@ -206,6 +211,8 @@ strlit_get(NODE *n, int i)
         v = (v << 8) | (p[k] & 0377);
     return v;
 }
+
+#endif
 
 /* Auxiliaries for common kinds of node definitions */
 

@@ -91,6 +91,7 @@ extern int (tosixbit)(char c);
 extern int (fromrad50)(char c);
 extern int (torad50)(char c);
 #else
+#if !KCC_PHASE_PARSE
 /*Convert to SIXBIT*/
 int (tosixbit)(char c)  { return ((((c)&0100) ? (c)|040 : (c)&~040)&077); }
 int (fromrad50)(char c) { return (((c) ==  0)? 0 : ((c) <= 10)? (c) + 057 :   
@@ -101,6 +102,8 @@ int (torad50)(char c)  { return (((c) ==  0) ? 0 : ((c) == '_')  ? 37 :
 	((c) == '.')  ? 37 : ((c) == '$') ? 38 : ((c) == '%') ? 39 :   
 	((c) >= '0' && (c) <= '9') ? (c)-057 : (((c) = toupper(c)) <= 'Z' && 
 	(c) >= 'A') ? (c)-066 : 0); }
+
+#endif
 
 int ctftab[] = {
 	0,		/* ( -1) EOF */

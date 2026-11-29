@@ -181,7 +181,7 @@ $(NATIVE_GEN_ASMS): $(KCC)
 
 # PARSE assembly variant.
 NATIVE_PARSE_ASMS = \
-	$(NATIVE_BUILD_DIR)/cc-parse.s $(NATIVE_BUILD_DIR)/ccsym-parse.s $(NATIVE_BUILD_DIR)/ccerr-parse.s $(NATIVE_BUILD_DIR)/ccdata-parse.s $(NATIVE_BUILD_DIR)/ccbind-parse.s $(NATIVE_BUILD_DIR)/cclex-parse.s $(NATIVE_BUILD_DIR)/ccasmb-parse.s $(NATIVE_BUILD_DIR)/ccoututil-parse.s
+	$(NATIVE_BUILD_DIR)/cc-parse.s $(NATIVE_BUILD_DIR)/ccsym-parse.s $(NATIVE_BUILD_DIR)/ccerr-parse.s $(NATIVE_BUILD_DIR)/ccdata-parse.s $(NATIVE_BUILD_DIR)/ccbind-parse.s $(NATIVE_BUILD_DIR)/cclex-parse.s $(NATIVE_BUILD_DIR)/cceval-parse.s $(NATIVE_BUILD_DIR)/ccnode-parse.s $(NATIVE_BUILD_DIR)/ccasmb-parse.s $(NATIVE_BUILD_DIR)/ccoututil-parse.s
 
 $(NATIVE_PARSE_ASMS): $(KCC)
 	@mkdir -p $(NATIVE_BUILD_DIR)

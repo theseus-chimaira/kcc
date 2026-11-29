@@ -205,9 +205,12 @@ char *nopname[] = {
 #undef tokdef
 };
 
+/* Split KPARSE receives classified keywords and never prints raw tokens. */
+#if !KCC_PHASE_PARSE
 /* Define a table of token strings. */
 char *tokstr[] = {
 #define tokdef(n,s,t,p) s,
 #include "cctoks.h"
 #undef tokdef
 };
+#endif
