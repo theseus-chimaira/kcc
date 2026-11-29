@@ -17,7 +17,8 @@
 ** are unchanged, including canonical target floating words. */
 /* v14 adds finalized representation-dependent pointer casts. */
 /* v15 adds finalized representation-dependent pointer arithmetic. */
-#define KPCODE_VERSION 15
+/* v16 adds finalized polymorphic packed scalar accesses. */
+#define KPCODE_VERSION 16
 #define KPCODE_INT_CHUNKS 4
 #define KPCODE_WORD_MASK ((unsigned INT)0777777777777)
 

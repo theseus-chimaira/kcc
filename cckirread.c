@@ -1,4 +1,4 @@
-/* CCKIRREAD.C - KIR5 typed graph reader. */
+/* CCKIRREAD.C - KIR6 typed graph reader. */
 
 #include "cckir.h"
 #include "ccvla.h"

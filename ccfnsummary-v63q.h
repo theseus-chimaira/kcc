@@ -274,6 +274,19 @@ fn_scrmask_v63q(NODE *root)
 	if (++visits > 4096)
 	    return 3;
 
+        /* Finalized polymorphic pointer operations use AC16 for the
+        ** representation test, including on CPUs with hardware ADJBP.
+        ** A void-to-byte cast can also select the encoded size at runtime.
+        ** Be conservative for any self-describing pointer in the tree. */
+        if (tismaybitptr(n->Ntype))
+            return 3;
+        if (n->Nop == N_CAST && n->Ntype &&
+            tisbytepointer(n->Ntype) && n->Nleft &&
+            n->Nleft->Ntype && n->Nleft->Ntype->Tspec == TS_PTR &&
+            n->Nleft->Ntype->Tsubt &&
+            n->Nleft->Ntype->Tsubt->Tspec == TS_VOID)
+            return 3;
+
 	/* N_DATA nodes inside a function describe automatic initializers.
 	** The declaration wrapper itself emits no expression code and may carry
 	** an aggregate type that would otherwise look like a multiword operation.

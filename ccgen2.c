@@ -5571,164 +5571,58 @@ gincdec(NODE *n, int inc, int pre)
 */
 static void gpackedscalar_v63e(int, VREG *, VREG *, int, int, int, int);
 
-/* GMAYBITLOAD - Load through a function-boundary exact-width pointer.
-** The raw pointer is self-describing: S=1 denotes KCC's logical packed bit
-** stream; any other S retains the ordinary native byte-pointer semantics.
+/* Finalize representation-dependent scalar accesses in KOPT.
+** Only a disposable pointer AC and the scalar value are live across
+** the expansion. Retain the saved address for compound operations
+** that must evaluate a side-effecting lvalue exactly once.
 */
+static VREG *
+maybit_access_v64m(int op, VREG *r, VREG *p, NODE *n)
+{
+    if (op == PACKED_LOAD_V63E) {
+        r = vrget();
+        r->Vrtype = uinttype;
+    }
+    gpackedscalar_v63e(op, r, p, tbitsize(n->Ntype),
+        PACKED_MAYBIT_V64M, 0, tisbyte(n->Ntype) != 0);
+    vrfree(p);
+    if (op == PACKED_LOAD_V63E)
+        return gcastr(CAST_IT_IT, r, uinttype, n->Ntype, (NODE *)NULL);
+    r->Vrtype = n->Ntype;
+    return r;
+}
+
+static VREG *
+maybit_saved_v64m(int depth)
+{
+    VREG *p = vrget();
+
+    codemdx(P_MOVE, vrtoreal(p), (SYMBOL *)NULL, depth - stackoffset, R_SP);
+    return p;
+}
+
 static VREG *
 gmaybitload(NODE *n)
 {
-    VREG *base, *r;
-    int depth;
-
-    base = genexpr(n->Nleft);
-    code0(P_PUSH, VR_SP, base);
-    ++stackoffset;
-    depth = stackoffset;
-    vrfree(base);
-    r = gmaybitloaddepth(n, depth);
-    code8(P_ADJSP, VR_SP, -1);
-    --stackoffset;
-    return r;
+    return maybit_access_v64m(PACKED_LOAD_V63E, NULL, genexpr(n->Nleft), n);
 }
 
-/* GMAYBITLOADDEPTH - Load through a representation-polymorphic pointer
-** whose raw pointer word is already saved at the given stack depth.
-*/
 static VREG *
 gmaybitloaddepth(NODE *n, int depth)
 {
-    VREG *tmp, *r, *p;
-    SYMBOL *bitlab, *done;
-    int bits;
-    INT off;
-
-    bits = tbitsize(n->Ntype);
-    off = depth - stackoffset;
-
-    tmp = vrget();
-    codemdx(P_MOVE, vrtoreal(tmp), (SYMBOL *)NULL, off, R_SP);
-    code0(P_HLRZ, tmp, tmp);
-    code8(P_LSH, tmp, -6);
-    code1(P_AND, tmp, 077);
-    bitlab = newlabel();
-    done = newlabel();
-    code8(P_CAI+POF_ISSKIP+POS_SKPN, tmp, 1);
-    code6(P_JRST, (VREG *)NULL, bitlab);
-    vrfree(tmp);
-
-    r = vrget();
-    r->Vrtype = uinttype;
-    p = vrget();
-    off = depth - stackoffset;
-    codemdx(P_MOVE, vrtoreal(p), (SYMBOL *)NULL, off, R_SP);
-    if (tisbyte(n->Ntype))
-        code0(P_LDB, r, p);
-    else {
-        codemdx(P_MOVE, vrtoreal(r), (SYMBOL *)NULL, 0, vrtoreal(p));
-        vrfree(p);
-    }
-    code6(P_JRST, (VREG *)NULL, done);
-    flushcode();
-
-    /* The logical S=1 branch uses the common final bit-stream load.
-    ** The native-pointer branch and its control-flow join remain here. */
-    codlabel(bitlab);
-    p = vrget();
-    off = depth - stackoffset;
-    codemdx(P_MOVE, vrtoreal(p), (SYMBOL *)NULL, off, R_SP);
-    gpackedscalar_v63e(PACKED_LOAD_V63E, r, p, bits,
-        PACKED_BIT_V63E, 0, 0);
-    vrfree(p);
-    codlabel(done);
-    return gcastr(CAST_IT_IT, r, uinttype, n->Ntype, (NODE *)NULL);
+    return maybit_access_v64m(PACKED_LOAD_V63E, NULL, maybit_saved_v64m(depth), n);
 }
 
-/* GMAYBITSTORE - Store through a representation-polymorphic pointer.
-** Native byte pointers use one DPB.  S=1 pointers store the exact-width
-** value one bit at a time into the continuous packed stream.  The pointer
-** and value are anchored in stack memory because PDP-6 ADJBP simulation
-** may consume scratch accumulators.
-*/
 static VREG *
 gmaybitstore(VREG *reg, NODE *n)
 {
-    VREG *base, *r;
-    int depth;
-
-    base = genexpr(n->Nleft);
-    code0(P_PUSH, VR_SP, base);
-    ++stackoffset;
-    depth = stackoffset;
-    vrfree(base);
-    r = gmaybitstoredepth(reg, n, depth);
-    code8(P_ADJSP, VR_SP, -1);
-    --stackoffset;
-    return r;
+    return maybit_access_v64m(PACKED_STORE_V63E, reg, genexpr(n->Nleft), n);
 }
 
-/* GMAYBITSTOREDEPTH - Store through a representation-polymorphic pointer
-** whose raw pointer word is already saved at the given stack depth.
-*/
 static VREG *
 gmaybitstoredepth(VREG *reg, NODE *n, int depth)
 {
-    VREG *tmp, *p, *v, *r;
-    SYMBOL *bitlab, *done;
-    int bits;
-    INT off;
-
-    bits = tbitsize(n->Ntype);
-    code0(P_PUSH, VR_SP, reg);
-    ++stackoffset;
-    vrfree(reg);
-
-    off = depth - stackoffset;
-    tmp = vrget();
-    codemdx(P_MOVE, vrtoreal(tmp), (SYMBOL *)NULL, off, R_SP);
-    code0(P_HLRZ, tmp, tmp);
-    code8(P_LSH, tmp, -6);
-    code1(P_AND, tmp, 077);
-    bitlab = newlabel();
-    done = newlabel();
-    code8(P_CAI+POF_ISSKIP+POS_SKPN, tmp, 1);
-    code6(P_JRST, (VREG *)NULL, bitlab);
-    vrfree(tmp);
-
-    p = vrget();
-    v = vrget();
-    off = depth - stackoffset;
-    codemdx(P_MOVE, vrtoreal(p), (SYMBOL *)NULL, off, R_SP);
-    codemdx(P_MOVE, vrtoreal(v), (SYMBOL *)NULL, 0, R_SP);
-    if (tisbyte(n->Ntype))
-        code0(P_DPB, v, p);
-    else
-        codemdx(P_MOVEM, vrtoreal(v), (SYMBOL *)NULL, 0, vrtoreal(p));
-    vrfree(p);
-    vrfree(v);
-    code6(P_JRST, (VREG *)NULL, done);
-    flushcode();
-
-    /* Fetch the preserved scalar once; the final operation keeps
-    ** it unchanged across all deposits. */
-    codlabel(bitlab);
-    p = vrget();
-    v = vrget();
-    off = depth - stackoffset;
-    codemdx(P_MOVE, vrtoreal(p), (SYMBOL *)NULL, off, R_SP);
-    codemdx(P_MOVE, vrtoreal(v), (SYMBOL *)NULL, 0, R_SP);
-    gpackedscalar_v63e(PACKED_STORE_V63E, v, p, bits,
-        PACKED_BIT_V63E, 0, 0);
-    vrfree(p);
-    vrfree(v);
-
-    codlabel(done);
-    r = vrget();
-    r->Vrtype = n->Ntype;
-    codemdx(P_MOVE, vrtoreal(r), (SYMBOL *)NULL, 0, R_SP);
-    code8(P_ADJSP, VR_SP, -1);
-    --stackoffset;
-    return r;
+    return maybit_access_v64m(PACKED_STORE_V63E, reg, maybit_saved_v64m(depth), n);
 }
 
 /* GPACKEDLOAD - Load a scalar packed member that crosses a word.
@@ -5754,7 +5648,8 @@ gpackedscalar_v63e(int op, VREG *val, VREG *ptr, int bits,
     pf = ptr->Vrflags;
     val->Vrflags |= VRF_LOCK;
     ptr->Vrflags |= VRF_LOCK;
-    if (op == PACKED_STORE_V63E && mode >= PACKED_BYTE_V63E)
+    if (op == PACKED_STORE_V63E && mode >= PACKED_BYTE_V63E
+      && mode != PACKED_MAYBIT_V64M)
         tmp = vrget();
     w[0] = op;
     w[1] = vrreal(val);

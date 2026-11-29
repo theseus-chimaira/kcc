@@ -15,6 +15,8 @@
 #define PACKED_BYTE_V63E 3
 #define PACKED_PAD_V63E 4
 #define PACKED_RAW_V63E 5
+/* Polymorphic single-word access: word count field selects native LDB/DPB. */
+#define PACKED_MAYBIT_V64M 6
 
 #if !KCC_PHASE_GEN
 static INT
@@ -53,16 +55,28 @@ packed_scalar_v63e(const INT *w)
     int limb, end, take, pos, unit, right, prevps, ps, ac, vtake;
     int used, raw, sourcewords, work, advance;
     INT mask;
+    static unsigned int serial;
+    unsigned int lab = 0;
+    int maybit, nativebyte;
 
     if (w[0] < PACKED_LOAD_V63E || w[0] > PACKED_EXTRACT_V63E ||
         w[1] < 1 || w[1] > 014 || w[2] < 1 || w[2] > 014 ||
         w[3] < 1 || (w[3] > 014 && w[3] != 016) || w[4] < 1 || w[4] > 72 ||
-        w[5] < 1 || w[5] > PACKED_RAW_V63E || w[6] < 0 ||
+        w[5] < 1 || w[5] > PACKED_MAYBIT_V64M || w[6] < 0 ||
         w[6] > 71 || w[7] < 0 || w[7] > 2)
         return -1;
     op = (int)w[0]; val = (int)w[1]; ptr = (int)w[2];
     tmp = (int)w[3]; bits = (int)w[4]; mode = (int)w[5];
     phase = (int)w[6]; sourcewords = (int)w[7];
+    maybit = mode == PACKED_MAYBIT_V64M;
+    nativebyte = sourcewords;
+    if (maybit) {
+        if (op == PACKED_EXTRACT_V63E || bits > 36 ||
+            phase || sourcewords > 1 || tmp != 016)
+            return -1;
+        mode = PACKED_BIT_V63E;
+        sourcewords = 0;
+    }
     raw = mode == PACKED_RAW_V63E;
     if ((raw && bits % 9) || (!raw && bits > 71) ||
         (op != PACKED_STORE_V63E && mode == PACKED_PAD_V63E) ||
@@ -86,6 +100,34 @@ packed_scalar_v63e(const INT *w)
             (mode == PACKED_BIT_V63E && phase != 0) ||
             (mode == PACKED_FIELD_V63E && phase >= 36) ||
             (mode >= PACKED_BYTE_V63E && phase >= 9))
+            return -1;
+    }
+
+    /* The pointer AC is disposable; the value AC survives a store.
+    ** Both paths use the same physical registers. No allocator-visible
+    ** branch, temporary stack word or duplicated pointer evaluation. */
+    if (maybit) {
+        PCODE p;
+        lab = serial++;
+        if (fprintf(out, "\tHLRZ\t16,0%o\n\tLSH\t16,-6\n"
+                    "\tANDI\t16,77\n\tCAIN\t16,1\n"
+                    "\tJRST\t%%PM64M%oB\n", ptr, lab) < 0)
+            return -1;
+        if (nativebyte)
+            packed_reg_v63d(op == PACKED_LOAD_V63E ? P_LDB : P_DPB,
+                            val, ptr);
+        else {
+            p.Ptype = PTA_MINDEXED;
+            p.Pop = op == PACKED_LOAD_V63E ? P_MOVE : P_MOVEM;
+            p.Preg = val;
+            p.Pptr = NULL;
+            p.Poffset = 0;
+            p.Pindex = ptr;
+            p.Pbsize = 0;
+            realcode(&p);
+        }
+        if (fprintf(out, "\tJRST\t%%PM64M%oD\n%%PM64M%oB:\n",
+                    lab, lab) < 0)
             return -1;
     }
 
@@ -184,6 +226,8 @@ packed_scalar_v63e(const INT *w)
         advance = op != PACKED_EXTRACT_V63E &&
             mode != PACKED_FIELD_V63E && pos + take == unit;
     }
+    if (maybit && fprintf(out, "%%PM64M%oD:\n", lab) < 0)
+        return -1;
     return ferror(out) ? -1 : 0;
 }
 #endif
