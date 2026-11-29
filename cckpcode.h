@@ -5,17 +5,17 @@
 #include "ccgen.h"
 
 /*
- * KPCODEC - versioned machine-oriented stream between KGEN and KOPT.
+ * KPCODED - versioned machine-oriented stream between KGEN and KOPT.
  *
  * The logical unit is one 36-bit PDP-10 word.  The hosted transport stores
  * each word in five octets (high four bits first); native word-stream I/O can
  * later replace only these transport helpers without changing record layout.
  */
-#define KPCODE_MAGIC "KPCODEC"
+#define KPCODE_MAGIC "KPCODED"
 #define KPCODE_MAGIC_BYTES 7
-/* v12 moves the remaining local address and copy folds into KOPT. Prior records retain
-** their existing layouts, including canonical target floating words. */
-#define KPCODE_VERSION 12
+/* v13 adds finalized nonlinear switch dispatch. Prior record layouts
+** are unchanged, including canonical target floating words. */
+#define KPCODE_VERSION 13
 #define KPCODE_INT_CHUNKS 4
 #define KPCODE_WORD_MASK ((unsigned INT)0777777777777)
 
@@ -44,7 +44,8 @@ enum kpcode_record_kind {
     KPCODE_REC_ASM_V63B,
     KPCODE_REC_INIT_V63C,
     KPCODE_REC_INITDIFF_V63C,
-    KPCODE_REC_PACKED_V63D
+    KPCODE_REC_PACKED_V63D,
+    KPCODE_REC_SWITCH_V63P
 };
 
 #define KPCODE_MAX_RECORD_WORDS 2048
@@ -104,6 +105,8 @@ enum kpcode_pcode_field {
     KPCODE_PCODE_WORDS
 };
 
+int kpcode_write_word(FILE *, INT);
+int kpcode_write_record_start(FILE *, unsigned int, unsigned int);
 int kpcode_write_header(FILE *, const struct kpcode_header *);
 int kpcode_read_header(FILE *, struct kpcode_header *);
 int kpcode_write_record(FILE *, unsigned int, const INT *, unsigned int);

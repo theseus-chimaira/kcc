@@ -1,8 +1,9 @@
-/* CCKPOUT.C - KGEN output shim writing the KPCODEC stream. */
+/* CCKPOUT.C - KGEN output shim writing the KPCODED stream. */
 
 #include "cckpcode.h"
 #include "ccwideemit-v63a.h"
 #include "ccpackedemit-v63d.h"
+#include "ccswitch-v63p.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -24,7 +25,7 @@ static int
 write_words(unsigned int kind, const INT *words, unsigned int nwords)
 {
     if (kpcode_write_record(out, kind, words, nwords) != 0) {
-        jerr("Cannot write KPCODEC record %u", kind);
+        jerr("Cannot write KPCODED record %u", kind);
         return -1;
     }
     return 0;
@@ -75,7 +76,7 @@ symid_raw(SYMBOL *s)
         p = (struct kp_symmap *)realloc((char *)symmap,
             cap * sizeof(struct kp_symmap));
         if (p == NULL)
-            efatal("Out of memory for KPCODEC symbol map");
+            efatal("Out of memory for KPCODED symbol map");
         symmap = p;
         capsymmap = cap;
     }
@@ -100,9 +101,9 @@ emit_symbol(SYMBOL *s)
         link[1] = (INT)sid;
         if (kpcode_write_symbol(out, id, s) != 0 ||
             write_words(KPCODE_REC_SYMBOL_LINK, link, 2) != 0)
-            jerr("Cannot write KPCODEC symbol");
+            jerr("Cannot write KPCODED symbol");
     } else if (kpcode_write_symbol(out, id, s) != 0)
-        jerr("Cannot write KPCODEC symbol");
+        jerr("Cannot write KPCODED symbol");
     return id;
 }
 
@@ -112,7 +113,7 @@ pack_target_flags(void)
     INT f;
 
 #if HOST_DAIMOS || !defined(__COMPILER_KCC__)
-    /* KPCODEC carries canonical target words, not the producer's
+    /* KPCODED carries canonical target words, not the producer's
     ** host floating representation. A native KOPT must not remap them. */
     f = 1;
 #else
@@ -144,11 +145,11 @@ outinit(void)
     if (longidents) cf |= KPCODE_CF_LONGIDENTS;
     h.compile_flags = cf;
     if (kpcode_write_header(out, &h) != 0)
-        jerr("Cannot write KPCODEC header");
+        jerr("Cannot write KPCODED header");
     prefix[0] = (INT)debcsi;
     if (write_string(KPCODE_REC_MODULE_BEGIN, prefix, 1, inpfname,
             (unsigned int)strlen(inpfname)) != 0)
-        jerr("Cannot write KPCODEC module header");
+        jerr("Cannot write KPCODED module header");
     kpseg = 1;
     _word_cnt = 0;
 }
@@ -163,7 +164,7 @@ outdone(int mainf)
     for (s = symbol != NULL ? symbol->Snext : NULL; s != NULL; s = s->Snext) {
         id = emit_symbol(s);
         if (kpcode_write_symbol(out, id, s) != 0)
-            jerr("Cannot update KPCODEC global symbol");
+            jerr("Cannot update KPCODED global symbol");
         rec[0] = (INT)id;
         if (write_words(KPCODE_REC_GLOBAL_SYMBOL, rec, 1) != 0)
             break;
@@ -192,7 +193,7 @@ realcode(PCODE *p)
         return;
     sid = KPCODE_HAS_SYMBOL(p) ? emit_symbol(p->Pptr) : 0U;
     if (kpcode_write_pcode(out, p, sid) != 0)
-        jerr("Cannot write KPCODEC pseudo instruction");
+        jerr("Cannot write KPCODED pseudo instruction");
     ++_word_cnt;
 }
 
@@ -251,6 +252,27 @@ kpcode_packed_v63d(const INT *w)
     write_words(KPCODE_REC_PACKED_V63D, w, PACKED_RECORD_WORDS_V63D);
 }
 
+/* Symbol metadata precedes the switch record. Stream the existing case
+** vector without allocating a second MAXCASE-sized word array. */
+void
+kpcode_switch_v63p(int ac, int tmp, int first, SYMBOL *def,
+    struct lablist *cases, int n)
+{
+    int i;
+    unsigned int sid=emit_symbol(def);
+    for (i=0;i<n;++i) (void)emit_symbol(cases[i].label);
+    if (kpcode_write_record_start(out,KPCODE_REC_SWITCH_V63P,
+            SWITCH_HEAD_V63P+2*n) ||
+        kpcode_write_word(out,ac) || kpcode_write_word(out,tmp) ||
+        kpcode_write_word(out,first) || kpcode_write_word(out,sid) ||
+        kpcode_write_word(out,n))
+        jerr("Cannot write switch header");
+    for (i=0;i<n;++i)
+        if (kpcode_write_word(out,cases[i].caseval) ||
+            kpcode_write_word(out,symid_raw(cases[i].label)))
+            jerr("Cannot write switch case");
+}
+
 void
 outlab(SYMBOL *s)
 {
@@ -290,7 +312,7 @@ outid(char *s)
 {
     if (write_string(KPCODE_REC_OUTID, NULL, 0, s,
             (unsigned int)strlen(s)) != 0)
-        jerr("Cannot write KPCODEC identifier");
+        jerr("Cannot write KPCODED identifier");
 }
 
 void
@@ -301,7 +323,7 @@ outscon(char *s, int len, int bsiz)
     prefix[1] = (INT)bsiz;
     if (write_string(KPCODE_REC_OUTSCON, prefix, 2, s,
             (unsigned int)len) != 0)
-        jerr("Cannot write KPCODEC string constant");
+        jerr("Cannot write KPCODED string constant");
 }
 
 void
@@ -317,14 +339,14 @@ outstr(char *s)
 {
     if (write_string(KPCODE_REC_TEXT, NULL, 0, s,
             (unsigned int)strlen(s)) != 0)
-        jerr("Cannot write KPCODEC text");
+        jerr("Cannot write KPCODED text");
 }
 
 void
 outnstr(char *s, int len)
 {
     if (write_string(KPCODE_REC_TEXT, NULL, 0, s, (unsigned int)len) != 0)
-        jerr("Cannot write KPCODEC text");
+        jerr("Cannot write KPCODED text");
 }
 
 void

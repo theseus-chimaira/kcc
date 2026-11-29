@@ -170,7 +170,7 @@ $(NATIVE_CORE_ASMS): $(KCC)
 # GEN assembly variant.
 NATIVE_GEN_ASMS = \
 	$(NATIVE_BUILD_DIR)/cckgen-gen.s $(NATIVE_BUILD_DIR)/ccdata-gen.s $(NATIVE_BUILD_DIR)/cccode-gen.s $(NATIVE_BUILD_DIR)/ccnode-gen.s $(NATIVE_BUILD_DIR)/ccsym-gen.s \
-	$(NATIVE_BUILD_DIR)/ccerr-gen.s $(NATIVE_BUILD_DIR)/ccevalgen.s $(NATIVE_BUILD_DIR)/cctype-gen.s $(NATIVE_BUILD_DIR)/ccgen1-gen.s $(NATIVE_BUILD_DIR)/ccgen2-gen.s $(NATIVE_BUILD_DIR)/ccgen-gen.s \
+	$(NATIVE_BUILD_DIR)/ccerr-gen.s $(NATIVE_BUILD_DIR)/ccevalgen.s $(NATIVE_BUILD_DIR)/cctype-gen.s $(NATIVE_BUILD_DIR)/ccgen1-gen.s $(NATIVE_BUILD_DIR)/ccgen2-gen.s $(NATIVE_BUILD_DIR)/ccgswi-gen.s $(NATIVE_BUILD_DIR)/ccgen-gen.s \
 	$(NATIVE_BUILD_DIR)/ccppin-gen.s $(NATIVE_BUILD_DIR)/cckpout-gen.s $(NATIVE_BUILD_DIR)/cckpwrite-gen.s
 
 $(NATIVE_GEN_ASMS): $(KCC)
@@ -181,7 +181,7 @@ $(NATIVE_GEN_ASMS): $(KCC)
 
 # PARSE assembly variant.
 NATIVE_PARSE_ASMS = \
-	$(NATIVE_BUILD_DIR)/cc-parse.s $(NATIVE_BUILD_DIR)/ccerr-parse.s $(NATIVE_BUILD_DIR)/ccdata-parse.s $(NATIVE_BUILD_DIR)/ccbind-parse.s $(NATIVE_BUILD_DIR)/cclex-parse.s
+	$(NATIVE_BUILD_DIR)/cc-parse.s $(NATIVE_BUILD_DIR)/ccerr-parse.s $(NATIVE_BUILD_DIR)/ccdata-parse.s $(NATIVE_BUILD_DIR)/ccbind-parse.s $(NATIVE_BUILD_DIR)/cclex-parse.s $(NATIVE_BUILD_DIR)/ccasmb-parse.s $(NATIVE_BUILD_DIR)/ccoututil-parse.s
 
 $(NATIVE_PARSE_ASMS): $(KCC)
 	@mkdir -p $(NATIVE_BUILD_DIR)
@@ -191,7 +191,7 @@ $(NATIVE_PARSE_ASMS): $(KCC)
 
 # OPT assembly variant.
 NATIVE_OPT_ASMS = \
-	$(NATIVE_BUILD_DIR)/cckopt-opt.s $(NATIVE_BUILD_DIR)/ccdata-opt.s $(NATIVE_BUILD_DIR)/ccout-opt.s $(NATIVE_BUILD_DIR)/ccerr-opt.s $(NATIVE_BUILD_DIR)/cckpread-opt.s
+	$(NATIVE_BUILD_DIR)/cckopt-opt.s $(NATIVE_BUILD_DIR)/ccdata-opt.s $(NATIVE_BUILD_DIR)/ccout-opt.s $(NATIVE_BUILD_DIR)/ccerr-opt.s $(NATIVE_BUILD_DIR)/cckpread-opt.s $(NATIVE_BUILD_DIR)/ccoututil-opt.s
 
 $(NATIVE_OPT_ASMS): $(KCC)
 	@mkdir -p $(NATIVE_BUILD_DIR)

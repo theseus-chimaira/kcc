@@ -1,4 +1,4 @@
-/* CCKPWRITE.C - bounded KPCODEC stream writer */
+/* CCKPWRITE.C - bounded KPCODED stream writer */
 
 #include "cckpcode.h"
 #include <string.h>
@@ -9,8 +9,8 @@ putoctet(FILE *fp, unsigned int v)
     return fputc((int)(v & 0377U), fp) == EOF ? -1 : 0;
 }
 
-static int
-putword36(FILE *fp, INT value)
+int
+kpcode_write_word(FILE *fp, INT value)
 {
     unsigned INT v;
 
@@ -45,14 +45,23 @@ kpcode_write_header(FILE *fp, const struct kpcode_header *h)
     for (p = KPCODE_MAGIC; *p != '\0'; ++p)
         if (putoctet(fp, (unsigned int)(unsigned char)*p) != 0)
             return -1;
-    if (putword36(fp, (INT)KPCODE_VERSION) != 0 ||
-        putword36(fp, h->target_cpu) != 0 ||
-        putword36(fp, h->target_arch) != 0 ||
-        putword36(fp, h->target_flags) != 0 ||
-        putword36(fp, h->asm_dialect) != 0 ||
-        putword36(fp, h->compile_flags) != 0)
+    if (kpcode_write_word(fp, (INT)KPCODE_VERSION) != 0 ||
+        kpcode_write_word(fp, h->target_cpu) != 0 ||
+        kpcode_write_word(fp, h->target_arch) != 0 ||
+        kpcode_write_word(fp, h->target_flags) != 0 ||
+        kpcode_write_word(fp, h->asm_dialect) != 0 ||
+        kpcode_write_word(fp, h->compile_flags) != 0)
         return -1;
     return 0;
+}
+
+/* Start a bounded record whose payload can be streamed directly. */
+int
+kpcode_write_record_start(FILE *fp, unsigned int kind, unsigned int nwords)
+{
+    if (!kind || nwords>KPCODE_MAX_RECORD_WORDS) return -1;
+    return kpcode_write_word(fp,(INT)kind) ||
+        kpcode_write_word(fp,(INT)nwords) ? -1 : 0;
 }
 
 int
@@ -60,13 +69,9 @@ kpcode_write_record(FILE *fp, unsigned int kind, const INT *words,
     unsigned int nwords)
 {
     unsigned int i;
-
-    if (kind == 0U)
-        return -1;
-    if (putword36(fp, (INT)kind) != 0 || putword36(fp, (INT)nwords) != 0)
-        return -1;
+    if (kpcode_write_record_start(fp,kind,nwords)!=0) return -1;
     for (i = 0; i < nwords; ++i)
-        if (putword36(fp, words[i]) != 0)
+        if (kpcode_write_word(fp, words[i]) != 0)
             return -1;
     return 0;
 }

@@ -1060,6 +1060,9 @@ estrcpy (register char *s1, register char *s2)
     return s1;
 }
 
+/* Native KPARSE consumes cooked tokens and has no include-file
+** search or historical six-character assembler symbol mapping. */
+#if !HOST_DAIMOS || !KCC_PHASE_PARSE
 /* FSTRCPY - Filename string copy.  Builds a filename string out of
 **	a name and prefix+suffix string, and copies it.
 **	Like estrcpy (), the returned pointer points to the END of the
@@ -1101,6 +1104,8 @@ rad50 (char * str)
 
     return val;
 }
+
+#endif
 
 #if !HOST_DAIMOS
 /* SYMVAL - Implements _KCCsymval ("filename", "symbol").

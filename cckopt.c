@@ -1,4 +1,4 @@
-/* CCKOPT.C - minimal KPCODEC replay driver for the KOPT phase. */
+/* CCKOPT.C - minimal KPCODED replay driver for the KOPT phase. */
 
 #include "ccsite.h"
 #include "cckpcode.h"
@@ -9,7 +9,9 @@
 #include "cclate-v63h.h"
 #include "cclate-v63i.h"
 #include <stdlib.h>
+#include <limits.h>
 #include <string.h>
+#include "ccswitch-v63p.h"
 
 extern void outinit(void), outdone(int), realcode(PCODE *);
 extern void outlab(SYMBOL *), outmidef(SYMBOL *), outmiref(SYMBOL *);
@@ -90,6 +92,44 @@ apply_symbol(const INT *w, unsigned int n)
     s->Sprev = prev;
     if (s->Sclass == SC_ISTATIC)
         s->Ssym = related;
+    return 0;
+}
+
+/* Validate all case and label operands before producing any output.
+** Do not create symbols for unknown references in a malformed record. */
+static SYMBOL *
+switch_sym_v63p(INT id)
+{
+    if (id<=0 || (unsigned INT)id>=idcap || !idtab[id] ||
+        idtab[id]->Sclass!=SC_ILABEL || !idtab[id]->Sname[0])
+        return NULL;
+    return idtab[id];
+}
+
+static int
+replay_switch_v63p(const INT *w, unsigned int n)
+{
+    int i,count;
+    struct lablist *c;
+    SYMBOL *def;
+
+    if (n<SWITCH_HEAD_V63P || w[0]<1 || w[0]>014 ||
+        w[1]<1 || w[1]>013 || w[0]==w[1] || w[0]==w[1]+1 ||
+        w[2]<1 || w[4]<6 || w[4]>MAXCASE ||
+        w[2]>(INT)INT_MAX-w[4] || n!=SWITCH_HEAD_V63P+2*w[4])
+        return -1;
+    def=switch_sym_v63p(w[3]);
+    if (!def) return -1;
+    count=(int)w[4];
+    c=(struct lablist *)malloc(count*sizeof(*c));
+    if (!c) return -1;
+    for (i=0;i<count;++i) {
+        c[i].caseval=w[SWITCH_HEAD_V63P+2*i];
+        c[i].label=switch_sym_v63p(w[SWITCH_HEAD_V63P+2*i+1]);
+        if (!c[i].label) { free(c); return -1; }
+    }
+    switch_emit_v63p((int)w[0],(int)w[1],(int)w[2],def,c,count);
+    free(c);
     return 0;
 }
 
@@ -233,6 +273,9 @@ replay(FILE *fp)
                 if (count >= MAXCODE) return -1;
                 storage.block.code[count++] = p;
             } else realcode(&p);
+            break;
+        case KPCODE_REC_SWITCH_V63P:
+            if (replay_switch_v63p(w,n)!=0) return -1;
             break;
         case KPCODE_REC_PACKED_V63D:
             if (n != PACKED_RECORD_WORDS_V63D || packed_emit_v63d(w) != 0)

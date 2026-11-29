@@ -6,6 +6,8 @@
 #include <string.h>
 #endif
 
+/* Only the allocator-visible peephole phase tests instruction width. */
+#if !KCC_PHASE_PARSE && !KCC_PHASE_OPT
 /* ONEINSTR - true when this pseudo-op emits exactly one machine word. */
 int
 oneinstr(PCODE *p)
@@ -59,6 +61,10 @@ oneinstr(PCODE *p)
     }
 }
 
+#endif
+
+/* Byte offsets are lowered by KGEN and KOPT, not the parser. */
+#if !KCC_PHASE_PARSE
 /* ADJBOFFSET - split a byte offset into word and in-word offsets. */
 int
 adjboffset(INT boff, INT *awoff, int bpw)
@@ -74,6 +80,8 @@ adjboffset(INT boff, INT *awoff, int bpw)
     *awoff = boff / bpw;
     return (int)(boff % bpw);
 }
+
+#endif
 
 /* BINEXP - floor(log2(n)); historical zero result is -1. */
 INT
