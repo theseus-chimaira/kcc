@@ -38,8 +38,7 @@ static int trident(void), trintcon(void), trfltcon(void),
 static int spcident(char *, char *, int);
 static INT cchar(char **, int);
 static int zerotok(void), dzerotok(void), szerotok(void);
-static int strctok(char *), skipgnuattr(void), skipcxxattr(void),
-	gnuattrname(char *, char *);
+static int strctok(char *), skipgnuattr(void), skipcxxattr(void);
 static long gnuattr_pending;
 static int gnusize_pending;
 char ra_expr;
@@ -437,19 +436,9 @@ spcident(char * to, char * frm, int cnt)
 
 
 
-static int
-gnuattrname(char *name, char *plain)
-{
-    size_t n;
-
-    if (!strcmp(name, plain))
-        return 1;
-    n = strlen(plain);
-    return name[0] == '_' && name[1] == '_'
-        && !strncmp(name + 2, plain, n)
-        && name[n + 2] == '_' && name[n + 3] == '_'
-        && name[n + 4] == '\0';
-}
+#if !KCC_PHASE_CORELIKE
+#include "ccattr-v63r.h"
+#endif
 
 static int
 skipgnuattr(void)
@@ -515,51 +504,29 @@ skipgnuattr(void)
 	else if (t == T_IDENT && depth == 2 && (name = curval.cp) != NULL)
 	    {
 	    inaligned = 0;
-	    if (gnuattrname(name, "noreturn"))
-		gnuattr_pending |= SF_NORETURN;
-	    else if (gnuattrname(name, "noinline"))
-		gnuattr_pending |= SF_NOINLINE;
-	    else if (gnuattrname(name, "packed"))
-		gnuattr_pending |= SF_PACKED;
-        else if (gnuattrname(name, "size"))
-            insize = 1;
-	    else if (gnuattrname(name, "aligned"))
-		{
-		/* GCC defaults to maximum useful target alignment when the
-		** argument is omitted.  PDP-10 GCC caps object alignment at
-		** one 36-bit word (four 9-bit C address units).
-		*/
-		gnuattr_pending &= ~SF_ALIGN2;
-		gnuattr_pending |= SF_ALIGN4;
-		inaligned = 1;
-		}
-	    else if (gnuattrname(name, "unused")
-	          || gnuattrname(name, "deprecated")
-	          || gnuattrname(name, "format")
-	          || gnuattrname(name, "format_arg")
-	          || gnuattrname(name, "warn_unused_result")
-	          || gnuattrname(name, "pure")
-	          || gnuattrname(name, "const")
-	          || gnuattrname(name, "always_inline")
-	          || gnuattrname(name, "hot")
-	          || gnuattrname(name, "cold")
-	          || gnuattrname(name, "malloc"))
-		;                       /* Correctness-neutral metadata/optimization. */
-	    else if (gnuattrname(name, "weak")
-	          || gnuattrname(name, "alias")
-	          || gnuattrname(name, "section")
-	          || gnuattrname(name, "mode")
-	          || gnuattrname(name, "visibility")
-	          || gnuattrname(name, "constructor")
-	          || gnuattrname(name, "destructor")
-	          || gnuattrname(name, "used")
-	          || gnuattrname(name, "common")
-	          || gnuattrname(name, "nocommon")
-	          || gnuattrname(name, "dllimport")
-	          || gnuattrname(name, "dllexport"))
-		error("GNU attribute %s is not supported", name);
-	    else
-		warn("Unknown GNU attribute %s ignored", name);
+#if KCC_PHASE_CORELIKE
+            switch (ppattr_v63r) {
+#else
+            switch (attrclass_v63r(name,strlen(name))) {
+#endif
+            case KPT_ATTR_NORETURN: gnuattr_pending |= SF_NORETURN; break;
+            case KPT_ATTR_NOINLINE: gnuattr_pending |= SF_NOINLINE; break;
+            case KPT_ATTR_PACKED: gnuattr_pending |= SF_PACKED; break;
+            case KPT_ATTR_SIZE: insize = 1; break;
+            case KPT_ATTR_ALIGNED:
+                /* Omitted argument selects maximum useful alignment. */
+                gnuattr_pending &= ~SF_ALIGN2;
+                gnuattr_pending |= SF_ALIGN4;
+                inaligned = 1;
+                break;
+            case KPT_ATTR_IGNORED: break;
+            case KPT_ATTR_UNSUPPORTED:
+                error("GNU attribute %s is not supported", name);
+                break;
+            default:
+                warn("Unknown GNU attribute %s ignored", name);
+                break;
+            }
 	    }
 	else if (t == T_ICONST && depth == 3 && inaligned
 	      && curval.cp != NULL)

@@ -6,6 +6,7 @@
 #include "ccchar.h"
 #include "ccfloatlit-v63k.h"
 #include <string.h>
+#include "ccattr-v63r.h"
 
 extern int nextpp(void);
 static int
@@ -134,6 +135,14 @@ put_token(FILE *fp, int tok)
     n = 0U;
     if (s != NULL)
         n = (unsigned int)strlen(s);
+    if (tok == T_IDENT && n && n < KCC_PHASE_MAX_PAYLOAD) {
+        int kind = attrclass_v63r(s,n);
+        if (kind) {
+            if (putbyte(fp,KPT_ATTR_IDENT_V63R) || put16(fp,n+1) ||
+                putbyte(fp,kind)) return -1;
+            return putchars(fp,s,n);
+        }
+    }
     if (tok <= 0 || tok >= NTOKDEFS || tok == KCC_PHASE_LOCATION ||
         n > KCC_PHASE_MAX_PAYLOAD)
         return -1;

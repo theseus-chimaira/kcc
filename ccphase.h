@@ -8,7 +8,7 @@
  * format byte (0..255) fits without translation while token spellings
  * remain ordinary source characters.
  *
- * Header: 'K' 'P' 'T' '7'
+ * Header: 'K' 'P' 'T' '8'
  *
  * Token record:
  *   token byte, 16-bit big-endian payload length, payload bytes.
@@ -20,6 +20,9 @@
  * five further octets of high word for LL/ULL, then original spelling.
  * Narrow values use 36 bits; the wide low limb uses only 35.
  * Spelling is present only for diagnostics that require it (bad hex/binary).
+ * Identifier attribute hint (tag 254): one nonzero classification
+ * octet, then the original identifier spelling. The reader exposes
+ * T_IDENT and a separate hint, so raw PP consumers remain unchanged.
  * Location record:
  *   byte 255, 18-bit file line, 18-bit total line, 18-bit page,
  *   18-bit page line, 16-bit filename length, filename bytes.
@@ -29,8 +32,15 @@
 #define KCC_PHASE_MAGIC_0 'K'
 #define KCC_PHASE_MAGIC_1 'P'
 #define KCC_PHASE_MAGIC_2 'T'
-#define KCC_PHASE_MAGIC_3 '7'
+#define KCC_PHASE_MAGIC_3 '8'
 #define KCC_PHASE_LOCATION 255
+#define KPT_ATTR_IDENT_V63R 254
+enum {
+    KPT_ATTR_UNKNOWN, KPT_ATTR_NORETURN, KPT_ATTR_NOINLINE,
+    KPT_ATTR_PACKED, KPT_ATTR_SIZE, KPT_ATTR_ALIGNED,
+    KPT_ATTR_IGNORED, KPT_ATTR_UNSUPPORTED
+};
+extern int ppattr_v63r;
 #define KCC_PHASE_MAX_PAYLOAD 65535U
 
 enum { KPT_FP_DOUBLE, KPT_FP_FLOAT, KPT_FP_LONGDOUBLE };
