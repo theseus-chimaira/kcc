@@ -1,4 +1,4 @@
-/* KPARSE diagnostics: emit directly, without a message-sized buffer.
+/* Streaming compiler-phase diagnostics: emit directly, without a message-sized buffer.
  * Included by CCERR only. Preserve the historical compiler format
  * extensions and the standard integer/string subset of EDEFARG.
  */
@@ -145,8 +145,13 @@ diag_v63z(FILE *fp, char *fmt, va_list ap)
         case 'N':
             ++fmt;
             n = va_arg(aq, NODE *);
+#if KCC_PHASE_OPT
+            (void)n;
+            fputs("(node unavailable in this phase)", fp);
+#else
             fprintf(fp, "(node %d: %d=%s)", nodeidx(n),
                     (int)n->Nop, tokname(n->Nop));
+#endif
             break;
         case 'Q':
             ++fmt;

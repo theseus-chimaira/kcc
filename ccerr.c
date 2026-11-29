@@ -15,6 +15,9 @@
 #include <stdlib.h>	/* calloc(), EXIT_SUCCESS, EXIT_FAILURE */
 #include <string.h>
 
+/* Backend phases have no source context buffer to retain. */
+#define STREAM_DIAG_V64R (KCC_PHASE_PARSE || KCC_PHASE_GEN || KCC_PHASE_OPT)
+
 #ifndef va_copy
 # ifdef __va_copy
 #  define va_copy(dst, src) __va_copy((dst), (src))
@@ -35,7 +38,7 @@ void int_error (char *fmt, ...);
 void efatal (char *fmt, ...);
 
 /* Imported functions */
-#if !KCC_PHASE_PARSE
+#if !STREAM_DIAG_V64R
 static char *
 errstrcpy(char *dst, char *src)
 {
@@ -53,25 +56,25 @@ extern int nextoken(void);		/* CCLEX */
 #define MAX_ERRORS 50
 
 /* Internal functions */
-#if !KCC_PHASE_PARSE
+#if !STREAM_DIAG_V64R
 static char *errmak(char *fmt, va_list ap);
 #endif
 #if SYS_CSI
 static void buf_errmsg(char *);
 #endif
 static void context(char *etype, char *fmt, va_list ap);
-#if !KCC_PHASE_CORE && !KCC_PHASE_OPT && !KCC_PHASE_PARSE
+#if !KCC_PHASE_CORE && !STREAM_DIAG_V64R
 static void ectran(char *to, char *from, int cnt);
 #endif
 static char *tokname(int tok);
-#if !KCC_PHASE_PARSE
+#if !STREAM_DIAG_V64R
 static int evsprintf(char *cp, char *fmt, va_list *aap);
 static int edefarg(char *cp, char **afmt, va_list *aap);
 #endif
 #if !KCC_PHASE_CPP && !KCC_PHASE_OPT && !KCC_PHASE_GEN
 static void recover(int n);
 #endif
-#if !KCC_PHASE_PARSE
+#if !STREAM_DIAG_V64R
 static char *errputc(char *, int);
 static char *errputs(char *, char *);
 static char *errputul(char *, unsigned long, int, int);
@@ -101,7 +104,7 @@ static int errfmtnum(char *, unsigned long, int, int, int, int, int, int,
 #endif
 
 
-#if KCC_PHASE_PARSE
+#if STREAM_DIAG_V64R
 #include "ccdiag-v63z.h"
 #else
 static char *
@@ -366,17 +369,17 @@ efatal (char *fmt, ...)
 ** FATAL - print fatal job error message and die.
 */
 
-#if !KCC_PHASE_PARSE
+#if !STREAM_DIAG_V64R
 static char jerrhdr[] = "? KCC";
 #endif
-#if !KCC_PHASE_PARSE
+#if !STREAM_DIAG_V64R
 static char jwarnhdr[] = "% KCC";	/* FW 2A(47) */
 #endif
 
 void 
 jmsg (char *fmt, ...)
 {
-#if KCC_PHASE_PARSE
+#if STREAM_DIAG_V64R
     va_list ap;
     va_start(ap, fmt);
     if (outmsgs == stdout) diagjob_v63z(outmsgs, "? KCC - ", fmt, ap);
@@ -407,7 +410,11 @@ jwarn (char *fmt, ...)
 
     
     va_start (ap, fmt);
+#if STREAM_DIAG_V64R
+    diagjob_v63z(outmsgs, "% KCC - ", fmt, ap);
+#else
     fprintf (outmsgs, "%s - %s\n", jwarnhdr, errmak (fmt, ap));
+#endif
     va_end(ap);
     }
 
@@ -421,7 +428,7 @@ jerr (char *fmt, ...)
     
     va_start(ap, fmt);
     ++nerrors;
-#if KCC_PHASE_PARSE
+#if STREAM_DIAG_V64R
     diagjob_v63z(outmsgs, "? KCC - ", fmt, ap);
 #else
     fprintf(outmsgs, "%s - %s\n", jerrhdr, errmak(fmt, ap));
@@ -434,7 +441,7 @@ void fatal (char *fmt, ...)
     va_list ap; 
 
     va_start(ap, fmt);
-#if KCC_PHASE_PARSE
+#if STREAM_DIAG_V64R
     diagjob_v63z(outmsgs, "? KCC - Fatal error: ", fmt, ap);
 #else
     fprintf(outmsgs, "%s - Fatal error: %s\n", jerrhdr, errmak(fmt, ap));
@@ -470,7 +477,7 @@ errnomem(char *s)
 /* ERRMAK - Return pointer to a static buffer containing error msg text.
 **	This does not contain a newline.
 */
-#if !KCC_PHASE_PARSE
+#if !STREAM_DIAG_V64R
 static char *
 errmak(char *fmt, va_list ap)
 {
@@ -534,7 +541,7 @@ buf_errmsg (char *errmsg)
 static void
 context(char *etype, char *fmt, va_list ap)
 {
-#if KCC_PHASE_PARSE
+#if STREAM_DIAG_V64R
     fprintf(outmsgs, "\"%s\", line %d: %s", inpfname, fline, etype);
     diag_v63z(outmsgs, fmt, ap);
     fputc('\n', outmsgs);
@@ -668,7 +675,7 @@ context(char *etype, char *fmt, va_list ap)
 /* ECTRAN - translate file input string to something nice for
 **	error message output.  Always adds a NUL after "cnt" chars.
 */
-#if !KCC_PHASE_CORE && !KCC_PHASE_OPT && !KCC_PHASE_PARSE
+#if !KCC_PHASE_CORE && !STREAM_DIAG_V64R
 static void
 ectran(char *to, char *from, int cnt)
 {
@@ -707,7 +714,7 @@ ectran(char *to, char *from, int cnt)
 }
 #endif
 
-#if !KCC_PHASE_PARSE
+#if !STREAM_DIAG_V64R
 static int
 evsprintf(char *cp, char *fmt, va_list *aap)
 {
@@ -798,7 +805,7 @@ evsprintf(char *cp, char *fmt, va_list *aap)
 static char *
 tokname(int tok)
 {
-#if KCC_PHASE_PARSE && !DEBUG_KCC
+#if STREAM_DIAG_V64R && !DEBUG_KCC
     extern char nopnames_v63v[];
     char *p = nopnames_v63v;
     if (tok <= 0 || tok >= NTOKDEFS) return "??";
@@ -818,7 +825,7 @@ tokname(int tok)
 ** Return value is # chars written, and
 ** FMT is updated to point at last char read.
 */
-#if !KCC_PHASE_PARSE
+#if !STREAM_DIAG_V64R
 static int
 edefarg(char *cp, char **afmt, va_list *aap)
 /* cp Points to place to deposit, afmt Points to 1st char after % */
