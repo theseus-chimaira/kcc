@@ -167,7 +167,7 @@ EXT int fnvla_v11,             /* current function contains a VLA */
 				   	  size (default 4K or 8 pages)  */
 
 /* Mixed listings consume source/preprocessor state and are therefore a
- * KCPP/integrated-compiler facility.  KCC1 consumes KPTA and never accepts
+ * KCPP/integrated-compiler facility.  KCC1 consumes KPTB and never accepts
  * the listing switch, so make those paths compile-time dead in the core
  * phase rather than carrying runtime tests and formatting code.
  */

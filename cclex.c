@@ -211,9 +211,6 @@ nextoken (void)
                 case KPT_ATTR_EVENT_V63T:
                     attr_apply_v63t();
                     continue;
-                case KPT_ATTR_INTDIAG_V63T:
-                    trintcon();
-                    continue;
 #endif
                 case T_ICONST:
 		    token = trintcon();	/* Integer constant */
@@ -585,6 +582,9 @@ attr_apply_v63t(void)
     case ATTR_BAD_ARG_V63T: error("PDP-10 size attribute requires one integer literal"); break;
     case ATTR_UNKNOWN_V63T: warn("Unknown GNU attribute %s ignored",curval.cp+1); break;
     case ATTR_UNSUPPORTED_V63T: error("GNU attribute %s is not supported",curval.cp+1); break;
+    case ATTR_LEX_ERROR_V64G: error("%s",curval.cp+1); break;
+    case ATTR_LEX_HEX_V64G: error("Illegal hex const %s",curval.cp+1); break;
+    case ATTR_LEX_BINARY_V64G: error("Illegal binary const %s",curval.cp+1); break;
     }
 }
 #endif
@@ -715,27 +715,22 @@ lex_word_v63l(const unsigned char *p)
 }
 #endif
 
-/* Bind the pointer-free descriptor and issue diagnostics only when
-** the integer is actually consumed. Retain spelling only for
-** diagnostics; attribute alignment is handled by its own scanner. */
+/* Bind the pointer-free descriptor. Split lexical diagnostics have
+** already been replayed by nextoken; integrated lexing reports them
+** here, using the original spelling. */
 static int
 trintcon(void)
 {
     struct kpt_int_v63l lit;
-    char *spelling;
-    int flags;
-
 #if KCC_PHASE_CORELIKE
-    const unsigned char *p = (const unsigned char *)curval.cp;
-    lit.kind = p[0];
-    lit.status = p[1];
-    lit.word[0] = lex_word_v63l(p+2);
-    lit.word[1] = lit.kind >= KPT_INT_LL ? lex_word_v63l(p+7) : 0;
-    spelling = curval.cp + KPT_INT_PREFIX(lit.kind);
+    const unsigned char *p=(const unsigned char *)curval.cp;
+    lit.kind=p[0];
+    lit.word[0]=lex_word_v63l(p+1);
+    lit.word[1]=lit.kind>=KPT_INT_LL ? lex_word_v63l(p+6) : 0;
 #else
-    spelling = curval.cp;
-    int_literal_v63l(spelling, &lit);
-#endif
+    char *spelling=curval.cp;
+    int flags;
+    int_literal_v63l(spelling,&lit);
     flags = lit.status;
     if (flags & KPT_INT_TOOLONG) error("Integer constant too long");
     if (flags & KPT_INT_HEX) error("Illegal hex const %s", spelling);
@@ -747,6 +742,7 @@ trintcon(void)
     if (flags & KPT_INT_SUFFIX) error("Bad integer constant suffix");
     if (flags & KPT_INT_FLOAT) error("Invalid floating point constant");
     if (flags & KPT_INT_OVERFLOW) error("Integer constant overflow");
+#endif
     switch (lit.kind) {
     case KPT_INT_UNSIGNED: constant.ctype = uinttype; break;
     case KPT_INT_LONG: constant.ctype = longtype; break;

@@ -81,26 +81,50 @@ putword_v63l(FILE *fp, unsigned INT word)
     return 0;
 }
 
+static int attr_event_v63t(FILE *,int,int,const char *);
+
+/* Reuse the deferred attribute event transport. The C lexer reports
+** these errors only when it consumes them; raw ignored tokens never
+** trigger a lexical diagnostic. Keep the two spelling-dependent
+** messages distinct to avoid allocating a formatted message buffer. */
+static int
+intdiag_v64g(FILE *fp, int status, const char *spelling)
+{
+    static const char *const messages[] = {
+        "Integer constant too long", NULL, NULL,
+        "Binary constant cannot have digits other than 0 or 1",
+        "Octal constant cannot have '8' or '9'",
+        "Bad integer constant suffix", "Invalid floating point constant",
+        "Integer constant overflow"
+    };
+    int i, event;
+    const char *msg;
+    for (i=0;status;++i,status>>=1) {
+        if (!(status&1)) continue;
+        msg=messages[i];
+        event=ATTR_LEX_ERROR_V64G;
+        if (!msg) {
+            msg=spelling;
+            event=i==1 ? ATTR_LEX_HEX_V64G : ATTR_LEX_BINARY_V64G;
+        }
+        if (attr_event_v63t(fp,event,0,msg)) return -1;
+    }
+    return 0;
+}
+
 /* Narrow integer records need only one target word. */
 static int
-put_integer_v63l(FILE *fp, int tag)
+put_integer_v64g(FILE *fp)
 {
     struct kpt_int_v63l lit;
-    unsigned int n, prefix;
     char *s = curval.cp;
-
     if (!s || !*s) return -1;
     int_literal_v63l(s, &lit);
-    n = lit.status & KPT_INT_SPELLING ? (unsigned int)strlen(s) : 0;
-    prefix = KPT_INT_PREFIX(lit.kind);
-    if (n > KCC_PHASE_MAX_PAYLOAD - prefix ||
-        putbyte(fp, tag) || put16(fp, n+prefix) ||
-        putbyte(fp, lit.kind) || putbyte(fp, lit.status) ||
-        putword_v63l(fp, (unsigned INT)lit.word[0]) ||
-        (lit.kind >= KPT_INT_LL &&
-         putword_v63l(fp, (unsigned INT)lit.word[1])))
-        return -1;
-    return putchars(fp, s, n);
+    if (lit.status && intdiag_v64g(fp,lit.status,s)) return -1;
+    return putbyte(fp,T_ICONST) || put16(fp,KPT_INT_PREFIX(lit.kind)) ||
+        putbyte(fp,lit.kind) || putword_v63l(fp,(unsigned INT)lit.word[0]) ||
+        (lit.kind>=KPT_INT_LL && putword_v63l(fp,(unsigned INT)lit.word[1]))
+        ? -1 : 0;
 }
 
 /* Store target words in five octets (only four bits in the first).
@@ -128,7 +152,7 @@ put_token(FILE *fp, int tok, int keyword)
     unsigned int n;
 
     if (tok == T_FCONST) return put_float_v63k(fp);
-    if (tok == T_ICONST) return put_integer_v63l(fp,T_ICONST);
+    if (tok == T_ICONST) return put_integer_v64g(fp);
     s = NULL;
     if (token_has_text(tok))
         s = curval.cp;
@@ -208,7 +232,7 @@ attr_scan_v63t(FILE *fp,struct attrscan_v63t *s,int t,int keyword)
             s->size=2;
         else if (s->size==2 && s->depth==3 && t==T_ICONST) {
             int_literal_v63l(curval.cp,&lit);
-            if (lit.status && put_integer_v63l(fp,KPT_ATTR_INTDIAG_V63T))
+            if (lit.status && intdiag_v64g(fp,lit.status,curval.cp))
                 return -1;
             s->width=(lit.kind>=KPT_INT_LL && lit.word[1]) ? 0 :
                 (lit.word[0]==6 || lit.word[0]==7 || lit.word[0]==8 ||

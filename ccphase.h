@@ -8,7 +8,7 @@
  * format byte (0..255) fits without translation while token spellings
  * remain ordinary source characters.
  *
- * Header: 'K' 'P' 'T' 'A'
+ * Header: 'K' 'P' 'T' 'B'
  *
  * Token record:
  *   token byte, 16-bit big-endian payload length, payload bytes.
@@ -16,14 +16,14 @@
  * T_FCONST payload is 13 octets: type, deferred diagnostic, hex flag,
  * then two unsigned 36-bit words, five octets each, most significant
  * first. No TYPE pointers or host floating values cross this boundary.
- * T_ICONST payload: kind, diagnostic mask, five octets of value,
- * five further octets of high word for LL/ULL, then original spelling.
+ * T_ICONST payload: kind, five octets of value,
+ * five further octets of high word for LL/ULL.
  * Narrow values use 36 bits; the wide low limb uses only 35.
- * Spelling is present only for diagnostics that require it (bad hex/binary).
+ * Deferred integer errors precede the token as lexical events.
  * Keyword record (253): one reserved-word token code. Original
  * spelling is consumed by the producer's attribute scanner.
  * Attribute events (252): event code followed by a bounded operand.
- * Attribute integer diagnostics (251): the usual integer descriptor.
+ * Lexical error events carry text, or the spelling for bad hex/binary.
  * Events are applied only by the C lexer, at their source location.
  * Location record:
  *   byte 255, 18-bit file line, 18-bit total line, 18-bit page,
@@ -34,16 +34,16 @@
 #define KCC_PHASE_MAGIC_0 'K'
 #define KCC_PHASE_MAGIC_1 'P'
 #define KCC_PHASE_MAGIC_2 'T'
-#define KCC_PHASE_MAGIC_3 'A'
+#define KCC_PHASE_MAGIC_3 'B'
 #define KCC_PHASE_LOCATION 255
 #define KPT_KEYWORD_V63S 253
 #define KPT_ATTR_EVENT_V63T 252
-#define KPT_ATTR_INTDIAG_V63T 251
 enum {
     ATTR_BARRIER_V63T, ATTR_NORETURN_V63T, ATTR_NOINLINE_V63T,
     ATTR_PACKED_V63T, ATTR_ALIGN_V63T, ATTR_WIDTH_V63T,
     ATTR_BAD_SYNTAX_V63T, ATTR_BAD_WIDTH_V63T, ATTR_BAD_ARG_V63T,
-    ATTR_UNKNOWN_V63T, ATTR_UNSUPPORTED_V63T
+    ATTR_UNKNOWN_V63T, ATTR_UNSUPPORTED_V63T,
+    ATTR_LEX_ERROR_V64G, ATTR_LEX_HEX_V64G, ATTR_LEX_BINARY_V64G
 };
 enum {
     KPT_ATTR_UNKNOWN, KPT_ATTR_NORETURN, KPT_ATTR_NOINLINE,
@@ -72,8 +72,7 @@ enum {
 #define KPT_INT_SUFFIX 32
 #define KPT_INT_FLOAT 64
 #define KPT_INT_OVERFLOW 128
-#define KPT_INT_PREFIX(kind) ((kind) >= KPT_INT_LL ? 12U : 7U)
-#define KPT_INT_SPELLING (KPT_INT_HEX | KPT_INT_BINARY)
+#define KPT_INT_PREFIX(kind) ((kind) >= KPT_INT_LL ? 11U : 6U)
 struct kpt_int_v63l {
     int kind, status;
     INT word[2];
