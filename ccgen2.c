@@ -6581,116 +6581,80 @@ gccabi_collect_args(NODE *n, NODE **args, int *nargs)
         args[(*nargs)++] = n;
 }
 
-/* GCCABI_LOAD_ARGS - Expose the GCC PDP-10 argument ABI at the call edge.
-**
-** KCC still evaluates arguments into a private temporary stack block.
-** Load GCC ABI register words from that block, then compact the stack-only
-** words downward so the register-word shadows can be removed before PUSHJ.
-** The callee therefore sees exactly the canonical GCC stack shape.
-**
-** SLOTBASE is 1 when AC1 carries the hidden return pointer for aggregates
-** larger than four words, otherwise 0.
-**
-** Return the number of register-word shadows to remove from the temporary
-** argument block before making the call.
-*/
+/* One argument's contribution to the shared stack map. A split
+** two-word argument at the AC4 boundary puts its low word in AC4.
+** Aggregates larger than two words are entirely stack-passed.
+** CUM excludes a hidden result slot in the outgoing stack view. */
+unsigned INT
+gccabi_argmap_v64n(TYPE *t, int cum, int slotbase)
+{
+    unsigned INT map = 0;
+    int siz, slot, i, index;
+
+    siz = sizetype(t);
+    if ((t->Tspec == TS_STRUCT || t->Tspec == TS_UNION) && siz > 2)
+        return 0;
+    slot = cum + slotbase;
+    if (siz == 2 && slot == GCCABI_ARG_REGS-1)
+        return (unsigned INT)(cum+1) << (slot*9);
+    for (i = 0; i < siz && slot < GCCABI_ARG_REGS; ++i, ++slot) {
+        index = cum + siz - i;
+        if (index < 1 || index > 256)
+            efatal("ABI argument map index out of range");
+        map |= (unsigned INT)index << (slot*9);
+    }
+    return map;
+}
+
+/* Return the number of inserted/removed register-word shadows. */
+int
+gccabi_restack_v64n(int entry, unsigned INT map, int extent)
+{
+    unsigned INT m;
+    int count = 0;
+
+    if (!map)
+        return 0;
+    for (m = map; m; m >>= 9)
+        if (m & 0777)
+            ++count;
+    asmcode_v63b(entry ? ASM_ABI_ENTRY_V64N : ASM_ABI_CALL_V64N,
+        2, (INT)map, (INT)extent);
+    return count;
+}
+
+/* Load outgoing register arguments and compact their stack shadows.
+** Evaluation, type selection and stackoffset remain in KGEN. */
 static int
 gccabi_load_args(NODE *list, int slotbase, TYPE *proto)
 {
     NODE *args[64];
-    unsigned char regword[256];
-    int nargs, namedargs, total, cum, i, j, siz, slot, oldoff, oldidx;
-    int dst, nreg, target, tmpreg;
-    TYPE *t, *p;
-    VREG *tmpvr;
+    TYPE *p, *t;
+    unsigned INT map = 0;
+    int nargs = 0, namedargs, cum = 0, i, total;
 
-    nargs = 0;
     gccabi_collect_args(list, args, &nargs);
-
-    /* GCC passes only named arguments in AC1..AC4.  Arguments after an
-    ** ellipsis are stack-only even while register argument slots remain.
-    */
     namedargs = nargs;
     if (proto) {
-        int n;
-        n = 0;
+        i = 0;
         p = proto;
         while (p && p->Tspec == TS_PARAM) {
-            ++n;
+            ++i;
             p = p->Tproto;
         }
         if (p && p->Tspec == TS_PARINF)
-            namedargs = n;
+            namedargs = i;
     }
-
     total = sizeargs(list);
     if (total > 256)
-        int_error("gccabi_load_args: too many argument words");
-    memset(regword, 0, sizeof(regword));
-    nreg = 0;
-
-    cum = 0;
-    for (i = 0; i < nargs; ++i) {
+        efatal("ABI argument block exceeds 256 words");
+    for (i = 0; i < nargs && i < namedargs
+      && cum + slotbase < GCCABI_ARG_REGS; ++i) {
         t = args[i]->Ntype;
-        siz = sizetype(t);
-        if (i < namedargs &&
-            !((t->Tspec == TS_STRUCT || t->Tspec == TS_UNION) && siz > 2)) {
-            if (siz == 2 && slotbase + cum == GCCABI_ARG_REGS - 1) {
-                /* Match GCC's partial two-word argument ordering: word 1
-                ** uses AC4 while word 0 remains in the outgoing stack area.
-                */
-                j = 1;
-                oldoff = -(cum + siz - 1 - j);
-                oldidx = -oldoff;
-                codemdx(P_MOVE, 4, (SYMBOL *)NULL, oldoff, R_SP);
-                if (oldidx >= 0 && oldidx < 256 && !regword[oldidx]) {
-                    regword[oldidx] = 1;
-                    ++nreg;
-                }
-            } else {
-                for (j = 0; j < siz; ++j) {
-                    slot = slotbase + cum + j;
-                    if (slot >= GCCABI_ARG_REGS)
-                        continue;
-                    oldoff = -(cum + siz - 1 - j);
-                    oldidx = -oldoff;
-                    codemdx(P_MOVE, slot + 1, (SYMBOL *)NULL, oldoff, R_SP);
-                    if (oldidx >= 0 && oldidx < 256 && !regword[oldidx]) {
-                        regword[oldidx] = 1;
-                        ++nreg;
-                    }
-                }
-            }
-        }
-        cum += siz;
+        map |= gccabi_argmap_v64n(t, cum, slotbase);
+        cum += sizetype(t);
     }
-
-    /* The stack pointer will move down by NREG before PUSHJ.  Move each
-    ** stack-passed word NREG positions downward first.  Work bottom-up so
-    ** overlapping moves cannot overwrite a source that is still needed.
-    */
-    tmpvr = NULL;
-    tmpreg = 0;
-    dst = total - nreg - 1;
-    for (oldidx = total - 1; oldidx >= 0; --oldidx) {
-        if (regword[oldidx])
-            continue;
-        target = nreg + dst;
-        if (oldidx != target) {
-            if (tmpvr == NULL) {
-                tmpvr = vrget();
-                tmpreg = vrtoreal(tmpvr);
-            }
-            codemdx(P_MOVE, tmpreg, (SYMBOL *)NULL, -oldidx, R_SP);
-            flushcode();
-            codemdx(P_MOVEM, tmpreg, (SYMBOL *)NULL, -target, R_SP);
-            flushcode();
-        }
-        --dst;
-    }
-    if (tmpvr != NULL)
-        vrfree(tmpvr);
-    return nreg;
+    return gccabi_restack_v64n(0, map, total);
 }
 
 /* GCCABI_DIRECT_REG_ARGS - Generate simple C arguments without shadows.

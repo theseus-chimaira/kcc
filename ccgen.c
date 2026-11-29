@@ -163,111 +163,26 @@ gccabi_normalize_dimode_regs(void)
 static void
 gccabi_arg_prologue(void)
 {
+    extern unsigned INT gccabi_argmap_v64n(TYPE *, int, int);
+    extern int gccabi_restack_v64n(int, unsigned INT, int);
     TYPE *p, *t;
-    int regat[8];
-    int nreg, cum, siz, slot, oldidx, last, src, i;
+    unsigned INT map = 0;
+    int cum = 0;
 
-    memset(regat, 0, sizeof(regat));
-    nreg = 0;
-    cum = 0;
-    last = -1;
-
-    /* Large aggregate results use a hidden destination pointer in AC1.
-    ** In KCC's historical private stack view this is argument word zero.
-    */
     if (sizetype(curfn->Stype->Tsubt) > GCCABI_RET_REGS) {
-        regat[0] = 1;
-        nreg = 1;
+        map = 1;                 /* Hidden destination pointer, AC1. */
         cum = 1;
-        last = 0;
     }
-
     p = curfn->Stype->Tproto ? curfn->Stype->Tproto : curfn->Shproto;
-    while (p && p->Tspec == TS_PARAM) {
+    while (p && p->Tspec == TS_PARAM && cum < GCCABI_ARG_REGS) {
         t = p->Tsubt;
-        siz = sizetype(t);
-
-        /* Aggregates larger than two words are entirely stack-passed.
-        ** Other arguments use each ABI register slot that lies in AC1..AC4.
-        ** oldidx is the word's position in KCC's historical top-down stack
-        ** layout; multiword objects therefore appear in reverse word order.
-        */
-        if (!((t->Tspec == TS_STRUCT || t->Tspec == TS_UNION) && siz > 2)) {
-            if (siz == 2 && cum == GCCABI_ARG_REGS - 1) {
-                /* GCC splits a two-word argument at the AC4 boundary by
-                ** putting its second word in AC4 and its first on the stack.
-                */
-                oldidx = cum;
-                regat[oldidx] = 4;
-                ++nreg;
-                if (oldidx > last)
-                    last = oldidx;
-            } else {
-                for (i = 0; i < siz; ++i) {
-                    slot = cum + i;
-                    if (slot >= GCCABI_ARG_REGS)
-                        break;
-                    oldidx = cum + siz - 1 - i;
-                    if (oldidx >= (int)(sizeof(regat) / sizeof(regat[0]))) {
-                        int_error("gccabi_arg_prologue: bad register word index");
-                        break;
-                    }
-                    regat[oldidx] = slot + 1;
-                    ++nreg;
-                    if (oldidx > last)
-                        last = oldidx;
-                }
-            }
-        }
-        cum += siz;
+        map |= gccabi_argmap_v64n(t, cum, 0);
+        cum += sizetype(t);
         p = p->Tproto;
     }
-
-    fnargregs = nreg;
-    if (!nreg)
-        return;
-
-    /* At entry the ABI stack contains only stack-passed argument words,
-    ** with the return PC on top.  Remove the PC into the reserved scratch
-    ** register, make room for the missing register words, then merge AC1..AC4
-    ** into their exact old KCC stack positions.  Processing from the top
-    ** down makes each overlapping stack move safe.  Words below the last
-    ** inserted register stay put.
-    */
-    code00(P_POP, R_SP, R_ABITMP);
-    flushcode();
-    code8(P_ADJSP, VR_SP, nreg);
-    flushcode();
-    src = 0;
-    for (i = 0; i <= last; ++i) {
-        if (regat[i]) {
-            /* KCC's private stack view lists a two-word ABI argument low
-            ** word first.  When the next slot contains the preceding AC,
-            ** store the complete pair directly.  CCOUT expands DMOVEM for
-            ** PDP-6/KA10 and emits the native instruction on KI10 and later.
-            */
-            if (i < last && regat[i + 1] != 0
-              && regat[i] == regat[i + 1] + 1) {
-                codemdx(P_DMOVEM, regat[i + 1], (SYMBOL *)NULL,
-                        -(i + 1), R_SP);
-                flushcode();
-                ++i;
-            } else {
-                codemdx(P_MOVEM, regat[i], (SYMBOL *)NULL, -i, R_SP);
-                flushcode();
-            }
-        } else {
-            codemdx(P_MOVE, R_MAX_NOPRESERVE, (SYMBOL *)NULL,
-                    -(nreg + src), R_SP);
-            flushcode();
-            codemdx(P_MOVEM, R_MAX_NOPRESERVE, (SYMBOL *)NULL, -i, R_SP);
-            flushcode();
-            ++src;
-        }
-    }
-    code00(P_PUSH, R_SP, R_ABITMP);
-    flushcode();
+    fnargregs = gccabi_restack_v64n(1, map, 8);
 }
+
 
 
 /* Static inline bodies cannot be emitted eagerly: a function may never

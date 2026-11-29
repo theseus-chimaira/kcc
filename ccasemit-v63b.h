@@ -41,6 +41,8 @@ enum asm_kind_v63b {
     ASM_PTRCAST_V64K,
     ASM_PTRADJUST_V64L,
     ASM_PTRSUB_V64L,
+    ASM_ABI_ENTRY_V64N,
+    ASM_ABI_CALL_V64N,
 };
 
 /* Pointer cast flags: preserve a logical S=1 address, preserve a
@@ -176,6 +178,96 @@ asm_ptrarith_v64l(const INT *w)
     }
     EMIT("%%PA64L%dD:\n", lab);
     return 0;
+}
+
+/* ABI stack mapping: four 9-bit fields indexed by AC1..AC4.
+** A nonzero field is the old top-down word index plus one.
+** AC6/AC7 are volatile, outside the incoming/outgoing argument set.
+** No symbol, virtual register or type information enters the record. */
+static void
+abi_stack_v64n(int op, int ac, int index)
+{
+    PCODE p;
+    memset(&p, 0, sizeof(p));
+    p.Ptype = PTA_MINDEXED;
+    p.Pop = op;
+    p.Preg = ac;
+    p.Pindex = R_SP;
+    p.Poffset = -index;
+    realcode(&p);
+}
+
+static int
+asm_abi_restack_v64n(const INT *w)
+{
+    int entry, extent, i, j, last, nreg, src, dst, ac;
+    int pos[GCCABI_ARG_REGS];
+    unsigned INT map;
+
+    entry = w[0] == ASM_ABI_ENTRY_V64N;
+    if (w[2] < 0 || w[2] > 256 || (entry && w[2] != 8))
+        return -1;
+    extent = (int)w[2];
+    map = (unsigned INT)w[1];
+    last = -1;
+    nreg = 0;
+    for (i = 0; i < GCCABI_ARG_REGS; ++i) {
+        pos[i] = (int)(map & 0777) - 1;
+        map >>= 9;
+        if (pos[i] >= extent)
+            return -1;
+        if (pos[i] < 0)
+            continue;
+        for (j = 0; j < i; ++j)
+            if (pos[j] == pos[i])
+                return -1;
+        if (pos[i] > last)
+            last = pos[i];
+        ++nreg;
+    }
+    if (!nreg || map)
+        return -1;
+
+    if (entry) {
+        /* Pop the return PC, insert register arguments, then move the
+        ** stack arguments top-down to avoid overlapping writes. */
+        ptr_reg_v64l(P_POP, R_SP, R_ABITMP, 0);
+        ptr_const_v64l(P_ADJSP, R_SP, nreg);
+        src = nreg;
+        for (i = 0; i <= last; ++i) {
+            for (j = 0; j < GCCABI_ARG_REGS && pos[j] != i; ++j)
+                ;
+            if (j == GCCABI_ARG_REGS) {
+                abi_stack_v64n(P_MOVE, R_MAX_NOPRESERVE, src++);
+                abi_stack_v64n(P_MOVEM, R_MAX_NOPRESERVE, i);
+            } else if (j > 0 && pos[j-1] == i+1) {
+                /* Match the original reversed two-word slot store. */
+                abi_stack_v64n(P_DMOVEM, j, ++i);
+            } else
+                abi_stack_v64n(P_MOVEM, j+1, i);
+        }
+        ptr_reg_v64l(P_PUSH, R_SP, R_ABITMP, 0);
+    } else {
+        /* Load every argument register before any stack compaction.
+        ** Move stack-only words bottom-up; AC6 is volatile and cannot
+        ** alias any loaded argument or hidden result pointer. */
+        for (ac = 0; ac < GCCABI_ARG_REGS; ++ac)
+            if (pos[ac] >= 0)
+                abi_stack_v64n(P_MOVE, ac+1, pos[ac]);
+        dst = extent-1;
+        for (i = extent-1; i >= 0; --i) {
+            for (j = 0; j < GCCABI_ARG_REGS && pos[j] != i; ++j)
+                ;
+            if (j != GCCABI_ARG_REGS)
+                continue;
+            if (dst != i) {
+                abi_stack_v64n(P_MOVE, R_ABITMP, i);
+                abi_stack_v64n(P_MOVEM, R_ABITMP, dst);
+            }
+            --dst;
+        }
+    }
+    return ferror(out) ? -1 : 0;
 }
 
 static int
@@ -689,6 +781,10 @@ asm_emit_v63b(const INT *w, unsigned int n)
             "%%DIINC%d:\n",
             (unsigned int)w[1], (unsigned int)w[1], (int)w[2], (unsigned int)w[1],
             (unsigned int)w[3], (int)w[2]) < 0 ? -1 : 0;
+    case ASM_ABI_ENTRY_V64N:
+    case ASM_ABI_CALL_V64N:
+        if (n != 3) return -1;
+        return asm_abi_restack_v64n(w);
     case ASM_PTRADJUST_V64L:
     case ASM_PTRSUB_V64L:
         if (n != 8) return -1;

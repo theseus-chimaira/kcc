@@ -18,7 +18,8 @@
 /* v14 adds finalized representation-dependent pointer casts. */
 /* v15 adds finalized representation-dependent pointer arithmetic. */
 /* v16 adds finalized polymorphic packed scalar accesses. */
-#define KPCODE_VERSION 16
+/* v17 adds fixed ABI argument stack maps. */
+#define KPCODE_VERSION 17
 #define KPCODE_INT_CHUNKS 4
 #define KPCODE_WORD_MASK ((unsigned INT)0777777777777)
 
