@@ -2031,68 +2031,37 @@ gdimodezero(NODE *n, int op, int reverse)
     return 1;
 }
 
-/* GPTRCANONCMP - Canonicalize a pointer for mixed-representation compare.
-**
-** Function-boundary exact-width pointers may be either native byte pointers
-** or KCC's S=1 logical bit addresses.  Equality must compare addresses, not
-** their incidental representation.  Convert every non-NULL operand to the
-** S=1 form naming the same first bit.  Spill across the branch because a
-** label may flush VREG state.
-*/
+/* Keep type selection and physical allocation in KGEN. The finalized
+** operation is opaque to the peepholer and does not change stackoffset. */
+static VREG *
+ptrcast_v64k(VREG *r, int from, int to, int flags)
+{
+    static int lab;
+    int ac = vrtoreal(r);
+
+    asmcode_v63b(ASM_PTRCAST_V64K, 5, (INT)ac, (INT)lab++,
+                 (INT)from, (INT)to, (INT)flags);
+    return r;
+}
+
+/* Canonicalize mixed-representation equality operands to S=1. */
 static VREG *
 gptrcanoncmp(VREG *r, TYPE *t)
 {
-    VREG *tmp, *v;
-    SYMBOL *done;
     int fsiz;
 
     if (!r)
         return (VREG *)-1;
     if (t == NULL || t->Tspec != TS_PTR)
         return r;
-    if (tisbitptr(t)) {
-        r->Vrtype = voidptrtype;
-        return r;                     /* Already canonical S=1. */
+    if (!tisbitptr(t)) {
+        fsiz = elembsize(t);
+        if (!fsiz)
+            fsiz = TGSIZ_CHAR;
+        ptrcast_v64k(r, tisbytepointer(t) ? fsiz : 0, 1,
+                     tismaybitptr(t) ? PTR_KEEP_BIT_V64K : 0);
     }
-
-    fsiz = elembsize(t);
-    if (!fsiz)
-        fsiz = TGSIZ_CHAR;
-
-    code0(P_PUSH, VR_SP, r);
-    ++stackoffset;
-    vrfree(r);
-    done = newlabel();
-
-    tmp = vrget();
-    codemdx(P_MOVE, vrtoreal(tmp), (SYMBOL *)NULL, 0, R_SP);
-    code6(P_JUMP+POS_SKPE, tmp, done);       /* NULL stays NULL. */
-
-    if (tismaybitptr(t)) {
-        code0(P_HLRZ, tmp, tmp);
-        code8(P_LSH, tmp, -6);
-        code1(P_AND, tmp, 077);
-        code8(P_CAI+POF_ISSKIP+POS_SKPN, tmp, 1);
-        code6(P_JRST, (VREG *)NULL, done);   /* Already S=1. */
-    }
-    vrfree(tmp);
-
-    v = vrget();
-    codemdx(P_MOVE, vrtoreal(v), (SYMBOL *)NULL, 0, R_SP);
-    if (tisbytepointer(t))
-        code10(P_PTRCNV, v, (SYMBOL *)NULL, 1, -fsiz);
-    else
-        pitopc(v, 1, 0, 0);
-    codemdx(P_MOVEM, vrtoreal(v), (SYMBOL *)NULL, 0, R_SP);
-    vrfree(v);
-    flushcode();
-    codlabel(done);
-
-    r = vrget();
     r->Vrtype = voidptrtype;
-    codemdx(P_MOVE, vrtoreal(r), (SYMBOL *)NULL, 0, R_SP);
-    code8(P_ADJSP, VR_SP, -1);
-    --stackoffset;
     return r;
 }
 
@@ -2121,15 +2090,8 @@ gboolop(NODE *n, int reverse)
       && (tismaybitptr(n->Nleft->Ntype)
         || tismaybitptr(n->Nright->Ntype))) {
         r1 = gptrcanoncmp(genexpr(n->Nleft), n->Nleft->Ntype);
-        /* gptrcanoncmp uses labels and scratch registers to select
-        ** between native S=9/S=18 and logical S=1 pointers.  Its
-        ** second invocation can reuse the physical accumulator
-        ** holding the first canonical pointer after a label flush.
-        ** Keep the first completed pointer in one transient stack
-        ** word until the second conversion has finished.  Restore
-        ** it before emitting the conditional skip, so the stack
-        ** cleanup cannot itself be skipped by the comparison.
-        */
+        /* Preserve the first value across evaluation of the second
+        ** expression, which may itself contain calls or branches. */
         code0(P_PUSH, VR_SP, r1);
         ++stackoffset;
         vrfree(r1);
@@ -4719,45 +4681,13 @@ gcastptr(VREG *r, TYPE *tfrom, TYPE *tto)
     if (tfrom != NULL && tfrom->Tspec == TS_PTR
       && tfrom->Tsubt != NULL && tfrom->Tsubt->Tspec == TS_VOID
       && tisbytepointer(tto) && !tismaybitptr(tto)) {
-        VREG *tmp, *v;
-        SYMBOL *convert, *done;
-
         if (!r)
             return (VREG *)-1;
         tsiz = elembsize(tto);
         if (!tsiz)
             tsiz = TGSIZ_CHAR;
-
-        code0(P_PUSH, VR_SP, r);
-        ++stackoffset;
-        vrfree(r);
-        convert = newlabel();
-        done = newlabel();
-
-        tmp = vrget();
-        codemdx(P_HLRZ, vrtoreal(tmp), (SYMBOL *)NULL, 0, R_SP);
-        code8(P_LSH, tmp, -6);
-        code1(P_AND, tmp, 077);
-        code8(P_CAI+POF_ISSKIP+POS_SKPE, tmp, tsiz);
-        code6(P_JRST, (VREG *)NULL, convert);  /* Convert only mismatched S. */
-        vrfree(tmp);
-        code6(P_JRST, (VREG *)NULL, done);      /* Matching native S survives. */
-        flushcode();
-
-        codlabel(convert);
-        v = vrget();
-        codemdx(P_MOVE, vrtoreal(v), (SYMBOL *)NULL, 0, R_SP);
-        pitopc(v, tsiz, 0, 0);                  /* Historical conversion. */
-        codemdx(P_MOVEM, vrtoreal(v), (SYMBOL *)NULL, 0, R_SP);
-        vrfree(v);
-        flushcode();
-
-        codlabel(done);
-        r = vrget();
+        ptrcast_v64k(r, 0, tsiz, PTR_KEEP_SIZE_V64K);
         r->Vrtype = tto;
-        codemdx(P_MOVE, vrtoreal(r), (SYMBOL *)NULL, 0, R_SP);
-        code8(P_ADJSP, VR_SP, -1);
-        --stackoffset;
         return r;
     }
 
@@ -4768,43 +4698,14 @@ gcastptr(VREG *r, TYPE *tfrom, TYPE *tto)
     if (tfrom != NULL && tfrom->Tspec == TS_PTR
       && tfrom->Tsubt != NULL && tfrom->Tsubt->Tspec == TS_VOID
       && tismaybitptr(tto) && tisbytepointer(tto)) {
-        VREG *tmp, *v;
-        SYMBOL *done;
-
         if (!r)
             return (VREG *)-1;
         tsiz = elembsize(tto);
         if (!tsiz)
             tsiz = TGSIZ_CHAR;
-
-        code0(P_PUSH, VR_SP, r);
-        ++stackoffset;
-        vrfree(r);
-        done = newlabel();
-
-        tmp = vrget();
-        codemdx(P_HLRZ, vrtoreal(tmp), (SYMBOL *)NULL, 0, R_SP);
-        code8(P_LSH, tmp, -6);
-        code1(P_AND, tmp, 077);
-        code8(P_CAI+POF_ISSKIP+POS_SKPN, tmp, 1);
-        code6(P_JRST, (VREG *)NULL, done);      /* Logical S=1 survives. */
-        code8(P_CAI+POF_ISSKIP+POS_SKPN, tmp, tsiz);
-        code6(P_JRST, (VREG *)NULL, done);      /* Same native size survives. */
-        vrfree(tmp);
-
-        v = vrget();
-        codemdx(P_MOVE, vrtoreal(v), (SYMBOL *)NULL, 0, R_SP);
-        pitopc(v, tsiz, 0, 0);
-        codemdx(P_MOVEM, vrtoreal(v), (SYMBOL *)NULL, 0, R_SP);
-        vrfree(v);
-        flushcode();
-        codlabel(done);
-
-        r = vrget();
+        ptrcast_v64k(r, 0, tsiz,
+                     PTR_KEEP_BIT_V64K | PTR_KEEP_SIZE_V64K);
         r->Vrtype = tto;
-        codemdx(P_MOVE, vrtoreal(r), (SYMBOL *)NULL, 0, R_SP);
-        code8(P_ADJSP, VR_SP, -1);
-        --stackoffset;
         return r;
     }
 
@@ -4823,16 +4724,11 @@ gcastptr(VREG *r, TYPE *tfrom, TYPE *tto)
     }
 
     /* Casting between two non-native exact-width pointer types keeps the
-    ** self-describing function-boundary representation.  Native pointers
-    ** must change their encoded byte size; S=1 already denotes the exact
-    ** first bit and therefore only changes C type.  Anchor the value across
-    ** the runtime-selected join so codlabel() cannot invalidate its VREG.
+    ** self-describing function-boundary representation. Native pointers
+    ** must change their encoded byte size; S=1 changes C type only.
     */
     if (tismaybitptr(tfrom) && tismaybitptr(tto)
       && tisbytepointer(tto)) {
-        VREG *tmp, *v;
-        SYMBOL *done;
-
         fsiz = elembsize(tfrom);
         tsiz = elembsize(tto);
         if (!fsiz)
@@ -4846,49 +4742,18 @@ gcastptr(VREG *r, TYPE *tfrom, TYPE *tto)
         }
         if (!r)
             return (VREG *)-1;
-
-        code0(P_PUSH, VR_SP, r);
-        ++stackoffset;
-        vrfree(r);
-        done = newlabel();
-
-        tmp = vrget();
-        codemdx(P_MOVE, vrtoreal(tmp), (SYMBOL *)NULL, 0, R_SP);
-        code6(P_JUMP+POS_SKPE, tmp, done);       /* NULL stays NULL. */
-        code0(P_HLRZ, tmp, tmp);
-        code8(P_LSH, tmp, -6);
-        code1(P_AND, tmp, 077);
-        code8(P_CAI+POF_ISSKIP+POS_SKPN, tmp, 1);
-        code6(P_JRST, (VREG *)NULL, done);      /* S=1 changes type only. */
-        vrfree(tmp);
-
-        v = vrget();
-        codemdx(P_MOVE, vrtoreal(v), (SYMBOL *)NULL, 0, R_SP);
-        code10(P_PTRCNV, v, (SYMBOL *)NULL, tsiz, -fsiz);
-        codemdx(P_MOVEM, vrtoreal(v), (SYMBOL *)NULL, 0, R_SP);
-        vrfree(v);
-        flushcode();
-        codlabel(done);
-
-        r = vrget();
+        ptrcast_v64k(r, fsiz, tsiz, PTR_KEEP_BIT_V64K);
         r->Vrtype = tto;
-        codemdx(P_MOVE, vrtoreal(r), (SYMBOL *)NULL, 0, R_SP);
-        code8(P_ADJSP, VR_SP, -1);
-        --stackoffset;
         return r;
     }
 
     /* Materialize an ordinary destination byte-pointer representation from
     ** a function-boundary representation-polymorphic pointer.  S=1 and
     ** native source pointers require different source sizes, so select the
-    ** conversion at runtime.  The result is anchored on the stack across
-    ** the join to avoid stale VREG state.
+    ** conversion at runtime in the finalized physical-register emitter.
     */
     if (tismaybitptr(tfrom) && tisbytepointer(tto)
       && !tismaybitptr(tto)) {
-        VREG *tmp, *v;
-        SYMBOL *bitlab, *done;
-
         fsiz = elembsize(tfrom);
         tsiz = elembsize(tto);
         if (!fsiz)
@@ -4897,49 +4762,8 @@ gcastptr(VREG *r, TYPE *tfrom, TYPE *tto)
             tsiz = TGSIZ_CHAR;
         if (!r)
             return (VREG *)-1;
-
-        code0(P_PUSH, VR_SP, r);
-        ++stackoffset;
-        vrfree(r);
-        bitlab = newlabel();
-        done = newlabel();
-
-        tmp = vrget();
-        codemdx(P_MOVE, vrtoreal(tmp), (SYMBOL *)NULL, 0, R_SP);
-        code6(P_JUMP+POS_SKPE, tmp, done);       /* NULL stays NULL. */
-        code0(P_HLRZ, tmp, tmp);
-        code8(P_LSH, tmp, -6);
-        code1(P_AND, tmp, 077);
-        code8(P_CAI+POF_ISSKIP+POS_SKPN, tmp, 1);
-        code6(P_JRST, (VREG *)NULL, bitlab);
-        vrfree(tmp);
-
-        /* Native source representation. */
-        if (fsiz != tsiz) {
-            v = vrget();
-            codemdx(P_MOVE, vrtoreal(v), (SYMBOL *)NULL, 0, R_SP);
-            code10(P_PTRCNV, v, (SYMBOL *)NULL, tsiz, -fsiz);
-            codemdx(P_MOVEM, vrtoreal(v), (SYMBOL *)NULL, 0, R_SP);
-            vrfree(v);
-        }
-        code6(P_JRST, (VREG *)NULL, done);
-        flushcode();
-
-        /* Canonical logical source representation. */
-        codlabel(bitlab);
-        v = vrget();
-        codemdx(P_MOVE, vrtoreal(v), (SYMBOL *)NULL, 0, R_SP);
-        code10(P_PTRCNV, v, (SYMBOL *)NULL, tsiz, -1);
-        codemdx(P_MOVEM, vrtoreal(v), (SYMBOL *)NULL, 0, R_SP);
-        vrfree(v);
-        flushcode();
-
-        codlabel(done);
-        r = vrget();
+        ptrcast_v64k(r, fsiz, tsiz, PTR_CONVERT_BIT_V64K);
         r->Vrtype = tto;
-        codemdx(P_MOVE, vrtoreal(r), (SYMBOL *)NULL, 0, R_SP);
-        code8(P_ADJSP, VR_SP, -1);
-        --stackoffset;
         return r;
     }
 

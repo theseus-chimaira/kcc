@@ -15,7 +15,8 @@
 #define KPCODE_MAGIC_BYTES 7
 /* v13 adds finalized nonlinear switch dispatch. Prior record layouts
 ** are unchanged, including canonical target floating words. */
-#define KPCODE_VERSION 13
+/* v14 adds finalized representation-dependent pointer casts. */
+#define KPCODE_VERSION 14
 #define KPCODE_INT_CHUNKS 4
 #define KPCODE_WORD_MASK ((unsigned INT)0777777777777)
 

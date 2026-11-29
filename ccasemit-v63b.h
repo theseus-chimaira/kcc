@@ -38,12 +38,68 @@ enum asm_kind_v63b {
     ASM_DIV_LOW_SIGNED_V63B,
     ASM_INC_V63B,
     ASM_DEC_V63B,
+    ASM_PTRCAST_V64K,
 };
+
+/* Pointer cast flags: preserve a logical S=1 address, preserve a
+** matching native byte size, or convert a logical address to native. */
+#define PTR_KEEP_BIT_V64K 1
+#define PTR_KEEP_SIZE_V64K 2
+#define PTR_CONVERT_BIT_V64K 4
 
 #if !KCC_PHASE_GEN
 #include <string.h>
+#include <limits.h>
+extern void realcode(PCODE *);
 /* Write the original templates directly; no temporary assembly buffer. */
 #define EMIT(...) do { if (fprintf(out, __VA_ARGS__) < 0) return -1; } while (0)
+
+/* Finalized pointer conversion. The only clobbers are the result AC
+** and CCOUT's reserved scratch AC16. Internal labels never enter KGEN's
+** allocator or peephole state. Zero must survive every conversion.
+** A zero source size means the historical word-address reconstruction.
+*/
+static int
+asm_ptrcast_v64k(const INT *w)
+{
+    PCODE p;
+    int ac, lab, from, to, flags;
+
+    if (w[1] < 1 || w[1] > R_MAXREG || w[2] < 0 || w[2] > INT_MAX ||
+        w[3] < 0 || w[3] > 36 || w[4] < 1 || w[4] > 36 ||
+        w[5] < 0 || w[5] > 7 ||
+        ((w[5] & PTR_CONVERT_BIT_V64K) &&
+         (!w[3] || (w[5] & PTR_KEEP_BIT_V64K))) ||
+        ((w[5] & PTR_KEEP_SIZE_V64K) && w[3]))
+        return -1;
+    ac = (int)w[1]; lab = (int)w[2];
+    from = (int)w[3]; to = (int)w[4]; flags = (int)w[5];
+    EMIT("\tJUMPE\t%o,%%PC64K%dD\n", ac, lab);
+    if (flags) {
+        EMIT("\tHLRZ\t16,0%o\n\tLSH\t16,-6\n\tANDI\t16,77\n", ac);
+        if (flags & PTR_KEEP_BIT_V64K)
+            EMIT("\tCAIN\t16,1\n\tJRST\t%%PC64K%dD\n", lab);
+        if (flags & PTR_KEEP_SIZE_V64K)
+            EMIT("\tCAIN\t16,%o\n\tJRST\t%%PC64K%dD\n", to, lab);
+        if (flags & PTR_CONVERT_BIT_V64K)
+            EMIT("\tCAIN\t16,1\n\tJRST\t%%PC64K%dB\n", lab);
+    }
+    p.Ptype = PTA_PCONST;
+    p.Preg = ac;
+    p.Pptr = NULL;
+    p.Pbsize = to;
+    p.Poffset = -from;
+    p.Pop = from ? P_PTRCNV : P_IOR;
+    if (from != to)
+        realcode(&p);
+    if (flags & PTR_CONVERT_BIT_V64K) {
+        EMIT("\tJRST\t%%PC64K%dD\n%%PC64K%dB:\n", lab, lab);
+        p.Poffset = -1;
+        realcode(&p);
+    }
+    EMIT("%%PC64K%dD:\n", lab);
+    return 0;
+}
 
 static int
 asm_mul_v63b(const INT *w)
@@ -556,6 +612,9 @@ asm_emit_v63b(const INT *w, unsigned int n)
             "%%DIINC%d:\n",
             (unsigned int)w[1], (unsigned int)w[1], (int)w[2], (unsigned int)w[1],
             (unsigned int)w[3], (int)w[2]) < 0 ? -1 : 0;
+    case ASM_PTRCAST_V64K:
+        if (n != 6) return -1;
+        return asm_ptrcast_v64k(w);
     case ASM_DEC_V63B:
         if (n != 4) return -1;
         return fprintf(out, "\tSUBI\t%o,1\n"
