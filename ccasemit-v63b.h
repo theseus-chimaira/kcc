@@ -43,6 +43,7 @@ enum asm_kind_v63b {
     ASM_PTRSUB_V64L,
     ASM_ABI_ENTRY_V64N,
     ASM_ABI_CALL_V64N,
+    ASM_ABI_TAIL_V64P,
 };
 
 /* Pointer cast flags: preserve a logical S=1 address, preserve a
@@ -267,6 +268,35 @@ asm_abi_restack_v64n(const INT *w)
             --dst;
         }
     }
+    return ferror(out) ? -1 : 0;
+}
+
+/* Tail transfer: reload the external register view from the private
+** argument image. No stack compaction is needed at this point. */
+static int
+asm_abi_tail_v64p(const INT *w)
+{
+    unsigned INT map = (unsigned INT)w[1];
+    int pos[GCCABI_ARG_REGS];
+    int i, j;
+
+    if (w[2] < 1 || w[2] > 0777770)
+        return -1;
+    for (i = 0; i < GCCABI_ARG_REGS; ++i) {
+        pos[i] = (int)(map & 0777);
+        map >>= 9;
+        if (pos[i] > 8)
+            return -1;
+        if (pos[i])
+            for (j = 0; j < i; ++j)
+                if (pos[j] == pos[i])
+                    return -1;
+    }
+    if (map)
+        return -1;
+    for (i = 0; i < GCCABI_ARG_REGS; ++i)
+        if (pos[i])
+            abi_stack_v64n(P_MOVE, i+1, (int)w[2]+pos[i]-1);
     return ferror(out) ? -1 : 0;
 }
 
@@ -781,6 +811,9 @@ asm_emit_v63b(const INT *w, unsigned int n)
             "%%DIINC%d:\n",
             (unsigned int)w[1], (unsigned int)w[1], (int)w[2], (unsigned int)w[1],
             (unsigned int)w[3], (int)w[2]) < 0 ? -1 : 0;
+    case ASM_ABI_TAIL_V64P:
+        if (n != 3) return -1;
+        return asm_abi_tail_v64p(w);
     case ASM_ABI_ENTRY_V64N:
     case ASM_ABI_CALL_V64N:
         if (n != 3) return -1;

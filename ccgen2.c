@@ -6606,6 +6606,28 @@ gccabi_argmap_v64n(TYPE *t, int cum, int slotbase)
     return map;
 }
 
+/* The incoming ABI view is also used for compatibility tail calls. */
+unsigned INT
+gccabi_entrymap_v64p(void)
+{
+    TYPE *p, *t;
+    unsigned INT map = 0;
+    int cum = 0;
+
+    if (sizetype(curfn->Stype->Tsubt) > GCCABI_RET_REGS) {
+        map = 1;
+        cum = 1;
+    }
+    p = curfn->Stype->Tproto ? curfn->Stype->Tproto : curfn->Shproto;
+    while (p && p->Tspec == TS_PARAM && cum < GCCABI_ARG_REGS) {
+        t = p->Tsubt;
+        map |= gccabi_argmap_v64n(t, cum, 0);
+        cum += sizetype(t);
+        p = p->Tproto;
+    }
+    return map;
+}
+
 /* Return the number of inserted/removed register-word shadows. */
 int
 gccabi_restack_v64n(int entry, unsigned INT map, int extent)
@@ -7036,41 +7058,10 @@ gccabi_direct_tail_regs(NODE *list)
 static void
 gccabi_tail_regs(void)
 {
-    TYPE *p, *t;
-    int cum, siz, slot, oldidx, i;
+    unsigned INT map = gccabi_entrymap_v64p();
 
-    cum = 0;
-    if (sizetype(curfn->Stype->Tsubt) > GCCABI_RET_REGS) {
-        codemdx(P_MOVE, 1, (SYMBOL *)NULL, -(stackoffset + 1), R_SP);
-        flushcode();
-        cum = 1;
-    }
-
-    p = curfn->Stype->Tproto ? curfn->Stype->Tproto : curfn->Shproto;
-    while (p && p->Tspec == TS_PARAM) {
-        t = p->Tsubt;
-        siz = sizetype(t);
-        if (!((t->Tspec == TS_STRUCT || t->Tspec == TS_UNION) && siz > 2)) {
-            if (siz == 2 && cum == GCCABI_ARG_REGS - 1) {
-                oldidx = cum;
-                codemdx(P_MOVE, 4, (SYMBOL *)NULL,
-                        -(stackoffset + 1 + oldidx), R_SP);
-                flushcode();
-            } else {
-                for (i = 0; i < siz; ++i) {
-                    slot = cum + i;
-                    if (slot >= GCCABI_ARG_REGS)
-                        break;
-                    oldidx = cum + siz - 1 - i;
-                    codemdx(P_MOVE, slot + 1, (SYMBOL *)NULL,
-                            -(stackoffset + 1 + oldidx), R_SP);
-                    flushcode();
-                }
-            }
-        }
-        cum += siz;
-        p = p->Tproto;
-    }
+    if (map)
+        asmcode_v63b(ASM_ABI_TAIL_V64P, 2, (INT)map, (INT)stackoffset+1);
 }
 
 static

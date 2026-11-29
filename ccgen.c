@@ -163,24 +163,10 @@ gccabi_normalize_dimode_regs(void)
 static void
 gccabi_arg_prologue(void)
 {
-    extern unsigned INT gccabi_argmap_v64n(TYPE *, int, int);
+    extern unsigned INT gccabi_entrymap_v64p(void);
     extern int gccabi_restack_v64n(int, unsigned INT, int);
-    TYPE *p, *t;
-    unsigned INT map = 0;
-    int cum = 0;
 
-    if (sizetype(curfn->Stype->Tsubt) > GCCABI_RET_REGS) {
-        map = 1;                 /* Hidden destination pointer, AC1. */
-        cum = 1;
-    }
-    p = curfn->Stype->Tproto ? curfn->Stype->Tproto : curfn->Shproto;
-    while (p && p->Tspec == TS_PARAM && cum < GCCABI_ARG_REGS) {
-        t = p->Tsubt;
-        map |= gccabi_argmap_v64n(t, cum, 0);
-        cum += sizetype(t);
-        p = p->Tproto;
-    }
-    fnargregs = gccabi_restack_v64n(1, map, 8);
+    fnargregs = gccabi_restack_v64n(1, gccabi_entrymap_v64p(), 8);
 }
 
 
