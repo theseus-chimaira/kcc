@@ -38,7 +38,13 @@ static int trident(void), trintcon(void), trfltcon(void),
 static int spcident(char *, char *, int);
 static INT cchar(char **, int);
 static int zerotok(void), dzerotok(void), szerotok(void);
-static int strctok(char *), skipgnuattr(void), skipcxxattr(void);
+static int strctok(char *), skipcxxattr(void);
+#if KCC_PHASE_CORELIKE
+static void attr_apply_v63t(void);
+#else
+extern int nextpp_rawident_v63t(void);
+static int skipgnuattr(void);
+#endif
 static long gnuattr_pending;
 static int gnusize_pending;
 char ra_expr;
@@ -60,7 +66,7 @@ extern char ra_expr;
  *	int token	Current token code.
  *   If token==T_ICONST, T_CCONST, T_FCONST, T_SCONST
  *	struct {} constant	contains type+value of constant (CCINP,CCSTMT)
- *   If token==Q_IDENT or a reserved-word token,
+ *   If token==Q_IDENT (or an integrated-lexer reserved word),
  *	SYMBOL *csymbol		contains pointer to SYMBOL for this identifier.
 **				If it hasn't yet been defined, it will be a
 **				global symbol with class SC_UNDEF.
@@ -188,16 +194,26 @@ nextoken (void)
 		
 		case T_IDENT:
 		    token = trident();	/* Identifier */
+#if !KCC_PHASE_CORELIKE
 		    if (token == T_ATTRIBUTE || token == T_ATTRIBUTE2)
 			{
 			if (!skipgnuattr())
 			    error("Bad __attribute__ syntax");
 			continue;
 			}
+#endif
 		    break;		/* switch */
 	
 
-		case T_ICONST:
+#if KCC_PHASE_CORELIKE
+                case KPT_ATTR_EVENT_V63T:
+                    attr_apply_v63t();
+                    continue;
+                case KPT_ATTR_INTDIAG_V63T:
+                    trintcon();
+                    continue;
+#endif
+                case T_ICONST:
 		    token = trintcon();	/* Integer constant */
 		    break;		/* switch */
 		    
@@ -305,12 +321,6 @@ trident(void)
 	int_error("trident: no string");	/* No string for T_IDENT */
 	return zerotok();
 	}
-#if KCC_PHASE_CORELIKE
-    if (ppkeyword_v63s) {
-        csymbol=NULL;
-        return ppkeyword_v63s;
-    }
-#endif
     if ((!strcmp(cp, "__func__") || !strcmp(cp, "__FUNCTION__")
       || !strcmp(cp, "__PRETTY_FUNCTION__")) && curfn != NULL)
 	return strctok(curfn->Sname);
@@ -444,7 +454,6 @@ spcident(char * to, char * frm, int cnt)
 
 #if !KCC_PHASE_CORELIKE
 #include "ccattr-v63r.h"
-#endif
 
 static int
 skipgnuattr(void)
@@ -454,7 +463,7 @@ skipgnuattr(void)
     char *name;
 
     do
-	t = nextpp();
+	t = nextpp_rawident_v63t();
     while (t == T_WSP || t == T_EOL);
 
     if (t != T_LPAREN)
@@ -467,7 +476,7 @@ skipgnuattr(void)
     inaligned = 0;
     while (depth > 0)
 	{
-	t = nextpp();
+	t = nextpp_rawident_v63t();
 	if (t == T_EOF)
 	    return 0;
         /* A size attribute has exactly one integer literal argument.
@@ -510,11 +519,7 @@ skipgnuattr(void)
 	else if (t == T_IDENT && depth == 2 && (name = curval.cp) != NULL)
 	    {
 	    inaligned = 0;
-#if KCC_PHASE_CORELIKE
-            switch (ppattr_v63r) {
-#else
             switch (attrclass_v63r(name,strlen(name))) {
-#endif
             case KPT_ATTR_NORETURN: gnuattr_pending |= SF_NORETURN; break;
             case KPT_ATTR_NOINLINE: gnuattr_pending |= SF_NOINLINE; break;
             case KPT_ATTR_PACKED: gnuattr_pending |= SF_PACKED; break;
@@ -537,11 +542,7 @@ skipgnuattr(void)
 	else if (t == T_ICONST && depth == 3 && inaligned
 	      && curval.cp != NULL)
 	    {
-	#if KCC_PHASE_CORELIKE
-    align = (unsigned char)curval.cp[2];
-#else
-    align = attralign_v63m(curval.cp);
-#endif
+            align = attralign_v63m(curval.cp);
 	    if (align > 0)
 		{
 		gnuattr_pending &= ~(SF_ALIGN2 | SF_ALIGN4);
@@ -554,6 +555,37 @@ skipgnuattr(void)
 	}
     return 1;
 }
+
+#else
+/* The producer owns balanced syntax and literal classification. The
+** parser still owns pending declaration state and diagnostic timing. */
+static void
+attr_apply_v63t(void)
+{
+    unsigned int v=(unsigned char)curval.cp[1];
+    switch ((unsigned char)curval.cp[0]) {
+    case ATTR_BARRIER_V63T: break;
+    case ATTR_NORETURN_V63T: gnuattr_pending |= SF_NORETURN; break;
+    case ATTR_NOINLINE_V63T: gnuattr_pending |= SF_NOINLINE; break;
+    case ATTR_PACKED_V63T: gnuattr_pending |= SF_PACKED; break;
+    case ATTR_ALIGN_V63T:
+        gnuattr_pending &= ~(SF_ALIGN2|SF_ALIGN4);
+        if (v==2) gnuattr_pending |= SF_ALIGN2;
+        else if (v==4) gnuattr_pending |= SF_ALIGN4;
+        break;
+    case ATTR_WIDTH_V63T:
+        if (gnusize_pending && v!=gnusize_pending)
+            error("Conflicting PDP-10 size attributes");
+        gnusize_pending=v;
+        break;
+    case ATTR_BAD_SYNTAX_V63T: error("Bad __attribute__ syntax"); break;
+    case ATTR_BAD_WIDTH_V63T: error("Invalid PDP-10 size attribute width"); break;
+    case ATTR_BAD_ARG_V63T: error("PDP-10 size attribute requires one integer literal"); break;
+    case ATTR_UNKNOWN_V63T: warn("Unknown GNU attribute %s ignored",curval.cp+1); break;
+    case ATTR_UNSUPPORTED_V63T: error("GNU attribute %s is not supported",curval.cp+1); break;
+    }
+}
+#endif
 
 long
 lex_take_gnuattrs(void)
@@ -682,8 +714,8 @@ lex_word_v63l(const unsigned char *p)
 #endif
 
 /* Bind the pointer-free descriptor and issue diagnostics only when
-** the integer is actually consumed. Keep the spelling for aligned
-** attributes, which deliberately use their own historical grammar. */
+** the integer is actually consumed. Retain spelling only for
+** diagnostics; attribute alignment is handled by its own scanner. */
 static int
 trintcon(void)
 {
@@ -695,8 +727,8 @@ trintcon(void)
     const unsigned char *p = (const unsigned char *)curval.cp;
     lit.kind = p[0];
     lit.status = p[1];
-    lit.word[0] = lex_word_v63l(p+3);
-    lit.word[1] = lit.kind >= KPT_INT_LL ? lex_word_v63l(p+8) : 0;
+    lit.word[0] = lex_word_v63l(p+2);
+    lit.word[1] = lit.kind >= KPT_INT_LL ? lex_word_v63l(p+7) : 0;
     spelling = curval.cp + KPT_INT_PREFIX(lit.kind);
 #else
     spelling = curval.cp;

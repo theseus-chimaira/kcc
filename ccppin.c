@@ -12,8 +12,6 @@ static char *tokbuf;
 static unsigned int tokcap;
 static int pushed;
 static int stream_eof;
-int ppattr_v63r;
-int ppkeyword_v63s;
 
 static int
 getbyte(FILE *fp)
@@ -104,8 +102,6 @@ ppinit(void)
 
     pushed = 0;
     stream_eof = 0;
-    ppattr_v63r = 0;
-    ppkeyword_v63s = 0;
     eof = 0;
     a = getbyte(in);
     b = getbyte(in);
@@ -113,7 +109,7 @@ ppinit(void)
     d = getbyte(in);
     if (a != KCC_PHASE_MAGIC_0 || b != KCC_PHASE_MAGIC_1 ||
         c != KCC_PHASE_MAGIC_2 || d != KCC_PHASE_MAGIC_3)
-        jerr("Input is not a KCC KPT9 preprocessor stream");
+        jerr("Input is not a KCC KPTA preprocessor stream");
 }
 
 int
@@ -132,7 +128,7 @@ nextpp(void)
     }
 
     /* T_EOF is a terminal lexer state, not merely another record.  Native
-     * DAIMOS files contain complete 36-bit words, so a byte-oriented KPT9
+     * DAIMOS files contain complete 36-bit words, so a byte-oriented KPTA
      * stream can have up to three zero padding bytes after its final record.
      * Parsers are allowed to request EOF repeatedly; never expose that
      * physical container padding as token data. */
@@ -163,7 +159,7 @@ nextpp(void)
             continue;
         }
 
-        if (tag != KPT_KEYWORD_V63S && tag != KPT_ATTR_IDENT_V63R && (tag <= 0 || tag >= NTOKDEFS))
+        if (tag != KPT_ATTR_EVENT_V63T && tag != KPT_ATTR_INTDIAG_V63T && tag != KPT_KEYWORD_V63S && (tag <= 0 || tag >= NTOKDEFS))
             jerr("Corrupt token type %d in KCC preprocessor stream", tag);
         if (get16(in, &n) != 0)
             jerr("Corrupt token record in KCC preprocessor stream");
@@ -179,48 +175,51 @@ nextpp(void)
              (unsigned char)tokbuf[8] > 017))
             jerr("Corrupt floating token in KCC preprocessor stream");
 
-        if (tag == T_ICONST) {
+        if (tag == T_ICONST || tag == KPT_ATTR_INTDIAG_V63T) {
             unsigned int kind, prefix;
-            if (n < 8)
+            if (n < 7)
                 jerr("Corrupt integer token in KCC preprocessor stream");
             kind = (unsigned char)tokbuf[0];
             prefix = KPT_INT_PREFIX(kind);
             if (kind > KPT_INT_ULL || n < prefix ||
-                (unsigned char)tokbuf[2] > 79 ||
-                (unsigned char)tokbuf[3] >
+                (unsigned char)tokbuf[2] >
                     (kind >= KPT_INT_LL ? 7 : 017) ||
-                (kind >= KPT_INT_LL && (unsigned char)tokbuf[8] > 017) ||
+                (kind >= KPT_INT_LL && (unsigned char)tokbuf[7] > 017) ||
                 ((tokbuf[1] & KPT_INT_SPELLING) ?
                     n == prefix || strlen(tokbuf+prefix) != n-prefix :
                     n != prefix))
                 jerr("Corrupt integer token in KCC preprocessor stream");
         }
 
+        if (tag==KPT_ATTR_EVENT_V63T) {
+            unsigned int e=(unsigned char)tokbuf[0], v;
+            if (!n || e>ATTR_UNSUPPORTED_V63T)
+                jerr("Corrupt attribute event");
+            if (e==ATTR_ALIGN_V63T || e==ATTR_WIDTH_V63T) {
+                v=(unsigned char)tokbuf[1];
+                if (n!=2 || (e==ATTR_ALIGN_V63T ?
+                    (v!=1 && v!=2 && v!=4) :
+                    (v!=6 && v!=7 && v!=8 && v!=9 && v!=16 &&
+                     v!=18 && v!=32 && v!=36)))
+                    jerr("Corrupt attribute event operand");
+            } else if (e>=ATTR_UNKNOWN_V63T) {
+                if (n<2 || strlen(tokbuf+1)!=n-1)
+                    jerr("Corrupt attribute event name");
+            } else if (n!=1) jerr("Corrupt attribute event length");
+        }
+
         curpp = tag;
         curptr = NULL;
         curval.cp = n != 0U ? tokbuf : NULL;
-        ppattr_v63r = ppkeyword_v63s = 0;
         if (tag == KPT_KEYWORD_V63S) {
             unsigned int k=(unsigned char)tokbuf[0];
-            if (n<3 || k==0 || k>=NTOKDEFS ||
-                tok[k].tktype<TKTY_RWTYPE || tok[k].tktype>TKTY_RWOP ||
-                (unsigned char)tokbuf[1]>KPT_ATTR_UNSUPPORTED ||
-                strlen(tokbuf+2)!=n-2 || tokbuf[2]==SPC_IDQUOT)
+            if (n!=1 || !k || k>=NTOKDEFS ||
+                tok[k].tktype<TKTY_RWTYPE || tok[k].tktype>TKTY_RWOP)
                 jerr("Corrupt keyword token");
-            ppkeyword_v63s=k;
-            ppattr_v63r=(unsigned char)tokbuf[1];
-            curpp=T_IDENT;
-            curval.cp=tokbuf+2;
-        } else if (tag == KPT_ATTR_IDENT_V63R) {
-            if (n < 2 || (unsigned char)tokbuf[0] < KPT_ATTR_NORETURN ||
-                (unsigned char)tokbuf[0] > KPT_ATTR_UNSUPPORTED ||
-                strlen(tokbuf+1) != n-1 || tokbuf[1] == SPC_IDQUOT)
-                jerr("Corrupt attribute identifier hint");
-            ppattr_v63r = (unsigned char)tokbuf[0];
-            curpp = T_IDENT;
-            curval.cp = tokbuf+1;
+            curpp=k;
+            curval.cp=NULL;
         }
-        cursym = !ppkeyword_v63s && curpp == T_IDENT && curval.cp != NULL && *curval.cp != SPC_IDQUOT
+        cursym = curpp == T_IDENT && curval.cp != NULL && *curval.cp != SPC_IDQUOT
             ? symfind(curval.cp, 1) : NULL;
         if (curpp == T_EOF) {
             stream_eof = 1;

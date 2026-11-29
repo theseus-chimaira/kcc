@@ -2744,6 +2744,22 @@ nextpp (void)
     return ((curpp = rawpp) != T_IDENT) ? curpp : findident();
 }
 
+/* Attribute arguments are raw preprocessor tokens, not C references.
+** Macro expansion still applies, but no ordinary C symbol is interned.
+** The mode also covers recursive nextpp() calls during expansion. */
+static int rawident_v63t;
+
+int
+nextpp_rawident_v63t(void)
+{
+    int saved=rawident_v63t;
+    int t;
+    rawident_v63t=1;
+    t=nextpp();
+    rawident_v63t=saved;
+    return t;
+}
+
 /* PUSHPP() - push back current token.
 **	So far, only needed by one call in CCLEX.
 */
@@ -2770,6 +2786,14 @@ findident(void)
 	cursym = NULL;			/* Just punt to CCLEX */
 	return curpp;
 	}
+
+    if (rawident_v63t) {
+        SYMBOL *macro=findmacsym(cp);
+        cursym=NULL;
+        if (macro && !curptr && mexptop(macro,0,raw_token_line_v60i))
+            return nextpp();
+        return curpp;
+    }
 
     /* See if this symbol is already defined as a macro or C sym. */
     /* Note that if curptr is set, token came from cooked tokenlist and so
