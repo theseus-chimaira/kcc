@@ -7,23 +7,21 @@
 #include <stdlib.h>
 #include <string.h>
 
-struct tref { int v0kind; INT v0[KIR_INT_CHUNKS]; int v1kind; unsigned v1; };
+/* Keep only unresolved type/symbol edges. Integer values are decoded
+** once, rather than retaining their four wire chunks. */
+struct tref { INT v0; unsigned v1; char v0kind, v1kind; };
 struct sref {
     SYMBOL *sym;
-    unsigned id;
-    int valkind;
-    INT val[KIR_INT_CHUNKS];
-    unsigned type, next;
-    int tagkind;
-    unsigned tag;
+    INT val;
+    unsigned type, next, tag;
+    char valkind, tagkind;
 };
-struct nref { unsigned type, left, right; int mode; INT v0[KIR_INT_CHUNKS]; };
-struct vtref { int seen; unsigned bound, boundsym; int captured; };
-struct voref { unsigned object, base, mark; };
 static TYPE **last_types; static unsigned last_nt;
 static SYMBOL **module_syms; static unsigned module_ns, module_cs;
 static SYMBOL **local_syms; static unsigned local_ns;
-static NODE **last_nodes; static unsigned last_nn;
+/* Imported nodes share one graph-owned arena. Index zero is reserved
+** for null; all other node addresses are stable until clear_graph(). */
+static NODE *last_nodes; static unsigned last_nn;
 static int last_mainf;
 static SYMBOL root_symbol;
 extern void kir_backend_root_v62c(SYMBOL *);
@@ -63,6 +61,23 @@ nodelinks(int op)
     default:
         return 1;
     }
+}
+
+static NODE *
+getnodeid(unsigned INT id)
+{
+    return id && id <= last_nn ? &last_nodes[id-1] : NULL;
+}
+
+/* Diagnostics are infrequent. Equality tests avoid subtraction of
+** pointers into unrelated node pools, and never inspect an alien node. */
+int
+kir_nodeidx_v64u(NODE *p)
+{
+    unsigned i;
+    for (i = 0; i < last_nn; ++i)
+        if (p == &last_nodes[i]) return (int)i+1;
+    return -1;
 }
 
 static int
@@ -163,8 +178,8 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
     int parse_start, parse_end, backend_start;
     INT header[KIR_EXT_WORDS];
     INT *w = record;
-    struct tref *tr=NULL; struct sref *sr=NULL; struct nref *nr=NULL;
-    struct vtref *vr=NULL; struct voref *vo=NULL; unsigned nvo=0;
+    struct tref *tr=NULL; struct sref *sr=NULL;
+    unsigned nvo=0;
     if (hn!=KIR_EXT_WORDS ||
         (head[KIR_EXT_FNSUMMARY_V63Q] & ~(INT)FNSUM_MASK_V63Q))
         return -1;
@@ -174,34 +189,40 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
      * before the next record overwrites that buffer. */
     memcpy(header, head, sizeof(header));
     head = header;
+    if ((unsigned INT)head[KIR_EXT_ROOT]>0777777U ||
+        (unsigned INT)head[KIR_EXT_NTYPE]>0777777U ||
+        (unsigned INT)head[KIR_EXT_NSYM]>0777777U ||
+        (unsigned INT)head[KIR_EXT_NNODE]>0777777U) return -1;
     rootid=(unsigned)head[KIR_EXT_ROOT]; nt=(unsigned)head[KIR_EXT_NTYPE];
     ns=(unsigned)head[KIR_EXT_NSYM]; nn=(unsigned)head[KIR_EXT_NNODE];
     curfnid=(unsigned)head[KIR_EXT_CURFN];
     parse_start=(int)head[KIR_EXT_PARSELAB_START];
     parse_end=(int)head[KIR_EXT_PARSELAB_END];
-    if (parse_end < parse_start) return -1;
+    if (parse_end < parse_start || rootid > nn) return -1;
     backend_start=labmax();
     clear_graph();
     last_types=(TYPE**)calloc(nt+1,sizeof(TYPE*)); tr=(struct tref*)calloc(nt+1,sizeof(*tr));
     local_syms=(SYMBOL**)calloc(ns+1,sizeof(SYMBOL*)); sr=(struct sref*)calloc(ns,sizeof(*sr));
-    last_nodes=(NODE**)calloc(nn+1,sizeof(NODE*)); nr=(struct nref*)calloc(nn+1,sizeof(*nr));
-    vr=(struct vtref*)calloc(nt+1,sizeof(*vr));
-    vo=(struct voref*)calloc(ns+1,sizeof(*vo));
-    if((nt&&(!last_types||!tr||!vr))||(ns&&(!local_syms||!sr||!vo))||(nn&&(!last_nodes||!nr))) goto bad;
+    /* No second reference vector or per-node heap allocations. Check
+    ** the size before multiplying, including on 36-bit native size_t. */
+    if ((unsigned INT)head[KIR_EXT_NNODE] != nn ||
+        nn > ((size_t)-1)/sizeof(NODE)) goto bad;
+    last_nodes=nn ? (NODE*)calloc(nn,sizeof(NODE)) : NULL;
+    if(!last_types||!tr||!local_syms||(ns&&!sr)||(nn&&!last_nodes)) goto bad;
     last_nt=nt; local_ns=ns; last_nn=nn;
     for(i=1;i<=nt;++i){ unsigned id,j=0; TYPE*t;
         if(readrec(fp,&kind,w,KIR_MAX_RECORD_WORDS,&n)||kind!=KIR_REC_TYPE||n<14) goto bad;
         id=(unsigned)w[j++]; if(id==0||id>nt||last_types[id]) goto bad;
         t=(TYPE*)calloc(1,sizeof(TYPE)); if(!t) goto bad; last_types[id]=t;
         t->Tspec=(unsigned char)w[j++]; t->Tbytes=(unsigned short)w[j++]; t->Tflag=unpackint(&w[j]); j+=KIR_INT_CHUNKS;
-        tr[id].v0kind=(int)w[j++]; memcpy(tr[id].v0,&w[j],KIR_INT_CHUNKS*sizeof(INT)); j+=KIR_INT_CHUNKS;
-        tr[id].v1kind=(int)w[j++]; tr[id].v1=(unsigned)w[j++];
+        tr[id].v0kind=(char)w[j++]; tr[id].v0=tr[id].v0kind?w[j]:unpackint(&w[j]); j+=KIR_INT_CHUNKS;
+        tr[id].v1kind=(char)w[j++]; tr[id].v1=(unsigned)w[j++];
         if (t->Tspec < TS_MAX && !tr[id].v0kind &&
             tr[id].v1kind == 1 && !tr[id].v1) {
             TYPE *base = typeptr[t->Tspec];
             if (base && base->Tspec == t->Tspec &&
                 base->Tflag == t->Tflag && base->Tbytes == t->Tbytes &&
-                base->Tsize == (unsigned INT)unpackint(tr[id].v0) &&
+                base->Tsize == (unsigned INT)tr[id].v0 &&
                 !base->Tsubt) {
                 last_types[id] = base;
                 free(t);
@@ -213,22 +234,34 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
         if(readrec(fp,&kind,w,KIR_MAX_RECORD_WORDS,&n)||kind!=KIR_REC_SYMBOL||n<54) goto bad;
         id=(unsigned)w[j++]; if(id==0) goto bad;
         s=ensuresym(id); if(!s) goto bad;
-        sr[i].sym=s; sr[i].id=id;
+        sr[i].sym=s;
         s->Sreg=(char)w[j++]; s->Sclass=(char)w[j++]; s->Sflags=unpackint(&w[j]); j+=KIR_INT_CHUNKS;
         for(k=0;k<IDENTSIZE;++k) s->Sname[k]=(char)w[j++]; s->Sname[IDENTSIZE-1]='\0';
-        sr[i].valkind=(int)w[j++];
-        memcpy(sr[i].val,&w[j],KIR_INT_CHUNKS*sizeof(INT)); j+=KIR_INT_CHUNKS;
-        sr[i].type=(unsigned)w[j++]; sr[i].next=(unsigned)w[j++]; sr[i].tagkind=(int)w[j++]; sr[i].tag=(unsigned)w[j++];
+        sr[i].valkind=(char)w[j++];
+        sr[i].val=sr[i].valkind?w[j]:unpackint(&w[j]); j+=KIR_INT_CHUNKS;
+        sr[i].type=(unsigned)w[j++]; sr[i].next=(unsigned)w[j++]; sr[i].tagkind=(char)w[j++]; sr[i].tag=(unsigned)w[j++];
         refs=unpackint(&w[j]); j+=KIR_INT_CHUNKS;
         if (((unsigned INT)id & KIR_LOCAL_ID_FLAG) != 0) s->Srefs=(int)refs;
         else s->Srefs += (int)refs;
         s->Sinit=(char)w[j++]; s->Sused=(char)w[j++];
     }
-    for(i=1;i<=nn;++i){ unsigned id,j=0,k; NODE*p; int extra;
-        if(readrec(fp,&kind,w,KIR_MAX_RECORD_WORDS,&n)||kind!=KIR_REC_NODE||n<17) goto bad;
-        id=(unsigned)w[j++]; if(id==0||id>nn||last_nodes[id]) goto bad;
-        p=(NODE*)calloc(1,sizeof(NODE)); if(!p) goto bad; last_nodes[id]=p;
-        nr[id].type=(unsigned)w[j++]; p->Nflag=(int)unpackint(&w[j]); j+=KIR_INT_CHUNKS;
+    for (i=1; i<=nn; ++i) {
+        NODE *p;
+        unsigned j=0;
+        unsigned INT id, type, left, right;
+        int mode, extra;
+        INT *v0;
+
+        if (readrec(fp,&kind,w,KIR_MAX_RECORD_WORDS,&n)
+          || kind!=KIR_REC_NODE || n<17) goto bad;
+        id=(unsigned INT)w[j++];
+        p=getnodeid(id);
+        if (!p || p->Nop) goto bad;
+        type=(unsigned INT)w[j++];
+        if (type>nt) goto bad;
+        p->Ntype=last_types[type];
+        p->Nflag=(int)unpackint(&w[j]); j+=KIR_INT_CHUNKS;
+        if (w[j]<=0 || w[j]>=NTOKDEFS) goto bad;
         p->Nop=(unsigned char)w[j++];
         if ((p->Nflag & NF_FOR_ENTRY_V64H) && p->Nop!=Q_FOR) goto bad;
         if (p->Nflag & NF_END_V64I) {
@@ -247,46 +280,47 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
             }
         }
         p->Nreg=(char)w[j++]; p->sfline=(short)w[j++];
-        nr[id].left=(unsigned)w[j++]; nr[id].right=(unsigned)w[j++]; nr[id].mode=(int)w[j++]; memcpy(nr[id].v0,&w[j],KIR_INT_CHUNKS*sizeof(INT)); j+=KIR_INT_CHUNKS;
+        left=(unsigned INT)w[j++]; right=(unsigned INT)w[j++];
+        mode=(int)w[j++]; v0=&w[j]; j+=KIR_INT_CHUNKS;
         extra=(int)w[j++];
-        if(p->Nop==N_ICONST||p->Nop==N_PCONST||p->Nop==N_ECONST){ p->Niconst=unpackint(&w[j]); j+=KIR_INT_CHUNKS; p->n_var1.n_int=unpackint(&w[j]); j+=KIR_INT_CHUNKS; }
-        else if(p->Nop==N_FCONST){
-            if (extra!=2 || n!=j+2) goto bad;
-            p->Nfpwords[0]=w[j++]; p->Nfpwords[1]=w[j++];
+        if (nodelinks(p->Nop)) {
+            if (left>nn || right>nn) goto bad;
+            p->Nleft=getnodeid(left);
+            p->Nright=getnodeid(right);
         }
-        else if(p->Nop==N_SCONST){
-            if(extra<=0 || (unsigned)extra > (unsigned)-1 / STRLIT_STRIDE(p->Nflag)) goto bad;
+        if (p->Nop==N_ICONST || p->Nop==N_PCONST || p->Nop==N_ECONST) {
+            if (mode || extra || n!=j+2*KIR_INT_CHUNKS) goto bad;
+            p->Niconst=unpackint(&w[j]); j+=KIR_INT_CHUNKS;
+            p->n_var1.n_int=unpackint(&w[j]);
+        } else if (p->Nop==N_FCONST) {
+            if (mode || extra!=2 || n!=j+2) goto bad;
+            p->Nfpwords[0]=w[j++]; p->Nfpwords[1]=w[j++];
+        } else if (p->Nop==N_SCONST) {
+            if (mode || n!=j || extra<=0 ||
+                (unsigned)extra > (unsigned)-1 / STRLIT_STRIDE(p->Nflag))
+                goto bad;
             p->Nsclen=extra;
             p->Nsconst=(char*)calloc((unsigned)extra * STRLIT_STRIDE(p->Nflag),1);
-            if(!p->Nsconst)goto bad;
+            if (!p->Nsconst) goto bad;
+        } else {
+            if (extra || n!=j) goto bad;
+            switch (mode) {
+            case 0: break;
+            case 1: p->n_var0.n_int=unpackint(v0); break;
+            case 2:
+                p->n_var0.n_sym=getsymid((unsigned)v0[0]);
+                if (v0[0] && !p->n_var0.n_sym) goto bad;
+                break;
+            case 3:
+                if ((unsigned INT)v0[0]>nn) goto bad;
+                p->n_var0.n_node=getnodeid((unsigned INT)v0[0]);
+                break;
+            default: goto bad;
+            }
         }
     }
-    for(;;){
-        if(readrec(fp,&kind,w,KIR_MAX_RECORD_WORDS,&n)) goto bad;
-        if(kind==KIR_REC_EXTEND) break;
-        if(kind==KIR_REC_STRING&&n>=2) {
-            unsigned id=(unsigned)w[0],off=(unsigned)w[1],k; NODE*p;
-            if(id==0||id>nn||(p=last_nodes[id])==NULL||p->Nop!=N_SCONST||off>(unsigned)p->Nsclen*STRLIT_STRIDE(p->Nflag) || n-2>(unsigned)p->Nsclen*STRLIT_STRIDE(p->Nflag)-off)goto bad;
-            for(k=2;k<n;++k)p->Nsconst[off+k-2]=(char)w[k];
-            continue;
-        }
-        if(kind==KIR_REC_VLA_TYPE&&n==4) {
-            unsigned id=(unsigned)w[0];
-            if(id==0||id>nt||vr[id].seen) goto bad;
-            vr[id].seen=1; vr[id].bound=(unsigned)w[1];
-            vr[id].boundsym=(unsigned)w[2]; vr[id].captured=(int)w[3];
-            continue;
-        }
-        if(kind==KIR_REC_VLA_OBJECT&&n==3) {
-            if(nvo>=ns) goto bad;
-            vo[nvo].object=(unsigned)w[0]; vo[nvo].base=(unsigned)w[1];
-            vo[nvo].mark=(unsigned)w[2]; ++nvo;
-            continue;
-        }
-        goto bad;
-    }
-    for(i=1;i<=nt;++i){ TYPE*t=last_types[i]; if(builtin_type(t)) continue; if(tr[i].v0kind)t->t_v0.t_subt=(unsigned)tr[i].v0[0]<=nt?last_types[(unsigned)tr[i].v0[0]]:NULL; else t->Tsize=(unsigned INT)unpackint(tr[i].v0); if(tr[i].v1kind==2)t->Tsmtag=getsymid(tr[i].v1); else t->Tsubt=tr[i].v1<=nt?last_types[tr[i].v1]:NULL; }
-    for(i=0;i<ns;++i){ SYMBOL*s=sr[i].sym; s->Stype=sr[i].type<=nt?last_types[sr[i].type]:NULL; s->Ssmnext=getsymid(sr[i].next); if(sr[i].valkind)s->Ssym=getsymid((unsigned)sr[i].val[0]); else s->Svalue=unpackint(sr[i].val); if(sr[i].tagkind==1)s->Ssmtag=getsymid(sr[i].tag); else if(sr[i].tagkind==2)s->Shproto=sr[i].tag<=nt?last_types[sr[i].tag]:NULL; }
+    for(i=1;i<=nt;++i){ TYPE*t=last_types[i]; if(builtin_type(t)) continue; if(tr[i].v0kind)t->t_v0.t_subt=(unsigned)tr[i].v0<=nt?last_types[(unsigned)tr[i].v0]:NULL; else t->Tsize=(unsigned INT)tr[i].v0; if(tr[i].v1kind==2)t->Tsmtag=getsymid(tr[i].v1); else t->Tsubt=tr[i].v1<=nt?last_types[tr[i].v1]:NULL; }
+    for(i=0;i<ns;++i){ SYMBOL*s=sr[i].sym; s->Stype=sr[i].type<=nt?last_types[sr[i].type]:NULL; s->Ssmnext=getsymid(sr[i].next); if(sr[i].valkind)s->Ssym=getsymid((unsigned)sr[i].val); else s->Svalue=sr[i].val; if(sr[i].tagkind==1)s->Ssmtag=getsymid(sr[i].tag); else if(sr[i].tagkind==2)s->Shproto=sr[i].tag<=nt?last_types[sr[i].tag]:NULL; }
     for(i=0;i<ns;++i) {
         SYMBOL *s=sr[i].sym;
         if(s != NULL && s->Sclass == SC_ILABEL && s->Sname[0] == '$') {
@@ -299,15 +333,43 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
         }
     }
     labset(backend_start + (parse_end - parse_start));
-    for(i=1;i<=nn;++i){ NODE*p=last_nodes[i]; p->Ntype=nr[i].type<=nt?last_types[nr[i].type]:NULL; if(nodelinks(p->Nop)){ p->Nleft=nr[i].left<=nn?last_nodes[nr[i].left]:NULL; p->Nright=nr[i].right<=nn?last_nodes[nr[i].right]:NULL; } if(nr[i].mode==1)p->n_var0.n_int=unpackint(nr[i].v0); else if(nr[i].mode==2)p->n_var0.n_sym=getsymid((unsigned)nr[i].v0[0]); else if(nr[i].mode==3)p->n_var0.n_node=(unsigned)nr[i].v0[0]<=nn?last_nodes[(unsigned)nr[i].v0[0]]:NULL; }
-    for(i=1;i<=nt;++i) if(vr[i].seen) {
-        NODE *bound=vr[i].bound<=nn?last_nodes[vr[i].bound]:NULL;
-        SYMBOL *bs=getsymid(vr[i].boundsym);
-        if(vlainfoadd_v12(last_types[i],bound,bs,vr[i].captured)!=0) goto bad;
-    }
-    for(i=0;i<nvo;++i) {
-        SYMBOL *obj=getsymid(vo[i].object), *base=getsymid(vo[i].base), *mark=getsymid(vo[i].mark);
-        if(obj==NULL||vlaobjaddmeta_v12(obj,base,mark)!=0) goto bad;
+    /* The resolved graph is complete. Attach optional metadata directly
+    ** to its owning objects, without full-sized VLA scratch arrays. */
+    free(tr); tr=NULL;
+    free(sr); sr=NULL;
+    for(;;){
+        if(readrec(fp,&kind,w,KIR_MAX_RECORD_WORDS,&n)) goto bad;
+        if(kind==KIR_REC_EXTEND) break;
+        if(kind==KIR_REC_STRING&&n>=2) {
+            unsigned id=(unsigned)w[0],off=(unsigned)w[1],k; NODE*p;
+            if(id==0||id>nn||(p=getnodeid(id))==NULL||p->Nop!=N_SCONST||off>(unsigned)p->Nsclen*STRLIT_STRIDE(p->Nflag) || n-2>(unsigned)p->Nsclen*STRLIT_STRIDE(p->Nflag)-off)goto bad;
+            for(k=2;k<n;++k)p->Nsconst[off+k-2]=(char)w[k];
+            continue;
+        }
+        if(kind==KIR_REC_VLA_TYPE&&n==4) {
+            unsigned INT id=(unsigned INT)w[0];
+            TYPE *t;
+            SYMBOL *bs;
+            if (!id || id>nt || (unsigned INT)w[1]>nn) goto bad;
+            t=last_types[id];
+            if (!tisvla(t) || vlainfoexists_v64u(t)) goto bad;
+            bs=getsymid((unsigned)w[2]);
+            if (w[2] && !bs) goto bad;
+            if (vlainfoadd_v12(t,getnodeid((unsigned INT)w[1]),
+                bs,(int)w[3])!=0) goto bad;
+            continue;
+        }
+        if(kind==KIR_REC_VLA_OBJECT&&n==3) {
+            SYMBOL *obj, *base, *mark;
+            if(nvo++>=ns) goto bad;
+            obj=getsymid((unsigned)w[0]);
+            base=getsymid((unsigned)w[1]);
+            mark=getsymid((unsigned)w[2]);
+            if (!obj || (w[1]&&!base) || (w[2]&&!mark) ||
+                vlaobjaddmeta_v12(obj,base,mark)!=0) goto bad;
+            continue;
+        }
+        goto bad;
     }
     curfn = getsymid(curfnid);
     maxauto = unpackint(&head[KIR_EXT_MAXAUTO0]);
@@ -325,9 +387,9 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
     if (_reg_count < 0 || _reg_count > KIR_EXT_REGIDS) goto bad;
     for (i = 0; i < KIR_EXT_REGIDS; ++i)
         Reg_Id[i] = getsymid((unsigned)head[KIR_EXT_REGID0 + i]);
-    free(tr); free(sr); free(nr); free(vr); free(vo); *root=rootid<=nn?last_nodes[rootid]:NULL; return 0;
+    free(tr); free(sr); *root=getnodeid(rootid); return 0;
 bad:
-    free(tr); free(sr); free(nr); free(vr); free(vo); clear_graph(); return -1;
+    free(tr); free(sr); clear_graph(); return -1;
 }
 
 int
@@ -374,7 +436,8 @@ clear_graph(void)
     for (i = 0; i < KIR_EXT_REGIDS; ++i)
         Reg_Id[i] = NULL;
     _reg_count = 0;
-    for(i=1;i<=last_nn;++i){ if(last_nodes&&last_nodes[i]){ if(last_nodes[i]->Nop==N_SCONST)free(last_nodes[i]->Nsconst); free(last_nodes[i]); } }
+    for (i=0; i<last_nn; ++i)
+        if (last_nodes[i].Nop==N_SCONST) free(last_nodes[i].Nsconst);
     for(i=1;i<=local_ns;++i) if(local_syms&&local_syms[i]) free(local_syms[i]);
     for(i=1;i<=last_nt;++i) if(last_types&&last_types[i]&&!builtin_type(last_types[i])) free(last_types[i]);
     free(last_nodes); free(local_syms); free(last_types);

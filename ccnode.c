@@ -148,6 +148,12 @@ int
 nodeidx(NODE *n)
 {
     INT i;
+#if KCC_PHASE_GEN
+    /* Imported nodes live outside the compiler's synthesized-node pool. */
+    extern int kir_nodeidx_v64u(NODE *);
+    i = kir_nodeidx_v64u(n);
+    if (i >= 0) return (int)i;
+#endif
 
     i = n - &nodes[0];	/* First try to derive index into static array */
     if (i < 0 || i >= MAXNODE) {	/* If bad result, maybe dynamic */
@@ -192,16 +198,24 @@ ndef(int op, TYPE *t, int f, NODE *l, NODE *r)
 **	NDEFR	- Op, Right.
 **	NDEFLR	- Op, Left, Right.
 */
-NODE *ndefop(int op)			{ NSET(op,0,0,0,0) }
-NODE *ndeft(int op, TYPE *t)  		{ NSET(op,t,0,0,0) }
-NODE *ndeftf(int op, TYPE *t, int f)	{ NSET(op,t,f,0,0) }
-NODE *ndeftl(int op, TYPE *t, NODE *l)	{ NSET(op,t,0,l,0) }
-#if !KCC_PHASE_PARSE
-NODE *ndeftr(int op, TYPE *t, NODE *r)	{ NSET(op,t,0,0,r) }
+/* The non-debug split generator uses only the general constructor
+** and three convenience forms; omit the parser-only wrappers. */
+#if !KCC_PHASE_GEN || DEBUG_KCC
+NODE *ndefop(int op)                     { NSET(op,0,0,0,0) }
 #endif
-NODE *ndefl(int op, NODE *l)		{ NSET(op,0,0,l,0) }
+NODE *ndeft(int op, TYPE *t)              { NSET(op,t,0,0,0) }
+#if !KCC_PHASE_GEN || DEBUG_KCC
+NODE *ndeftf(int op, TYPE *t, int f)      { NSET(op,t,f,0,0) }
+#endif
+NODE *ndeftl(int op, TYPE *t, NODE *l)     { NSET(op,t,0,l,0) }
+#if !KCC_PHASE_GEN || DEBUG_KCC
 #if !KCC_PHASE_PARSE
-NODE *ndefr(int op, NODE *r)		{ NSET(op,0,0,0,r) }
+NODE *ndeftr(int op, TYPE *t, NODE *r)    { NSET(op,t,0,0,r) }
+#endif
+NODE *ndefl(int op, NODE *l)              { NSET(op,0,0,l,0) }
+#if !KCC_PHASE_PARSE
+NODE *ndefr(int op, NODE *r)              { NSET(op,0,0,0,r) }
+#endif
 #endif
 NODE *ndeflr(int op, NODE *l, NODE *r)	{ NSET(op,0,0,l,r) }
 

@@ -6,6 +6,7 @@ struct node;
 struct symbol;
 
 /* Shared VLA metadata kept outside TYPE/SYMBOL to avoid structure growth. */
+int vlainfoexists_v64u(struct type *);
 int vlainfoadd_v12(struct type *, struct node *, struct symbol *, int);
 void vlaboundsetsym_v12(struct type *, struct symbol *);
 struct node *vlaboundexpr_v11(struct type *);

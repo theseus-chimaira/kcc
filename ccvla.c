@@ -32,6 +32,15 @@ vlafind_v12(TYPE *t)
     return NULL;
 }
 
+#if !KCC_PHASE_PARSE
+/* Imported VLA records may not redefine an existing type's metadata. */
+int
+vlainfoexists_v64u(TYPE *t)
+{
+    return vlafind_v12(t) != NULL;
+}
+#endif
+
 static struct vlaobj_v12 *
 vlaobjfind_v12(SYMBOL *s)
 {
