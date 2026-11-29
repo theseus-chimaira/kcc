@@ -40,6 +40,14 @@
      + KCC_PHASE_PARSE) > 1
 # error "KCC phase selectors are mutually exclusive"
 #endif
+/* Actual split KGEN has no source symbol lookups. Keep the historical
+** hosted GEN driver compatible with the full evaluator. */
+#ifndef KCC_GEN_HELPERS_V65A
+# define KCC_GEN_HELPERS_V65A 0
+#endif
+#if KCC_GEN_HELPERS_V65A && (!KCC_PHASE_GEN || !HOST_DAIMOS)
+# error "Helper-only symbols require the DAIMOS split generator"
+#endif
 #define KCC_PHASE_CORELIKE \
     (KCC_PHASE_CORE || KCC_PHASE_GEN || KCC_PHASE_PARSE)
 #ifndef HOST_UNIX

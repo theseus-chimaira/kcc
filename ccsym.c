@@ -305,8 +305,12 @@ void mapintsym(SYMBOL *);
 TYPE *findtype(int, TYPE *), *findctype(int, INT, unsigned INT, TYPE *),
 	*findftype(TYPE *, TYPE *), *findutype(TYPE *),
 	*findqtype(TYPE *, INT), *findptype(int, TYPE *, TYPE *);
+#if !KCC_GEN_HELPERS_V65A
 static TYPE *findctypeproto(int, TYPE *, TYPE *);
+#endif
+#if !KCC_GEN_HELPERS_V65A
 static TYPE *findctype1(int, INT, unsigned INT, TYPE *, TYPE *, int);
+#endif
 TYPE *tcomposite(TYPE *, TYPE *);
 INT sizetype(TYPE *);		/* For CCDECL, CCSTMT, CCGEN* */
 INT alignoftype_v1(TYPE *);	/* For C11 _Alignof */
@@ -327,7 +331,9 @@ extern void outsix(INT);		/* CCOUT  */
 extern void savesymtab (SYMBOL *);
 /* Local functions */
 static void typeinit(void), labinit(void);
+#if !KCC_GEN_HELPERS_V65A
 static TYPE *tcomproto(TYPE *, TYPE *);
+#endif
 /* The compact native generator consumes KIR symbols, not source scopes.
 ** Keep parser-only routines for integrated/CORE and historical debug builds.
 ** Common type interning, label allocation, and backend symbol creation remain. */
@@ -339,9 +345,11 @@ static SYMBOL *mksym(char *, SYMBOL **);
 #endif
 static SYMBOL *getsym(SYMBOL **);
 static void retsym(SYMBOL *);
+#if !KCC_GEN_HELPERS_V65A
 static SYMBOL *symmk(SYMBOL *, int, SYMBOL **);
 static int symhash(SYMBOL *), symcmp(SYMBOL *, SYMBOL *);
 static int idcpy(SYMBOL *, char *);
+#endif
 #if !HOST_DAIMOS
 static void smapinit(void);
 static int smapmatch(INT);
@@ -496,8 +504,10 @@ static int nsymbols = 0;	/* # of symbols allocated (except dummies) */
 ** chmask[n] has mask for N bytes in word, to quickly clear rest of word.
 ** lastwd has mask for last byte in word, to check for end of string.
 */
+#if !KCC_GEN_HELPERS_V65A
 static INT chmask[sizeof(INT)+1];	/* Char mask table for ident strings */
 static INT lastwd;			/* Mask for last byte in word */
+#endif
 
 /* SYMINIT - Initialize symbol table stuff.
 */
@@ -507,6 +517,7 @@ syminit(void)
 #if !KCC_PHASE_CPP && !KCC_PHASE_CORELIKE
     register int f;
 #endif
+#if !KCC_GEN_HELPERS_V65A
     size_t i;
     union
 	{
@@ -527,6 +538,7 @@ syminit(void)
 	}
     lastwd = ~chmask[sizeof(INT)-1];
 
+#endif
     /* KCPP needs only the global identifier/macro hash table. */
 #if KCC_PHASE_CPP
     inisymlist(&symbol, &symtail);
@@ -557,8 +569,10 @@ syminit(void)
     /* Clear out symbol hash table.  Split KGEN never lexes C source, so
     ** pre-creating every language keyword is pure heap pressure there; KIR6
     ** supplies the real module symbols explicitly.  Split lexers receive keyword codes without symbol allocation. */
+#if !KCC_GEN_HELPERS_V65A
     for (i = 0 ; i < MAXHSH ; i++)
 	htable[i] = NULL;
+#endif
 #if !KCC_PHASE_CORELIKE
     for (i = 0; ++i < NTOKDEFS;)
 	{
@@ -662,6 +676,31 @@ inisymlist(struct symbol ** ahead, struct symbol ** atail)
 **	Issues a warning [Note] if symbol is being returned for
 **	an identifier string that was truncated.
 */
+#if KCC_GEN_HELPERS_V65A
+/* All generator-created references are runtime helper names. Imported
+** source symbols belong to KIR and are appended to the module list only
+** after generation. Search the small allocator-owned prefix from its tail,
+** preserving insertion order, identity and the final reference counts. */
+SYMBOL *
+symfind(char *name, int creatf)
+{
+    SYMBOL *s;
+
+    if (creatf != SYM_GENREF || !symbol || strlen(name) >= IDENTSIZE)
+        efatal("KGEN: invalid runtime helper reference");
+    for (s = symtail; s != symbol; s = s->Sprev)
+        if (!strcmp(s->Sname,name)) {
+            ++s->Srefs;
+            return s;
+        }
+    s = getsym(&symtail);
+    strcpy(s->Sname,name);
+    s->Sclass = SC_EXTREF;
+    s->Sflags = SF_GENREF;
+    s->Srefs = 1;
+    return s;
+}
+#else
 SYMBOL *
 symfind(char * str, int creatf)
 {
@@ -698,6 +737,7 @@ symfind(char * str, int creatf)
     return sym;
 }
 
+#endif
 
 #if !KCC_PHASE_GEN || !HOST_DAIMOS || DEBUG_KCC
 /* SYMFIDSTR - Given string, finds symbol for an ordinary identifier.
@@ -878,6 +918,7 @@ symfxext(struct symbol * sym)
 /* -------------------------------------- */
 /*	free a symbol table location      */
 /* -------------------------------------- */
+#if !KCC_GEN_HELPERS_V65A
 void
 freesym(struct symbol * s)
 {
@@ -904,6 +945,7 @@ freesym(struct symbol * s)
 	}
     retsym(s);				/* give sym back to mem allocator */
 }
+#endif
 
 #if !KCC_PHASE_GEN || !HOST_DAIMOS || DEBUG_KCC
 /* CREATSYM - Create a symbol table entry.
@@ -943,7 +985,11 @@ kir_backend_release_v62c(SYMBOL *root)
 {
     if (symbol != root) return;
     while (symtail != root)
+#if KCC_GEN_HELPERS_V65A
+        retsym(symtail);
+#else
         freesym(symtail);
+#endif
     symbol = symtail = NULL;
 }
 #endif
@@ -1107,6 +1153,7 @@ mksym(char * id, struct symbol ** tailptr)
 /* SYMMK - Create a symbol table entry - internal workhorse auxiliary.
 **	Symbol will be added to whatever list is provided (locsym or symtail).
 */
+#if !KCC_GEN_HELPERS_V65A
 static SYMBOL *
 symmk(SYMBOL *s, int hval, SYMBOL **tailptr) /* Pre-computed hash value */
 {
@@ -1125,6 +1172,7 @@ symmk(SYMBOL *s, int hval, SYMBOL **tailptr) /* Pre-computed hash value */
     sym->Srefs = 0;
     return sym;
 }
+#endif
 
 #if !KCC_PHASE_GEN || !HOST_DAIMOS || DEBUG_KCC
 /* SHMACSYM - Say this symbol shadows a macro symbol.
@@ -1234,6 +1282,7 @@ char *s, *t;
 /* SYMCMP - Compare symbol identifiers for equality
 **	Can do without count since symbol strings are null-terminated
 */
+#if !KCC_GEN_HELPERS_V65A
 static int
 symcmp(struct symbol * s1, struct symbol * s2)
 {
@@ -1305,6 +1354,7 @@ symhash(struct symbol * s)
 	    i += i + *cp;
     return (i & (MAXHSH-1));
 }
+#endif
 
 #if !KCC_PHASE_GEN || !HOST_DAIMOS || DEBUG_KCC
 /* BEGLSYM - Begin a local symbol block.
@@ -2183,7 +2233,23 @@ shohash()
 }
 #endif
 
-static int maxtype = 0;	/* maximum types used */
+#if KCC_GEN_HELPERS_V65A
+/* Builtin types last for the module. All other synthesized types are
+** owned by one definition and may reference imported graph types. */
+static TYPE *gen_types_v65a, *gen_builtins_v65a;
+
+void
+kir_graph_types_release_v65a(void)
+{
+    while (gen_types_v65a != gen_builtins_v65a) {
+        TYPE *t = gen_types_v65a;
+        gen_types_v65a = t->Tnhash;
+        free(t);
+    }
+}
+#else
+static int maxtype = 0;  /* maximum types used */
+#endif
 TYPE *booltype = NULL;
 
 /* TYPEINIT - Initialize things for support of C types.
@@ -2197,9 +2263,13 @@ typeinit(void)
     /* First a crock to ensure "char" byte size selection has effect */
     typbsiztab[TS_CHAR] = typbsiztab[TS_UCHAR] = tgcsize;
 
+#if KCC_GEN_HELPERS_V65A
+    gen_types_v65a = gen_builtins_v65a = NULL;
+#else
     maxtype = 0;
     for (i = 0 ; i < THASHSIZE ; i++)
 	ttable[i] = NULL;	/* Clear hash table */
+#endif
     for (i = 0; i < TS_MAX; i++)
 	if (i == TS_VOID || typsiztab[i] != 0)
 	    typeptr[i] = findtype(i, (TYPE *)NULL);
@@ -2216,6 +2286,9 @@ typeinit(void)
     siztype = (clevel >= CLEV_ANSI) ? uinttype	/* Std C wants unsigned, ugh */
 				: inttype;
     ptrdifftype = inttype;			/* What ptrdiff_t is */
+#if KCC_GEN_HELPERS_V65A
+    gen_builtins_v65a = gen_types_v65a;
+#endif
 }
 
 
@@ -2264,6 +2337,7 @@ TYPE *subt;
 
 /* FINDUTYPE - Find or create the unqualified version of a given type.
 */
+#if !KCC_GEN_HELPERS_V65A
 TYPE *
 findutype(struct type * t)
 {
@@ -2310,22 +2384,49 @@ findptype(int tsp, struct type * plist, struct type * t)
 			t->Tsubt)));
 }
 
+#endif
 /* FINDCTYPE - Main routine to find or create a type.
 **	Permits full specification of all type info; this is the only
 **	routine that allows setting the type-qualifier flags.
 */
+#if KCC_GEN_HELPERS_V65A
+/* No source type declarations reach this profile. Apart from initializing
+** the canonical builtin types, the generator only interns pointers to
+** already typed objects for synthesized initializer addressing. */
+TYPE *
+findctype(int tsp, INT flags, unsigned INT siz, TYPE *subt)
+{
+    TYPE *t;
+    flags |= tfltab[tsp];
+    for (t = gen_types_v65a; t; t = t->Tnhash)
+        if (t->Tspec == tsp && t->Tflag == flags &&
+            t->Tsize == siz && t->Tsubt == subt)
+            return t;
+    t = (TYPE *)calloc(1,sizeof(TYPE));
+    if (!t) efatal("Out of memory for generator types");
+    t->Tspec = tsp;
+    t->Tflag = flags;
+    t->Tsize = siz;
+    t->Tsubt = subt;
+    t->Tnhash = gen_types_v65a;
+    gen_types_v65a = t;
+    return t;
+}
+#else
 TYPE *
 findctype(int tsp, INT flags, unsigned INT siz, struct type * subt)
 {
     return findctype1(tsp, flags, siz, NULL, subt, 0);
 }
 
+#if !KCC_GEN_HELPERS_V65A
 static TYPE *
 findctypeproto(int tsp, struct type *proto, struct type *subt)
 {
     return findctype1(tsp, 0, 0, proto, subt, 1);
 }
 
+#endif
 static TYPE *
 findctype1(int tsp, INT flags, unsigned INT siz, struct type *proto,
     struct type *subt, int isproto)
@@ -2396,6 +2497,8 @@ findctype1(int tsp, INT flags, unsigned INT siz, struct type *proto,
     ttable[hash] = t;			/* add this one in to hash table */
     return t;
 }
+
+#endif
 
 /* Update existing qualified references when their tag becomes complete.
 ** No extra list or metadata is required: the stable tag hash is shared. */
@@ -2468,6 +2571,49 @@ newvlatype_v11(INT flags, TYPE *subt)
 
 /* CMPTYPE - Compare two types for compatibility
 */
+#if KCC_GEN_HELPERS_V65A
+/* The backend only needs a predicate for tail-call ABI decisions. Match
+** the existing composite-type rules without constructing or interning
+** a composite type. In particular retain identity for leaf types and
+** prototype terminators, and compare the exact original qualifiers. */
+int
+cmptype(TYPE *a, TYPE *b)
+{
+    while (a != b) {
+        if (!a || !b || a->Tspec != b->Tspec || a->Tflag != b->Tflag)
+            return 0;
+        switch (a->Tspec) {
+        case TS_ARRAY:
+            if (a->Tsize && b->Tsize && a->Tsize != b->Tsize)
+                return 0;
+            /* FALLTHROUGH */
+        case TS_PTR:
+            a = a->Tsubt;
+            b = b->Tsubt;
+            break;
+        case TS_FUNCT:
+            if (!cmptype(a->Tsubt,b->Tsubt))
+                return 0;
+            a = a->Tproto;
+            b = b->Tproto;
+            if (!a || !b) return 1;
+            /* Unlike ordinary types, tcomproto compares parameter
+            ** types and list shape, but not the parameter flags. */
+            while (a != b) {
+                if (!a || !b || a->Tspec != TS_PARAM ||
+                    b->Tspec != TS_PARAM || !cmptype(a->Tsubt,b->Tsubt))
+                    return 0;
+                a = a->Tproto;
+                b = b->Tproto;
+            }
+            return 1;
+        default:
+            return 0;
+        }
+    }
+    return 1;
+}
+#else
 int
 cmptype(struct type * t1, struct type * t2)
 {
@@ -2613,6 +2759,8 @@ tcomproto(struct type * t1, struct type * t2)
     /* Here, have all the parts needed for new composite prototype. */
     return findptype(TS_PARAM, t2, t);
 }
+
+#endif
 
 #if !KCC_PHASE_GEN || !HOST_DAIMOS || DEBUG_KCC
 /* ALIGNOFTYPE_V1 - Return KCC object alignment in C address units.

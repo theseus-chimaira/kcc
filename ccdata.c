@@ -88,9 +88,13 @@ struct psect ldpsstack = {       0, 0, 0 };	/* For now */
 #if !KCC_PHASE_CPP && !KCC_PHASE_OPT
 NODE nodes[MAXNODE];		/* Allocate parse tree node table */
 #endif
+#if !KCC_GEN_HELPERS_V65A
 SYMBOL *htable[MAXHSH];		/* Symbol hash table */
+#endif
 #if !KCC_PHASE_CPP
+#if !KCC_GEN_HELPERS_V65A
 TYPE *ttable[THASHSIZE];	/* hash table of types */
+#endif
 TYPE *types = NULL;	/* 2/92 non-NULL iff -g=debug */
 #endif
 

@@ -92,7 +92,7 @@ NATIVE_KGEN_MODULES += $(NATIVE_BUILD_DIR)/cccreg.c $(NATIVE_BUILD_DIR)/cccse.c 
     $(NATIVE_BUILD_DIR)/ccsym-gen.c \
     $(NATIVE_BUILD_DIR)/ccopt.c $(NATIVE_BUILD_DIR)/ccoututil.c \
     $(NATIVE_BUILD_DIR)/cckpout-gen.c $(NATIVE_BUILD_DIR)/cckpwrite-gen.c \
-    $(NATIVE_BUILD_DIR)/cckirread.c $(NATIVE_BUILD_DIR)/ccvla.c
+    $(NATIVE_BUILD_DIR)/cckirread-gen.c $(NATIVE_BUILD_DIR)/ccvla.c
 NATIVE_KGEN_OBJS = $(NATIVE_KGEN_MODULES:.c=.dobj) $(NATIVE_RUNTIME_DIR)/daimos-chain.dobj $(NATIVE_RUNTIME_DIR)/daimos-path.dobj
 
 NATIVE_KOPT_MODULES = $(NATIVE_BUILD_DIR)/cckopt-opt.c

@@ -436,6 +436,11 @@ static void
 clear_graph(void)
 {
     unsigned i;
+#if KCC_GEN_HELPERS_V65A
+    /* Release synthesized types before the imported types they reference. */
+    extern void kir_graph_types_release_v65a(void);
+    kir_graph_types_release_v65a();
+#endif
     vlaclear_v12();
     curfn = NULL;
     for (i = 0; i < KIR_EXT_REGIDS; ++i)
