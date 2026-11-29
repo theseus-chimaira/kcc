@@ -1,4 +1,4 @@
-/* CCKIRREAD.C - KIR4 typed graph reader. */
+/* CCKIRREAD.C - KIR5 typed graph reader. */
 
 #include "cckir.h"
 #include "ccvla.h"
@@ -231,6 +231,21 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
         nr[id].type=(unsigned)w[j++]; p->Nflag=(int)unpackint(&w[j]); j+=KIR_INT_CHUNKS;
         p->Nop=(unsigned char)w[j++];
         if ((p->Nflag & NF_FOR_ENTRY_V64H) && p->Nop!=Q_FOR) goto bad;
+        if (p->Nflag & NF_END_V64I) {
+            switch (p->Nop) {
+            case Q_RETURN: case Q_GOTO: case Q_BREAK: case Q_CONTINUE:
+            case Q_IF: break;
+            default: goto bad;
+            }
+        }
+        if (p->Nflag & NF_LABEL_V64I) {
+            switch (p->Nop) {
+            case Q_CASE: case N_LABEL: case Q_DEFAULT: case N_STATEMENT:
+            case Q_IF: case Q_DO: case Q_FOR: case Q_SWITCH: case Q_WHILE:
+                break;
+            default: goto bad;
+            }
+        }
         p->Nreg=(char)w[j++]; p->sfline=(short)w[j++];
         nr[id].left=(unsigned)w[j++]; nr[id].right=(unsigned)w[j++]; nr[id].mode=(int)w[j++]; memcpy(nr[id].v0,&w[j],KIR_INT_CHUNKS*sizeof(INT)); j+=KIR_INT_CHUNKS;
         extra=(int)w[j++];

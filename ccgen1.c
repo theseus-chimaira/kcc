@@ -60,8 +60,13 @@ void genstmt(NODE *), genretinit(NODE *), genretepilog(int), genadata(NODE *);
 static void gdo(NODE *), gfor(NODE *), gif(NODE *), 
 	gwhile(NODE *), greturn(NODE *);
 static SYMBOL *gtoplab(void); 
+#if KCC_PHASE_GEN
+#define labchk(n) ((n) && ((n)->Nflag & NF_LABEL_V64I))
+#define stmtends_v32(n) ((n) && ((n)->Nflag & NF_END_V64I))
+#else
 static int labchk(NODE *);
 static int stmtends_v32(NODE *);
+#endif
 static int indloopmatch(NODE *, NODE **, SYMBOL **, SYMBOL **);
 static int indbodywrites(NODE *, SYMBOL *);
 static NODE *laststmt(NODE *);
@@ -496,6 +501,7 @@ laststmt(struct node * n)
 /* Only syntactically unconditional exits or front-end-folded conditions
 ** prove a statement cannot fall through.  Unknown shapes remain live.
 */
+#if !KCC_PHASE_GEN
 static int
 stmtends_v32(NODE *n)
 {
@@ -508,7 +514,8 @@ stmtends_v32(NODE *n)
     case Q_CONTINUE:
         return 1;
     case Q_IF:
-        if (n->Nleft && n->Nleft->Nop == N_ICONST && n->Nright)
+        if (n->Nleft && n->Nleft->Nop == N_ICONST && n->Nright
+            && !(n->Nleft->Nflag & NF_WIDE) && !labchk(n))
             return stmtends_v32(n->Nleft->Niconst
                 ? n->Nright->Nleft : n->Nright->Nright);
         return 0;
@@ -516,6 +523,8 @@ stmtends_v32(NODE *n)
         return 0;
     }
 }
+#endif
+
 
 static INT
 autooff1_v11(SYMBOL *s)
@@ -980,6 +989,7 @@ gif(struct node * n)
 
 /* LABCHK - returns true if parse tree contains any labels.
 */
+#if !KCC_PHASE_GEN
 static int
 labchk(struct node * n)
 {
@@ -1019,6 +1029,8 @@ labchk(struct node * n)
 	    return 0;
     }
 }
+#endif
+
 
 /* ------------------------- */
 /*	while statement      */

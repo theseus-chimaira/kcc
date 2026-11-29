@@ -1,4 +1,4 @@
-/* CCKIRWRITE.C - KIR4 typed graph writer. */
+/* CCKIRWRITE.C - KIR5 typed graph writer. */
 
 #include "cckir.h"
 #include "ccvla.h"
@@ -372,6 +372,7 @@ writesym(FILE *fp, struct kir_wgraph *g, unsigned id, SYMBOL *s)
 }
 
 extern int for_entry_v64h(NODE *), query_normal_v64h(NODE *);
+extern void stmt_annotate_v64i(NODE *);
 
 static int
 writenode(FILE *fp, struct kir_wgraph *g, unsigned id, NODE *p)
@@ -499,6 +500,7 @@ writegraph(FILE *fp, NODE *root)
     INT summary = fn_summary_v63q(root);
     unsigned it = 0, is = 0, in = 0;
     const char *stage = "header";
+    stmt_annotate_v64i(root);
     memset(&g, 0, sizeof(g));
     if (root != NULL && addnode(&g, root) == 0) return failedgraph(&g, "root");
     if (curfn != NULL && addsym(&g, curfn) == 0) return failedgraph(&g, "current function");

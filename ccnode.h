@@ -175,6 +175,8 @@ extern void fp_bin_v62c(INT *, const INT *, int, int, int);
 #define STRLIT_STRIDE(f) (((f)&NF_STRWIDE) ? 5 : ((f)&NF_STR9) ? 2 : 1)
 extern unsigned INT strlit_get(NODE *, int);
 #define NF_FOR_ENTRY_V64H 040000 /* Q_FOR: first condition proven true */
+#define NF_LABEL_V64I   0100000 /* Statement subtree/suffix has entry label */
+#define NF_END_V64I     0200000 /* Statement cannot fall through */
 #define NF_VLA          04000   /* function contains variable length arrays */
 /* Null-pointer detection flag; used in N_PTR and Q_MEMBER nodes. */
 #define NF_USENPD  020000000000 /* Null pointer detection flag */
