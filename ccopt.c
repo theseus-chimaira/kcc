@@ -1294,7 +1294,7 @@ findconst(struct pcode * p)
 
     if (p->Ptype != PTA_REGIS)
 	return 0;	/* Verify is reg-reg op */
-    rused = 0;				/* Clear flag */
+    rused = p->Preg == p->Pr2;	/* The consumer may also read it. */
     for (q = before (p); q != NULL; q = before (q)) /* look back in buf */
 	{
 	switch (q->Pop)			/* see what op is */
@@ -1325,7 +1325,7 @@ findconst(struct pcode * p)
 		p->Pvalue = (q->Ptype & PTF_ADRMODE) == PTA_RCONST
 			    ? q->Pvalue : 0;	/* Set to value or zero */
 
-		if (q->Pop == P_MOVE && rused == 0)	/* If simple set, and safe, */
+		if (q->Pop == P_MOVE && rused == 0 && !prevskips(q))	/* If simple set, and safe, */
 		    q->Pop = P_NOP;		/* Simply flush the setting instr. */
 
 
@@ -1336,27 +1336,19 @@ findconst(struct pcode * p)
 	if (rrchg(q, p->Pr2))
 	    return 0;	/* Fail if reg modified */
 
-	/* See if our reg is used for anything within an instruction,
-	** so we know whether it's OK to flush the
-	** instruction that sets it (if we find one)
-	*/
-	switch (p->Ptype & PTF_ADRMODE)
-	    {
-	    case PTA_MINDEXED:		/* These two use index reg */
-	    case PTA_BYTEPOINT:
-		if ((p->Pindex == q->Pindex)
-		    || (p->Pindex == q->Preg))
-		    rused++;
-		break;
-	    case PTA_REGIS:
-		if (p->Pr2 == q->Pr2)
-		    rused++;	/* Drop thru */
-	    /* FALLTHROUGH */
-	    default:
-		if (p->Pr2 == q->Preg)
-		    rused++;
-	    }
-	}
+        /* Immediate substitution is valid on the fall-through path,
+        ** but deleting the defining MOVE requires that no other path
+        ** or instruction can observe its value. A jump to a shared
+        ** epilogue may read AC1 without naming it in the JRST. */
+        switch (q->Pop & POF_OPCODE) {
+        case P_JRST: case P_JUMP: case P_AOJ: case P_SOJ:
+        case P_JFFO: case P_POPJ: case P_PUSHJ: case P_IFIW:
+            rused = 1;
+            break;
+        }
+        if (isskip(q->Pop) || rincode(q, p->Pr2))
+            rused = 1;
+    }
     return 0;
 }
 
