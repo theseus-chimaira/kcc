@@ -12,6 +12,7 @@
 #include "ccsrc.h"
 #include "ccchar.h"
 #include "ccescape-v64b.h"
+#include "ccescape-v64e.h"
 #include "cclex.h"
 #include "ccphase.h"
 #include <time.h>	/* Needed for __DATE__ and __TIME__ */
@@ -5568,34 +5569,21 @@ ppifchar(char *s, int *bad)
                 c = (unsigned int)simple;
                 ++s;
             } else switch (*s) {
-	    case 'x':
-		c = 0;
-		++s;
-		if (!((*s >= '0' && *s <= '9') ||
-		      (*s >= 'a' && *s <= 'f') ||
-		      (*s >= 'A' && *s <= 'F'))) {
-		    *bad = 1;
-		    return 0;
-		}
-		while ((*s >= '0' && *s <= '9') ||
-		       (*s >= 'a' && *s <= 'f') ||
-		       (*s >= 'A' && *s <= 'F')) {
-		    int d;
-		    if (*s <= '9') d = *s - '0';
-		    else if (*s <= 'F') d = *s - 'A' + 10;
-		    else d = *s - 'a' + 10;
-		    c = (c << 4) + (unsigned int)d;
-		    ++s;
-		}
-		break;
+            case 'x': {
+                char *first=++s;
+                int count=-1, d, overflow=0;
+                HEX_ESCAPE_V64E(s,c,count,d,overflow,0);
+                if (s==first) {
+                    *bad=1;
+                    return 0;
+                }
+                (void)overflow;
+                break;
+            }
 	    default:
 		if (*s >= '0' && *s <= '7') {
-		    int cnt = 0;
-		    c = 0;
-		    while (cnt++ < 3 && *s >= '0' && *s <= '7') {
-			c = (c << 3) + (unsigned int)(*s - '0');
-			++s;
-		    }
+                    int count;
+                    OCT_ESCAPE_V64E(s,c,count);
 		} else if (*s != '\0') {
 		    c = (unsigned char)*s++;
 		} else {

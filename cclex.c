@@ -11,6 +11,7 @@
 #include "cc.h"
 #include "ccchar.h"
 #include "ccescape-v64b.h"
+#include "ccescape-v64e.h"
 #include "ccphase.h"
 #if !KCC_PHASE_CORELIKE
 #include "ccfloatlit-v63k.h"
@@ -1018,118 +1019,52 @@ trchrcon (void)
 **	not translated into resulting value.
 */
 
-static
-INT
-cchar (char **acp, int wide)
-    {
-    char*	cp = *acp;
-    INT		c = (unsigned char)*cp;
+static INT
+cchar(char **acp, int wide)
+{
+    char *cp = *acp;
+    unsigned INT c = (unsigned char)*cp;
+    int status;
 
-
-    if (c == '\\')
-	{
-        int simple = simple_escape_v64b(*++cp);
-        if (simple >= 0) {
-            *acp = cp + 1;
-            return simple;
-        }
-        switch (*cp) {
-            case 'u':
-            case 'U':
-                if (wide) {
-                    int digits = (*cp == 'u') ? 4 : 8;
-                    unsigned INT u = 0;
-                    while (digits--) {
-                        if (!isxdigit(*++cp)) {
-                            error("Invalid universal character name");
-                            *acp = cp;
-                            return 0;
-                        }
-                        u = (u << 4) | toint(*cp);
-                    }
-                    if (u > 0x10ffffL || (u >= 0xd800L && u <= 0xdfffL)
-                      || (u < 0xa0 && u != 0x24 && u != 0x40 && u != 0x60))
-                        error("Invalid universal character name");
-                    *acp = cp + 1;
-                    return (INT)u;
-                }
-                error("Universal character name requires wide literal");
-                break;
-
-	    case 'x':	/* Hexadecimal escape sequence */
-
-		if (isxdigit(*++cp))
-		    {
-		    int		ovfl = 0;
-
-
-		    c = toint (*cp);
-
-		    while (isxdigit (*++cp))
-			{
-			if (c & ((unsigned INT)017 << (TGSIZ_INT - 4)))
-			    ovfl++;
-
-			c = ((unsigned INT)c << 4) + toint (*cp);
-			}
-
-		    if (ovfl)
-			error ("Hex constant overflow");
-		    }
-		else
-		    error ("Need hex digit after \\x");
-
-		*acp = cp;
-		return c;		/* Specific hex value */
-
-	    case '0':
-	    case '1':
-	    case '2':
-	    case '3':		/* octal escape */
-	    case '4':
-	    case '5':
-	    case '6':
-	    case '7':
-		c = *cp - '0';
-
-		if (isodigit (*++cp))
-		    {
-		    c = ((unsigned) c << 3) + *cp - '0';
-
-		    if (isodigit (*++cp))
-			{
-			c = ((unsigned) c << 3) + *cp - '0';
-			++cp;
-			}
-		    }
-
-		*acp = cp;
-
-		if (!wide && c > 255)
-		    {
-		    if (!clevkcc)
-			error ("Char const exceeds 8 bits");
-		    else
-			warn ("Non-portable: char const exceeds 8 bits");
-		    }
-
-		return c;		/* Specific octal value */
-
-	    case '`':
-		if (clevkcc)
-		    {
-		    c = '`';
-		    break;
-		    }
-
-		/* Else not doing KCC extensions, drop through to complain. */
-
-	    /* FALLTHROUGH */
-	    default:
-		error ("Unknown escape char (ignoring backslash): '\\%c'",*cp);
-	    }
-	}
-
-    *acp = ++cp;
-    return c;
+    if (c != '\\') {
+        *acp = cp + 1;
+        return c;
     }
+    status = simple_escape_v64b(*++cp);
+    if (status >= 0)
+        c = status;
+    else if (*cp >= '0' && *cp <= '7') {
+        int n;
+        OCT_ESCAPE_V64E(cp,c,n);
+        if (!wide && c > 255) {
+            if (!clevkcc) error("Char const exceeds 8 bits");
+            else warn("Non-portable: char const exceeds 8 bits");
+        }
+        *acp = cp;
+        return c;
+    } else if (*cp=='x' || (wide && (*cp=='u' || *cp=='U'))) {
+        int n = *cp=='x' ? -1 : *cp=='u' ? 4 : 8;
+        int ucn = n>0, d, overflow=0;
+        char *first = ++cp;
+        HEX_ESCAPE_V64E(cp,c,n,d,overflow,1);
+        if (ucn) {
+            if (n || c>0x10ffffL || (c>=0xd800L && c<=0xdfffL)
+              || (c<0xa0 && c!=0x24 && c!=0x40 && c!=0x60))
+                error("Invalid universal character name");
+            if (n) c=0;
+        } else if (cp==first) {
+            error("Need hex digit after \\x");
+            c='\\';
+        } else if (overflow)
+            error("Hex constant overflow");
+        *acp = cp;
+        return c;
+    } else if (*cp=='u' || *cp=='U')
+        error("Universal character name requires wide literal");
+    else if (*cp=='`' && clevkcc)
+        c='`';
+    else
+        error("Unknown escape char (ignoring backslash): '\\%c'",*cp);
+    *acp = cp+1;
+    return c;
+}
