@@ -2178,6 +2178,7 @@ files (char *fname)
 
     /* Now open various other debugging output files */
 
+#if !KCC_PHASE_PARSE || DEBUG_KCC
     if (debpar)		/* debugging output goes here */
 	{
 	estrcpy (estrcpy (debfname, inpfmodule), ".deb");
@@ -2187,6 +2188,8 @@ files (char *fname)
 	    return 0;
 	    }
 	}
+
+#endif
 
 #if DEBUG_KCC		/* 5/91 KCC size */
     if (debpho)		/* Peephole debugging output goes here */

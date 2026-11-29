@@ -161,9 +161,16 @@ nodeidx(NODE *n)
 /* NDEF - Node DEFinition routines
 */
 
+/* KPARSE never assigns backend labels or emission-chain links.
+** Keep all semantic fields and KIR serialization unchanged. */
+#if KCC_PHASE_PARSE
+#define NODE_INIT_LABEL(n) ((void)0)
+#else
+#define NODE_INIT_LABEL(n) ((n)->Nendlab = 0)
+#endif
 #define NSET(op,t,f,l,r) NODE *n = nget(); \
 	n->Nop = op, n->Ntype = t, n->Nflag = f, n->Nleft = l, n->Nright = r;\
-	n->Nendlab = 0, n->Nxfint = 0; n->Nreg = 0; \
+	NODE_INIT_LABEL(n); n->Nxfint = 0; n->Nreg = 0; \
 	return n;
 NODE *
 ndef(int op, TYPE *t, int f, NODE *l, NODE *r)

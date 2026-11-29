@@ -45,7 +45,9 @@ NODE {
       } n_vs;
     } n_vu;
     union n_v n_var2;		/* Var 2 */
+#if !KCC_PHASE_PARSE
     union n_v n_var3;		/* Var 3 - basically only used for Nendlab */
+#endif
 };
 #define n_var0 n_vu.n_v01.n_v0	/* Shorthand to get at var 0 */
 #define n_var1 n_vu.n_v01.n_v1	/* Shorthand to get at var 1 */
@@ -57,7 +59,9 @@ NODE {
 */
 #define Nleft   n_var1.n_node	/* Left subtree */
 #define Nright  n_var2.n_node	/* Right subtree */
+#if !KCC_PHASE_PARSE
 #define Nendlab n_var3.n_sym	/* Label to be generated after node */
+#endif
 #define Nizmem  n_var0.n_sym	/* Selected union member for N_IZLIST */
 	/* Note: Nendlab is never set in a parse-tree node returned
 	** from the parser.  It is only used during the code generation
@@ -147,7 +151,9 @@ extern void fp_bin_v62c(INT *, const INT *, int, int, int);
 #define Nsconst n_vu.n_vs.n_sptr	/* String constant pointer */
 #define Nsclen  n_vu.n_vs.n_slen	/* String constant length */
 #define Nsclab  n_var2.n_sym		/* String constant label */
+#if !KCC_PHASE_PARSE
 #define Nscnext n_var3.n_node		/* String constant emission chain */
+#endif
 
 #include "cctoks.h"		/* Include all codes for NODE.Nop */
 

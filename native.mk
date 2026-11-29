@@ -75,6 +75,14 @@ $(NATIVE_RUNTIME_DIR)/daimos-chain.s: runtime/daimos-chain.c $(KCC)
 $(NATIVE_RUNTIME_DIR)/daimos-chain.dobj: $(NATIVE_RUNTIME_DIR)/daimos-chain.s
 	$(PDP10_DAS) -F -C -O $@ $<
 
+$(NATIVE_RUNTIME_DIR)/daimos-chain-parse-v63y.s: runtime/daimos-chain.c $(KCC)
+	mkdir -p $(NATIVE_RUNTIME_DIR) && \
+	$(COMPILE_NATIVE) -DKCC_CHAIN_PARSE_V63Y=1 \
+		$(DAIMOS_CPP_INCLUDES) -S $< -o $@
+
+$(NATIVE_RUNTIME_DIR)/daimos-chain-parse-v63y.dobj: $(NATIVE_RUNTIME_DIR)/daimos-chain-parse-v63y.s
+	$(PDP10_DAS) -F -C -O $@ $<
+
 $(NATIVE_RUNTIME_DIR)/daimos-path.s: runtime/daimos-path.c $(KCC)
 	mkdir -p $(NATIVE_RUNTIME_DIR) && \
 	$(COMPILE_NATIVE) \
@@ -191,6 +199,14 @@ $(NATIVE_GEN_ASMS): $(KCC)
 # PARSE assembly variant.
 NATIVE_PARSE_ASMS = \
 	$(NATIVE_BUILD_DIR)/cc-parse.s $(NATIVE_BUILD_DIR)/ccsym-parse.s $(NATIVE_BUILD_DIR)/ccerr-parse.s $(NATIVE_BUILD_DIR)/ccdata-parse.s $(NATIVE_BUILD_DIR)/ccbind-parse.s $(NATIVE_BUILD_DIR)/cclex-parse.s $(NATIVE_BUILD_DIR)/cceval-parse.s $(NATIVE_BUILD_DIR)/ccnode-parse.s $(NATIVE_BUILD_DIR)/ccasmb-parse.s $(NATIVE_BUILD_DIR)/ccoututil-parse.s
+
+NATIVE_PARSE_ASMS += $(NATIVE_BUILD_DIR)/ccdbug-parse.s \
+	$(NATIVE_BUILD_DIR)/ccdecl-parse.s \
+	$(NATIVE_BUILD_DIR)/ccppin-parse.s \
+	$(NATIVE_BUILD_DIR)/ccstmt-parse.s \
+	$(NATIVE_BUILD_DIR)/cctype-parse.s \
+	$(NATIVE_BUILD_DIR)/cckirwrite-parse.s \
+	$(NATIVE_BUILD_DIR)/ccvla-parse.s
 
 $(NATIVE_PARSE_ASMS): $(KCC)
 	@mkdir -p $(NATIVE_BUILD_DIR)

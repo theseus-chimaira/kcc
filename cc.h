@@ -359,10 +359,9 @@ EXT filename
 	inpfdir,	/* Directory part of inpfname (before module)	*/
 	inpfmodule,	/* Filename part of inpfname (no dir or ext)	*/
 	inpfsuf,	/* Suffix part of inpfname (after module & ext) */
-	outfname,	/* Assembler main output file:	module.FAI/MAC/MID */
-	debfname;	/* Debugging output file (parse tree):	module.DEB */
+	outfname;	/* Assembler main output file:	module.FAI/MAC/MID */
 #if !KCC_PHASE_PARSE || DEBUG_KCC
-EXT filename phofname, symfname; /* Backend/symbol debug output files */
+EXT filename debfname, phofname, symfname; /* Debug output files */
 #endif
 
 EXT FILE *in, *out, *fdeb, *fpho, *fsym;	/* STDIO file I/O pointers */

@@ -11,6 +11,10 @@
 #include <string.h>
 #include "u.h"
 
+#ifndef KCC_CHAIN_PARSE_V63Y
+#define KCC_CHAIN_PARSE_V63Y 0
+#endif
+
 #define KCHAIN_REC_WORDS 18U
 #define KCHAIN_ARG_MAX    8U
 #define KCHAIN_BLOCK_WORDS \
@@ -100,6 +104,8 @@ daimos_exec_kgen(char *input, char *kp1, char *output, int optimize)
         return daimos_exec_image(kgen_path, av, argc);
 }
 
+/* KPARSE chains to KGEN; only KGEN needs the KOPT launch helper. */
+#if !KCC_CHAIN_PARSE_V63Y
 int
 daimos_exec_kopt(char *input, char *output)
 {
@@ -121,3 +127,4 @@ daimos_exec_kopt(char *input, char *output)
         av[3] = outarg;
         return daimos_exec_image(kopt_path, av, 4U);
 }
+#endif
