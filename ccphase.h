@@ -8,7 +8,7 @@
  * format byte (0..255) fits without translation while token spellings
  * remain ordinary source characters.
  *
- * Header: 'K' 'P' 'T' '8'
+ * Header: 'K' 'P' 'T' '9'
  *
  * Token record:
  *   token byte, 16-bit big-endian payload length, payload bytes.
@@ -23,6 +23,9 @@
  * Identifier attribute hint (tag 254): one nonzero classification
  * octet, then the original identifier spelling. The reader exposes
  * T_IDENT and a separate hint, so raw PP consumers remain unchanged.
+ * Keyword record (tag 253): token code, attribute hint (possibly
+ * zero), original spelling. The reader retains the raw T_IDENT
+ * view but does not intern a keyword as a C symbol.
  * Location record:
  *   byte 255, 18-bit file line, 18-bit total line, 18-bit page,
  *   18-bit page line, 16-bit filename length, filename bytes.
@@ -32,9 +35,11 @@
 #define KCC_PHASE_MAGIC_0 'K'
 #define KCC_PHASE_MAGIC_1 'P'
 #define KCC_PHASE_MAGIC_2 'T'
-#define KCC_PHASE_MAGIC_3 '8'
+#define KCC_PHASE_MAGIC_3 '9'
 #define KCC_PHASE_LOCATION 255
 #define KPT_ATTR_IDENT_V63R 254
+#define KPT_KEYWORD_V63S 253
+extern int ppkeyword_v63s;
 enum {
     KPT_ATTR_UNKNOWN, KPT_ATTR_NORETURN, KPT_ATTR_NOINLINE,
     KPT_ATTR_PACKED, KPT_ATTR_SIZE, KPT_ATTR_ALIGNED,

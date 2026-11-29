@@ -7,6 +7,7 @@
 #include "ccfloatlit-v63k.h"
 #include <string.h>
 #include "ccattr-v63r.h"
+#include "cckeyword-v63s.h"
 
 extern int nextpp(void);
 static int
@@ -137,6 +138,12 @@ put_token(FILE *fp, int tok)
         n = (unsigned int)strlen(s);
     if (tok == T_IDENT && n && n < KCC_PHASE_MAX_PAYLOAD) {
         int kind = attrclass_v63r(s,n);
+        int keyword = kwclass_v63s(s);
+        if (keyword && n <= KCC_PHASE_MAX_PAYLOAD-2) {
+            if (putbyte(fp,KPT_KEYWORD_V63S) || put16(fp,n+2) ||
+                putbyte(fp,keyword) || putbyte(fp,kind)) return -1;
+            return putchars(fp,s,n);
+        }
         if (kind) {
             if (putbyte(fp,KPT_ATTR_IDENT_V63R) || put16(fp,n+1) ||
                 putbyte(fp,kind)) return -1;
@@ -167,6 +174,7 @@ ppstream_write(FILE *fp)
         putbyte(fp, KCC_PHASE_MAGIC_3) != 0)
         return -1;
 
+    kwinit_v63s();
     lastfile[0] = 0;
     lastfline = -1;
     lasttline = -1;

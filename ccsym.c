@@ -504,7 +504,7 @@ static INT lastwd;			/* Mask for last byte in word */
 void
 syminit(void)
 {
-#if !KCC_PHASE_CPP && !KCC_PHASE_GEN
+#if !KCC_PHASE_CPP && !KCC_PHASE_CORELIKE
     register int f;
 #endif
     size_t i;
@@ -514,7 +514,7 @@ syminit(void)
 	char ch[sizeof(INT)];
 	}
     mask;
-#if !KCC_PHASE_CPP && !KCC_PHASE_GEN
+#if !KCC_PHASE_CPP && !KCC_PHASE_CORELIKE
     SYMBOL *s;
 #endif
 
@@ -556,11 +556,10 @@ syminit(void)
 
     /* Clear out symbol hash table.  Split KGEN never lexes C source, so
     ** pre-creating every language keyword is pure heap pressure there; KIR3
-    ** supplies the real module symbols explicitly.  The parser still needs
-    ** the complete reserved-word set. */
+    ** supplies the real module symbols explicitly.  Split lexers receive keyword codes without symbol allocation. */
     for (i = 0 ; i < MAXHSH ; i++)
 	htable[i] = NULL;
-#if !KCC_PHASE_GEN
+#if !KCC_PHASE_CORELIKE
     for (i = 0; ++i < NTOKDEFS;)
 	{
 	switch (tok[i].tktype)

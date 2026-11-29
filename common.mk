@@ -72,7 +72,7 @@ NATIVE_KPARSE_MODULES += $(NATIVE_BUILD_DIR)/ccasmb-parse.c \
     $(NATIVE_BUILD_DIR)/ccerr-parse.c $(NATIVE_BUILD_DIR)/cceval.c \
     $(NATIVE_BUILD_DIR)/cclex-parse.c $(NATIVE_BUILD_DIR)/ccnode.c \
     $(NATIVE_BUILD_DIR)/ccppin.c $(NATIVE_BUILD_DIR)/ccstmt.c \
-    $(NATIVE_BUILD_DIR)/ccsym.c $(NATIVE_BUILD_DIR)/cctype.c \
+    $(NATIVE_BUILD_DIR)/ccsym-parse.c $(NATIVE_BUILD_DIR)/cctype.c \
     $(NATIVE_BUILD_DIR)/ccoututil-parse.c $(NATIVE_BUILD_DIR)/cckirwrite.c \
     $(NATIVE_BUILD_DIR)/ccvla.c
 NATIVE_KPARSE_OBJS = $(NATIVE_KPARSE_MODULES:.c=.dobj) $(NATIVE_RUNTIME_DIR)/daimos-chain.dobj $(NATIVE_RUNTIME_DIR)/daimos-path.dobj
@@ -183,7 +183,7 @@ NATIVE_VARIANTS = \
 	cc-cpp:cc.c:CPP cc-core:cc.c:CORE cc-parse:cc.c:PARSE cccode-gen:cccode.c:GEN ccdata-cpp:ccdata.c:CPP ccdata-core:ccdata.c:CORE ccdata-gen:ccdata.c:GEN \
 	ccdata-parse:ccdata.c:PARSE ccdata-opt:ccdata.c:OPT ccerr-cpp:ccerr.c:CPP ccerr-core:ccerr.c:CORE ccerr-gen:ccerr.c:GEN ccerr-parse:ccerr.c:PARSE ccerr-opt:ccerr.c:OPT \
 	ccgen-core:ccgen.c:CORE ccgen-gen:ccgen.c:GEN ccgen1-gen:ccgen1.c:GEN ccgen2-gen:ccgen2.c:GEN ccgswi-gen:ccgswi.c:GEN ccnode-gen:ccnode.c:GEN ccout-cpp:ccout.c:CPP ccout-core:ccout.c:CORE ccout-opt:ccout.c:OPT \
-	ccsym-cpp:ccsym.c:CPP ccsym-gen:ccsym.c:GEN cctype-gen:cctype.c:GEN ccppout:ccppout.c:CPP ccppin:ccppin.c:CORE ccppin-gen:ccppin.c:GEN cckgen-gen:cckgen.c:GEN \
+	ccsym-cpp:ccsym.c:CPP ccsym-parse:ccsym.c:PARSE ccsym-gen:ccsym.c:GEN cctype-gen:cctype.c:GEN ccppout:ccppout.c:CPP ccppin:ccppin.c:CORE ccppin-gen:ccppin.c:GEN cckgen-gen:cckgen.c:GEN \
 	ccevalgen:ccevalgen.c:GEN cckpout-gen:cckpout.c:GEN cckpwrite-gen:cckpwrite.c:GEN ccbind-parse:ccbind.c:PARSE cclex-parse:cclex.c:PARSE ccasmb-parse:ccasmb.c:PARSE ccoututil-parse:ccoututil.c:PARSE ccoututil-opt:ccoututil.c:OPT cckopt-opt:cckopt.c:OPT cckpread-opt:cckpread.c:OPT
 
 # Generate dependencies with the host compiler's own preprocessor.  Unlike

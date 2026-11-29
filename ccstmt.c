@@ -2094,8 +2094,7 @@ castexpr(void)
     if (token == T_LBRACE)
 	return stmtexpr();	/* GNU statement expression */
     /* __extension__ may introduce an expression, not a type-name. */
-    if (token != T_EXTENSION && csymbol
-        && (tok[token].tktype == TKTY_RWTYPE
+    if (token != T_EXTENSION && (tok[token].tktype == TKTY_RWTYPE
 			|| istypedef_v61n()))
 	{
 	t = typename();		/* Parse the type-name */
@@ -2568,8 +2567,7 @@ alignexpr_v1(void)
         return n;
         }
     nextoken();
-    if (!(csymbol && (tok[token].tktype == TKTY_RWTYPE
-                   || istypedef_v61n())))
+    if (!((tok[token].tktype == TKTY_RWTYPE || istypedef_v61n())))
         {
         if (gnu) {
             tokpush(T_LPAREN, (SYMBOL *)NULL);
@@ -2731,8 +2729,7 @@ sizeexpr(void)
     if (nextoken() == T_LPAREN)	/* Check for possible type-name */
 	{
 	nextoken();
-	if(token != T_EXTENSION && csymbol
-            && (tok[token].tktype == TKTY_RWTYPE
+	if(token != T_EXTENSION && (tok[token].tktype == TKTY_RWTYPE
 		|| istypedef_v61n()))
 	    {
 	    t = typename();
@@ -3812,8 +3809,7 @@ genericexpr_v4(void)
             }
         else
             {
-            if (!(csymbol && (tok[token].tktype == TKTY_RWTYPE
-                           || istypedef_v61n())))
+            if (!((tok[token].tktype == TKTY_RWTYPE || istypedef_v61n())))
                 {
                 error("Type name or default expected in _Generic");
                 return ndeft(N_UNDEF, deftype);

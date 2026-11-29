@@ -2879,10 +2879,9 @@ isdecl(void)
 {
     return ((token == T_STATIC_ASSERT || token == T_STATIC_ASSERT2
         || token == T_ALIGNAS)
-        || (csymbol != NULL && (
-        (tok[token].tktype == TKTY_RWSC || tok[token].tktype == TKTY_RWTYPE)
-        || istypedef_v61n()
-        )));
+        || tok[token].tktype == TKTY_RWSC
+        || tok[token].tktype == TKTY_RWTYPE
+        || istypedef_v61n());
 }
 
 static void
@@ -2928,8 +2927,7 @@ typeofspec(void)
     nextoken();
     expect(T_LPAREN);
 
-    if (csymbol && (tok[token].tktype == TKTY_RWTYPE
-        || istypedef_v61n()))
+    if (tok[token].tktype == TKTY_RWTYPE || istypedef_v61n())
         {
         t = typename();
         expect(T_RPAREN);
@@ -2979,8 +2977,7 @@ palignas_v5(SYMBOL *symp)
         }
     nextoken();
 
-    if (csymbol && (tok[token].tktype == TKTY_RWTYPE
-        || istypedef_v61n()))
+    if (tok[token].tktype == TKTY_RWTYPE || istypedef_v61n())
         {
         t = typename();
         a = alignoftype_v1(t);

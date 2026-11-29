@@ -305,6 +305,12 @@ trident(void)
 	int_error("trident: no string");	/* No string for T_IDENT */
 	return zerotok();
 	}
+#if KCC_PHASE_CORELIKE
+    if (ppkeyword_v63s) {
+        csymbol=NULL;
+        return ppkeyword_v63s;
+    }
+#endif
     if ((!strcmp(cp, "__func__") || !strcmp(cp, "__FUNCTION__")
       || !strcmp(cp, "__PRETTY_FUNCTION__")) && curfn != NULL)
 	return strctok(curfn->Sname);
