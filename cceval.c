@@ -20,7 +20,7 @@
 NODE *evalexpr(NODE *e);
 NODE *evaldiscard(NODE *n);
 int sideffp(NODE *n);				/* Used here and CCGEN2 */
-INT istrue(NODE *test, NODE *bindings);		/* CCGEN1's gfor() */
+
 
 /* Imported functions */
 extern INT sizeptobj(TYPE *);
@@ -2505,6 +2505,7 @@ edisc(NODE *n)
 */
 /* Small evaluator shared with the native KGEN phase. */
 #include "ccevalshared.h"
+#include "ccloopproof-v64h.h"
 
 /* Canonical target floating images. The normalized magnitude always has
 ** 62 bits (single precision has its low 35 bits zero). The low storage

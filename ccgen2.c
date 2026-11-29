@@ -363,70 +363,11 @@ relflush (VREG *reg)
 ** statement.
 */
 
-/* GTERNARY_NORMAL_OK - Can this marked scalar ?: avoid AC1?
-** Keep the expression-shape check in sync with CCDECL.
-*/
-static int
-gternary_normal_expr(NODE *n, int depth)
-{
-    int op;
-
-    if (n == NULL)
-        return 1;
-    if (depth > 128)
-        return 0;
-    op = n->Nop;
-    switch (op) {
-    case Q_IDENT:
-    case N_ICONST:
-    case N_PCONST:
-    case N_ECONST:
-    case N_FCONST:
-    case N_SCONST:
-    case N_VCONST:
-        return 1;
-    case N_CAST:
-    case N_ADDR:
-    case N_PTR:
-    case N_NEG:
-    case Q_COMPL:
-    case Q_NOT:
-        return gternary_normal_expr(n->Nleft, depth + 1);
-    case Q_DOT:
-    case Q_MEMBER:
-    case Q_PLUS:
-    case Q_MINUS:
-    case Q_MPLY:
-    case Q_LSHFT:
-    case Q_RSHFT:
-    case Q_LESS:
-    case Q_GREAT:
-    case Q_LEQ:
-    case Q_GEQ:
-    case Q_EQUAL:
-    case Q_NEQ:
-    case Q_ANDT:
-    case Q_XORT:
-    case Q_OR:
-    case Q_LAND:
-    case Q_LOR:
-        return gternary_normal_expr(n->Nleft, depth + 1)
-            && gternary_normal_expr(n->Nright, depth + 1);
-    default:
-        return 0;
-    }
-}
-
-static int
-gternary_normal_ok(NODE *n)
-{
-    if (!n || !(n->Nflag & NF_QUERYNORMAL) || n->Nop != Q_QUERY
-      || sizetype(n->Ntype) != 1 || !n->Nright)
-        return 0;
-    return gternary_normal_expr(n->Nleft, 0)
-        && gternary_normal_expr(n->Nright->Nleft, 0)
-        && gternary_normal_expr(n->Nright->Nright, 0);
-}
+/* Split KGEN consumes the final parser proof. Integrated compilation
+** can still validate its own tree after its local binding pass. */
+#if !KCC_PHASE_GEN
+extern int query_normal_v64h(NODE *);
+#endif
 
 /* GABSQUERY - recognize the canonical signed absolute-value ternary.
 **
@@ -606,7 +547,11 @@ gternary (NODE *n)
 	siz = 0;
 	}
 
-    normalmerge = optgen && siz == 1 && gternary_normal_ok(n);
+    normalmerge = optgen && siz == 1 && (n->Nflag & NF_QUERYNORMAL)
+#if !KCC_PHASE_GEN
+        && query_normal_v64h(n)
+#endif
+        ;
 #if 1
     /* Clean up previously allocated return registers unless liveness
     ** analysis marked this scalar conditional for a normal-AC merge.

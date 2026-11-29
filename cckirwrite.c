@@ -1,4 +1,4 @@
-/* CCKIRWRITE.C - KIR3 typed graph writer. */
+/* CCKIRWRITE.C - KIR4 typed graph writer. */
 
 #include "cckir.h"
 #include "ccvla.h"
@@ -371,12 +371,22 @@ writesym(FILE *fp, struct kir_wgraph *g, unsigned id, SYMBOL *s)
     return writerec(fp, KIR_REC_SYMBOL, w, n);
 }
 
+extern int for_entry_v64h(NODE *), query_normal_v64h(NODE *);
+
 static int
 writenode(FILE *fp, struct kir_wgraph *g, unsigned id, NODE *p)
 {
     INT w[40]; unsigned n = 0; int mode = 0; INT v0 = 0;
+    int flags = p->Nflag;
     w[n++] = id; w[n++] = typeid(g, p->Ntype);
-    packint(&w[n], (INT)p->Nflag); n += KIR_INT_CHUNKS;
+    /* The final tree has already passed bindopt. Compute the proof
+    ** here, without an extra tree walk or mutating the parser nodes. */
+    if (p->Nop == Q_FOR && optgen && for_entry_v64h(p))
+        flags |= NF_FOR_ENTRY_V64H;
+    if (p->Nop == Q_QUERY && (flags & NF_QUERYNORMAL)
+        && !query_normal_v64h(p))
+        flags &= ~NF_QUERYNORMAL;
+    packint(&w[n], (INT)flags); n += KIR_INT_CHUNKS;
     w[n++] = p->Nop; w[n++] = p->Nreg; w[n++] = p->sfline;
     if (p->Nop == N_FCONST) { w[n++] = 0; w[n++] = 0; }
     else { w[n++] = nodeid(g, p->Nleft); w[n++] = nodeid(g, p->Nright); }

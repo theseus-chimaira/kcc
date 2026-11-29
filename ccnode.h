@@ -174,6 +174,7 @@ extern void fp_bin_v62c(INT *, const INT *, int, int, int);
 #define NF_STR9         020000  /* N_SCONST: 9-bit elements, 2 octets each */
 #define STRLIT_STRIDE(f) (((f)&NF_STRWIDE) ? 5 : ((f)&NF_STR9) ? 2 : 1)
 extern unsigned INT strlit_get(NODE *, int);
+#define NF_FOR_ENTRY_V64H 040000 /* Q_FOR: first condition proven true */
 #define NF_VLA          04000   /* function contains variable length arrays */
 /* Null-pointer detection flag; used in N_PTR and Q_MEMBER nodes. */
 #define NF_USENPD  020000000000 /* Null pointer detection flag */

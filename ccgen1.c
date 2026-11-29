@@ -29,7 +29,9 @@ extern INT sizetype(TYPE *), sizeptobj(TYPE *);		/* CCSYM */
 extern TYPE *findtype(int, TYPE *);
 extern void outlab(SYMBOL *), outstr(char *), outnum(INT);	/* CCOUT */
 extern void relflush(VREG *), gboolean(NODE *, SYMBOL *, int), freelabel(SYMBOL *);
-extern INT istrue(NODE *, NODE *);		/* CCEVAL */
+#if !KCC_PHASE_GEN
+extern int for_entry_v64h(NODE *);
+#endif
 extern NODE *evalexpr(NODE *);
 extern NODE *convbinary(NODE *), *convasgn(TYPE *, NODE *);
 extern int sideffp(NODE *);
@@ -1374,7 +1376,12 @@ gfor(struct node * n)
     endtest = optgen &&			/* Never, if not optimizing. */
 	cond &&				/* And only if have a condition. */
 	((body == NULL && incr == NULL)	/* OK if no body or increment */
-	 || istrue(cond, init));	/* or if test exists & is TRUE */
+	 ||
+#if KCC_PHASE_GEN
+           (n->Nflag & NF_FOR_ENTRY_V64H));
+#else
+           for_entry_v64h(n));
+#endif
 
     if (init)
 	{

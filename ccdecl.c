@@ -830,7 +830,7 @@ fn_abi_has_dimode(NODE *root)
 /* FN_ABI_QUERY_NORMAL - Is this scalar ?: safe to merge in a normal AC?
 **
 ** CCGEN2 can keep these simple, call-free conditionals out of AC1.  Keep the
-** shape test conservative and in sync with gternary_normal_ok().  Nested
+** shape test conservative; KIR serialization rechecks the final tree. Nested
 ** conditionals, calls, assignment, division, and other special-register
 ** operators stay on the traditional ABI return-register path.
 */
@@ -885,8 +885,8 @@ fn_abi_query_normal_expr(NODE *n, int depth)
     }
 }
 
-static int
-fn_abi_query_normal(NODE *n)
+int
+query_normal_v64h(NODE *n)
 {
     if (!n || n->Nop != Q_QUERY || sizetype(n->Ntype) != 1 || !n->Nright)
         return 0;
@@ -924,7 +924,7 @@ fn_abi_mark_normal_queries(NODE *root)
         default:
             break;
         }
-        if (n->Nop == Q_QUERY && fn_abi_query_normal(n))
+        if (n->Nop == Q_QUERY && query_normal_v64h(n))
             n->Nflag |= NF_QUERYNORMAL;
         if (n->Nleft && sp < 255)
             work[sp++] = n->Nleft;

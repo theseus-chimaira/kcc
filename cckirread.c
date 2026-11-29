@@ -1,4 +1,4 @@
-/* CCKIRREAD.C - KIR3 typed graph reader. */
+/* CCKIRREAD.C - KIR4 typed graph reader. */
 
 #include "cckir.h"
 #include "ccvla.h"
@@ -229,7 +229,9 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
         id=(unsigned)w[j++]; if(id==0||id>nn||last_nodes[id]) goto bad;
         p=(NODE*)calloc(1,sizeof(NODE)); if(!p) goto bad; last_nodes[id]=p;
         nr[id].type=(unsigned)w[j++]; p->Nflag=(int)unpackint(&w[j]); j+=KIR_INT_CHUNKS;
-        p->Nop=(unsigned char)w[j++]; p->Nreg=(char)w[j++]; p->sfline=(short)w[j++];
+        p->Nop=(unsigned char)w[j++];
+        if ((p->Nflag & NF_FOR_ENTRY_V64H) && p->Nop!=Q_FOR) goto bad;
+        p->Nreg=(char)w[j++]; p->sfline=(short)w[j++];
         nr[id].left=(unsigned)w[j++]; nr[id].right=(unsigned)w[j++]; nr[id].mode=(int)w[j++]; memcpy(nr[id].v0,&w[j],KIR_INT_CHUNKS*sizeof(INT)); j+=KIR_INT_CHUNKS;
         extra=(int)w[j++];
         if(p->Nop==N_ICONST||p->Nop==N_PCONST||p->Nop==N_ECONST){ p->Niconst=unpackint(&w[j]); j+=KIR_INT_CHUNKS; p->n_var1.n_int=unpackint(&w[j]); j+=KIR_INT_CHUNKS; }
