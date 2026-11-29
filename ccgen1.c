@@ -583,15 +583,13 @@ genvla_v11(SYMBOL *s)
     base = vlabase_v11(s);
     if (base == NULL) {
         TYPE *pt = s->Stype;
-        if (s->Sclass == SC_TYPEDEF) {
-            vla_evalbounds_v11(s->Stype);
-            return;
-        }
-        /* Parameter array declarators have already adjusted the outermost
-        ** array to a pointer. Capture remaining variably-modified row
-        ** bounds at function entry; no dynamic object is allocated here. */
-        if ((s->Sclass == SC_ARG || s->Sclass == SC_RARG)
-          && pt != NULL && pt->Tspec == TS_PTR) {
+        /* Typedefs, adjusted parameters and fixed-size variably modified
+        ** objects capture bounds but allocate no dynamic storage. */
+        if (s->Sclass == SC_TYPEDEF ||
+            ((s->Sclass == SC_ARG || s->Sclass == SC_RARG ||
+              s->Sclass == SC_AUTO || s->Sclass == SC_RAUTO ||
+              s->Sclass == SC_ISTATIC) &&
+             pt != NULL && !vla_array_v64y(pt))) {
             vla_evalbounds_v11(pt);
             return;
         }

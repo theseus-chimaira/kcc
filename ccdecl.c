@@ -2793,13 +2793,10 @@ ldecllist(void)
         if (defbase.Stype == NULL)
             defbase.Stype = deftype;
 
-        /* Handle the local declaration, adding defs to the right list. */
-        if (defbase.Sclass == SC_INTREF)        /* "static" */
-            decllist(&base, &defbase, (SYMBOL *)NULL, (SYMBOL *)NULL,
-                       &statdecls, &stattail);
-        else
-            decllist(&base, &defbase, (SYMBOL *)NULL, (SYMBOL *)NULL,
-                            &autodecls, &autotail);
+        /* Runtime captures stay in lexical declaration order, even for
+        ** static pointer objects. decllist separates static storage. */
+        decllist(&base, &defbase, (SYMBOL *)NULL, (SYMBOL *)NULL,
+                 &autodecls, &autotail);
 
         expect(T_SCOLON);
         }
@@ -2847,11 +2844,29 @@ decllist(SYMBOL *base, SYMBOL *defbase, SYMBOL *d, SYMBOL *s,
             error("Null declarator, expecting ident");
         else if ((n = dodecl(base->Sclass, d, s)) != NULL)
             {
-            z = ndefl(N_DATA, n);
-            if (*tail == NULL)                  /* Add parse result to tree */
-                *root = *tail = z;              /* Either as 1st node */
-            else
-                *tail = (*tail)->Nright = z;    /* or at end of current tree */
+            /* A fixed-size variably modified object has a runtime type
+            ** capture before its ordinary initialization. Static pointer
+            ** storage is still emitted with the function's static data. */
+            SYMBOL *obj = n->Nleft->Nid;
+            NODE **r = root, **t = tail;
+            if ((obj->Sclass == SC_AUTO || obj->Sclass == SC_RAUTO ||
+                 obj->Sclass == SC_ISTATIC) &&
+                !vla_array_v64y(obj->Stype) && vlacontains_v11(obj->Stype)) {
+                NODE *vz = ndeft(N_VLA,obj->Stype);
+                vz->Nid = obj;
+                z = ndefl(N_DATA,ndeflr(N_IZ,ndefident(obj),vz));
+                if (*tail == NULL) *root = z;
+                else (*tail)->Nright = z;
+                *tail = z;
+            }
+            if (obj->Sclass == SC_ISTATIC) {
+                r = &statdecls;
+                t = &stattail;
+            }
+            z = ndefl(N_DATA,n);
+            if (*t == NULL) *r = z;
+            else (*t)->Nright = z;
+            *t = z;
             }
         if (token != T_COMMA)
             break;
@@ -5547,9 +5562,20 @@ dodecl(int baseclass, SYMBOL *d, SYMBOL *s)
     ** variable length array type.  Pointer-to-VLA objects are not themselves
     ** VLAs, so reject only array objects whose derived array chain is variable.
     */
-    if (s->Stype->Tspec == TS_ARRAY && vlacontains_v11(s->Stype)
+    if (vla_array_v64y(s->Stype)
       && s->Sclass != SC_AUTO && s->Sclass != SC_RAUTO)
         error("Variable length array must have automatic storage duration");
+
+    /* Fixed-size block-scope objects may have variably modified types.
+    ** Bind their dimensions before parsing the initializer, so sizeof
+    ** and pointer arithmetic in it refer to the captured values. */
+    if ((s->Sclass == SC_AUTO || s->Sclass == SC_RAUTO ||
+         s->Sclass == SC_ISTATIC) &&
+        !vla_array_v64y(s->Stype) && vlacontains_v11(s->Stype)) {
+        vlamarkfn_v11();
+        vlabindtype_v11(s->Stype);
+        vla_declregion_v12();
+    }
 
     /* Parse initializer.
     ** At this point the symbol is guaranteed to have one of these classes:
@@ -5596,7 +5622,7 @@ dodecl(int baseclass, SYMBOL *d, SYMBOL *s)
 
     if (s->Sclass == SC_AUTO)
         {
-        if (s->Stype->Tspec == TS_ARRAY && vlacontains_v11(s->Stype))
+        if (vla_array_v64y(s->Stype))
             {
             NODE *vz;
             s->Svalue = -1;
