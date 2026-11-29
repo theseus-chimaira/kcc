@@ -3,10 +3,10 @@
 
 #include "cc.h"
 
-/* KIR2 - pointer-free typed parse-tree stream between KPARSE and KGEN. */
-#define KIR_MAGIC "KIR2"
+/* KIR3 - pointer-free typed parse-tree stream between KPARSE and KGEN. */
+#define KIR_MAGIC "KIR3"
 #define KIR_MAGIC_BYTES 4
-#define KIR_VERSION 2
+#define KIR_VERSION 3
 #define KIR_INT_CHUNKS 4
 #define KIR_MAX_RECORD_WORDS 512
 #define KIR_LOCAL_ID_FLAG ((unsigned INT)020000000000)
@@ -46,6 +46,7 @@ enum kir_extdef_field {
     KIR_EXT_STKGOTO,
     KIR_EXT_PARSELAB_START,
     KIR_EXT_PARSELAB_END,
+    KIR_EXT_FNSUMMARY_V63Q,
     KIR_EXT_REGID0,
     KIR_EXT_WORDS = KIR_EXT_REGID0 + KIR_EXT_REGIDS
 };

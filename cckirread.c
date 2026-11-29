@@ -1,7 +1,9 @@
-/* CCKIRREAD.C - KIR2 typed graph reader. */
+/* CCKIRREAD.C - KIR3 typed graph reader. */
 
 #include "cckir.h"
 #include "ccvla.h"
+#define FNSUM_CONSTANTS_ONLY_V63Q
+#include "ccfnsummary-v63q.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -163,7 +165,9 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
     INT *w = record;
     struct tref *tr=NULL; struct sref *sr=NULL; struct nref *nr=NULL;
     struct vtref *vr=NULL; struct voref *vo=NULL; unsigned nvo=0;
-    if(hn!=KIR_EXT_WORDS) return -1;
+    if (hn!=KIR_EXT_WORDS ||
+        (head[KIR_EXT_FNSUMMARY_V63Q] & ~(INT)FNSUM_MASK_V63Q))
+        return -1;
     /* Reuse the caller's record buffer.  Separate 512-word arrays in
      * kir_read_next() and readgraph() exceeded the native PDP-6 startup
      * stack during a nested KIR read.  Preserve only the graph header
@@ -290,6 +294,9 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
     }
     curfn = getsymid(curfnid);
     maxauto = unpackint(&head[KIR_EXT_MAXAUTO0]);
+    fndimodcalls = (int)(head[KIR_EXT_FNSUMMARY_V63Q] & FNSUM_COUNTS_V63Q);
+    fnsavescr = (head[KIR_EXT_FNSUMMARY_V63Q] &
+        (tgcpu <= TGCPU_KI ? FNSUM_EARLY_V63Q : FNSUM_LATE_V63Q)) != 0;
     fnabidirect = (char)head[KIR_EXT_ABIDIRECT];
     fnargkeepmask = (char)head[KIR_EXT_ARGKEEP];
     fnargdropmask = (char)head[KIR_EXT_ARGDROP];

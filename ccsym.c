@@ -543,7 +543,7 @@ syminit(void)
 #endif
 
 #if KCC_PHASE_GEN
-    /* KIR2 owns the module symbol root and KGEN never enters parser scopes.
+    /* KIR3 owns the module symbol root and KGEN never enters parser scopes.
     ** Avoid allocating two parser-only dummy SYMBOL nodes; kir_read_header()
     ** installs its static root before any graph or global symbols are read. */
     symbol = symtail = locsymbol = loctail = NULL;
@@ -555,7 +555,7 @@ syminit(void)
 #endif
 
     /* Clear out symbol hash table.  Split KGEN never lexes C source, so
-    ** pre-creating every language keyword is pure heap pressure there; KIR2
+    ** pre-creating every language keyword is pure heap pressure there; KIR3
     ** supplies the real module symbols explicitly.  The parser still needs
     ** the complete reserved-word set. */
     for (i = 0 ; i < MAXHSH ; i++)

@@ -1,7 +1,9 @@
-/* CCKIRWRITE.C - KIR2 typed graph writer. */
+/* CCKIRWRITE.C - KIR3 typed graph writer. */
 
 #include "cckir.h"
 #include "ccvla.h"
+#include "ccgen.h"
+#include "ccfnsummary-v63q.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -484,6 +486,7 @@ static int
 writegraph(FILE *fp, NODE *root)
 {
     struct kir_wgraph g; INT h[KIR_EXT_WORDS]; unsigned i;
+    INT summary = fn_summary_v63q(root);
     unsigned it = 0, is = 0, in = 0;
     const char *stage = "header";
     memset(&g, 0, sizeof(g));
@@ -518,6 +521,7 @@ writegraph(FILE *fp, NODE *root)
         freegraph(&g); return -1;
     }
     memset(h, 0, sizeof(h));
+    h[KIR_EXT_FNSUMMARY_V63Q] = summary;
     h[KIR_EXT_ROOT] = nodeid(&g, root);
     h[KIR_EXT_NTYPE] = g.nt;
     h[KIR_EXT_NSYM] = g.ns;
