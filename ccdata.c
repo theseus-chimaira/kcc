@@ -23,10 +23,12 @@ char fnargregs;
 **	should match the file version number.  This may have to be patched in
 **	after compilation.
 */
+#if !KCC_PHASE_PARSE
 int cvercode = 2;		/* Current C code version (for $$CVER) */
 int cverlib = 3;		/* Current C library version (for $$CVER) */
 int cverdist = 6;		/* Major KCC distrib version (info only) */
 int cverkcc = 620;		/* KCC.EXE file version (rev #) (info only) */
+#endif
 int stksz   = 010000;		/* Runtime Stack, default 4 K (8 pages) */
 
 /*
@@ -39,7 +41,9 @@ int clevkcc = 1;		/* Always default to ask for KCC extensions */
 int clevnocpp = 0;              /* FW 2A(45) default permit "//" comments */
 int asmdialect = ASM_GAS;	/* Default assembler output dialect */
 
+#if !KCC_PHASE_PARSE
 int tgsys = SWI_TGSYS;		/* Target System type (default to source) */
+#endif
 int tgcsize = TGSIZ_CHAR;		/* Target Char size in bits */
 int tgcpw = TGSIZ_WORD/TGSIZ_CHAR;	/* Target # Chars Per Word */
 int tgcmask = (1<<TGSIZ_CHAR)-1;	/* Target Char Mask */
@@ -66,9 +70,11 @@ int nihfsypaths = sizeof(ihfsypaths)/sizeof(ihfsypaths[0]);
 #endif
 
 char *libpath = SWI_LIBPATH;	/* Where to find -l library files */
+#if !KCC_PHASE_PARSE || DEBUG_KCC
 char *asmhfile = SWI_ASMHFILE;	/* User-specified asm hdr file loc */
 char *asmtfile = SWI_ASMTFILE;	/* Temp filename to use for #asm */
 				/* (this should disappear someday!) */
+#endif
 
 #ifdef	MULTI_SECTION
 /* Loader psect default specifications */

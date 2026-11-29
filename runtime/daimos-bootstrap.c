@@ -69,7 +69,9 @@ static struct kio_stream streams[KIO_STREAMS];
  * while the historical KCC sources expect conventional C strings.  Keep this
  * conversion in the bootstrap runtime so compiler sources and the kernel RUN
  * ABI remain independent. */
+#if !KCC_BOOT_PARSE_V63W
 static char kcc_argv_text[SYS_RUN_ARG_MAX][SYS_RUN_ARG_MAX_CHARS + 1U];
+#endif
 static char *kcc_argv[SYS_RUN_ARG_MAX + 1U];
 
 extern int main(int, char **);
@@ -82,28 +84,72 @@ kcc_native_start(int argc, kword_t **argv, kword_t **envp)
         unsigned int j;
         unsigned int word;
         unsigned int shift;
+#if KCC_BOOT_PARSE_V63W
+        unsigned int total = 0U;
+        char *text, *dst;
+        int result;
+#endif
 
         (void)envp;
         if (argc < 0 || (unsigned int)argc > SYS_RUN_ARG_MAX ||
             (argc != 0 && argv == 0))
                 return 126;
+#if KCC_BOOT_PARSE_V63W
+        /* Validate the entire input before allocating. The ABI bounds
+         * total to SYS_RUN_ARG_MAX * (SYS_RUN_ARG_MAX_CHARS + 1).
+         * Keep the fixed pointer vector: main may replace its entries,
+         * and the indirect-file code distinguishes static from heap argv.
+         */
         for (i = 0U; i < (unsigned int)argc; ++i) {
                 if (argv[i] == 0)
                         return 126;
                 count = (unsigned int)(argv[i][0] & 0777777UL);
                 if (count > SYS_RUN_ARG_MAX_CHARS)
                         return 126;
+                total += count + 1U;
+        }
+        text = total ? (char *)malloc(total) : 0;
+        if (total && text == 0)
+                return 126;
+        dst = text;
+#endif
+        for (i = 0U; i < (unsigned int)argc; ++i) {
+#if !KCC_BOOT_PARSE_V63W
+                if (argv[i] == 0)
+                        return 126;
+                count = (unsigned int)(argv[i][0] & 0777777UL);
+                if (count > SYS_RUN_ARG_MAX_CHARS)
+                        return 126;
+#else
+                count = (unsigned int)(argv[i][0] & 0777777UL);
+#endif
                 for (j = 0U; j < count; ++j) {
                         word = 1U + j / 6U;
                         shift = 30U - (j % 6U) * 6U;
+#if KCC_BOOT_PARSE_V63W
+                        dst[j] = (char)
+#else
                         kcc_argv_text[i][j] = (char)
+#endif
                             (((argv[i][word] >> shift) & 077UL) + 040UL);
                 }
+#if KCC_BOOT_PARSE_V63W
+                dst[count] = '\0';
+                kcc_argv[i] = dst;
+                dst += count + 1U;
+#else
                 kcc_argv_text[i][count] = '\0';
                 kcc_argv[i] = kcc_argv_text[i];
+#endif
         }
         kcc_argv[argc] = 0;
+#if KCC_BOOT_PARSE_V63W
+        result = main(argc, kcc_argv);
+        free(text);
+        return result;
+#else
         return main(argc, kcc_argv);
+#endif
 }
 
 static struct kio_stream *

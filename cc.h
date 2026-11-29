@@ -177,7 +177,7 @@ EXT int fnvla_v11,             /* current function contains a VLA */
 # define KCC_MLIST mlist
 #endif
 
-#if !KCC_PHASE_CORE
+#if !KCC_PHASE_CORE && !KCC_PHASE_PARSE
 EXT char creatime[30], comptime[30];   /* Time variables for mixed listing */
 EXT filename dspfname;	/* Mixed listing input file name -- KAR 8/90	   */
 EXT char *errbuf;		/* contains buffered err msgs (mlist)
@@ -306,6 +306,7 @@ extern int tgits;		/* ITS instruction/environment variant */
 #define TGARCH_KL0   7		/* Exact KL-10B, section 0 */
 #define TGARCH_KLX   8		/* Exact KL-10B, non-zero section */
 
+#if !KCC_PHASE_PARSE
 EXT struct {			/* Target CPU/SYS use-feature flags */
 	int mapdbl;		/*	Mach: Must map double format */
 	int dmovx;		/*	Mach: Has DMOVE/DMOVEM/DMOVN */
@@ -314,6 +315,7 @@ EXT struct {			/* Target CPU/SYS use-feature flags */
 	int fltr;		/*	Mach: Has FLTR */
 	int fpimm;		/*	Mach: Has FP immediate mode */
 } tgmachuse;
+#endif
 
 /* Constant variables and tables - not changed at any time */
 
@@ -358,9 +360,10 @@ EXT filename
 	inpfmodule,	/* Filename part of inpfname (no dir or ext)	*/
 	inpfsuf,	/* Suffix part of inpfname (after module & ext) */
 	outfname,	/* Assembler main output file:	module.FAI/MAC/MID */
-	debfname,	/* Debugging output file (parse tree):	module.DEB */
-	phofname,	/* Debugging output file (peephole):	module.PHO */
-	symfname;	/* Debugging output file (symtab):	module.SYM */
+	debfname;	/* Debugging output file (parse tree):	module.DEB */
+#if !KCC_PHASE_PARSE || DEBUG_KCC
+EXT filename phofname, symfname; /* Backend/symbol debug output files */
+#endif
 
 EXT FILE *in, *out, *fdeb, *fpho, *fsym;	/* STDIO file I/O pointers */
 

@@ -164,6 +164,18 @@ static int sourcebytewidth = 7;		/* FW 2A(47) */
  *	- Michael Snyder, CSI, 6/3/90
  */
 
+#if HOST_DAIMOS && KCC_PHASE_PARSE
+/* KPARSE consumes a cooked stream, not source or linker arguments. */
+static const _char7 *helpscreen =
+    "KPARSE [switches] token-file(s)\n"
+    "  -R=path  exact KIR output; default module.kir\n"
+    "  -n       disable optimization; -O=flags selects optimizers\n"
+    "  -P       language profile; -x=flags target; -m=gas dialect\n"
+    "  -g=nullptr  null pointer checks; -Nwords stack setting\n"
+    "  -w=level warnings; -s messages to stdout; -v=flags verbosity\n"
+    "  @file    indirect arguments\n"
+    "Use KCC for source compilation; -X=path -Y=path -Z are private chaining options.\n";
+#else
 static const _char7 *helpscreen = "\
 			CompuServe Inc. Columbus, Ohio, 1991\n\n\
 Syntax is: cc [switches] file[s]		  * indicates default.\n\
@@ -193,6 +205,7 @@ Syntax is: cc [switches] file[s]		  * indicates default.\n\
 -x=ch7	  default char size 7 bits	-x=base   portable base CPU.	-x=pdp10  target PDP-10 portable CPU.\n\
 -x=pdp6   target PDP-6 CPU.	-x=ki10   target KI-10 CPU.\n\
 -x=ka10+its target KA10 ITS variant.\n";
+#endif
 
 #if DEBUG_KCC	
 static const _char7 *debugscreen = "\n\
@@ -1335,6 +1348,11 @@ ctargcpu(char *s, int tune)
 static void
 settgcpu(int cpu)
 {
+#if KCC_PHASE_PARSE
+    /* KIR carries the CPU selection, not backend instruction flags. */
+    if (cpu <= 0)
+        tgcpu = TGCPU_KL0;
+#else
     tgmachuse.fltr = 1;		/* KA floating hardware is assumed present. */
     tgmachuse.fpimm = 1;	/* KA and later have FP immediate mode. */
     switch (cpu) {
@@ -1392,6 +1410,7 @@ settgcpu(int cpu)
 #endif
 	break;
     }
+#endif
 }
 
 /* CASMDIALECT - Set assembler output dialect.
