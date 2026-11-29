@@ -15,6 +15,13 @@
 
 #include "u.h"
 
+/* The parser uses cooked token input and binary KIR output, plus
+ * text @argument files. It has no seeking, pushback, bulk read or
+ * source-listing time consumers. Other phases retain the full runtime. */
+#ifndef KCC_BOOT_PARSE_V63W
+#define KCC_BOOT_PARSE_V63W 0
+#endif
+
 #define KIO_STREAMS 16
 #define KIO_BINARY  01U
 #define KIO_READ    02U
@@ -34,8 +41,10 @@ struct kio_stream {
         unsigned int field;
         unsigned int eof;
         unsigned int error;
+#if !KCC_BOOT_PARSE_V63W
         unsigned int pushed;
         int pushch;
+#endif
         unsigned int text_kind;
         unsigned int record_left;
         unsigned int record_newline;
@@ -269,12 +278,15 @@ fputs(const char *text, FILE *fp)
         return 0;
 }
 
+#if !KCC_BOOT_PARSE_V63W
 int
 puts(const char *text)
 {
         return fputs(text, stdout) == EOF || fputc('\n', stdout) == EOF ?
             EOF : 0;
 }
+
+#endif
 
 static int
 kio_read_word(struct kio_stream *s)
@@ -318,10 +330,12 @@ getc(FILE *fp)
         s = kio_stream(fp);
         if (s == 0 || (s->flags & KIO_READ) == 0U)
                 return EOF;
+#if !KCC_BOOT_PARSE_V63W
         if (s->pushed) {
                 s->pushed = 0U;
                 return s->pushch;
         }
+#endif
         if ((s->flags & KIO_BINARY) != 0U) {
                 if (s->field == 0U && !kio_read_word(s))
                         return EOF;
@@ -398,6 +412,7 @@ getc(FILE *fp)
         return (int)ch;
 }
 
+#if !KCC_BOOT_PARSE_V63W
 int
 ungetc(int ch, FILE *fp)
 {
@@ -465,6 +480,8 @@ rewind(FILE *fp)
         (void)fseek(fp, 0L, SEEK_SET);
 }
 
+#endif
+
 int
 feof(FILE *fp)
 {
@@ -479,6 +496,7 @@ ferror(FILE *fp)
         return s != 0 ? (int)s->error : 0;
 }
 
+#if !KCC_BOOT_PARSE_V63W
 void
 clearerr(FILE *fp)
 {
@@ -486,6 +504,8 @@ clearerr(FILE *fp)
         if (s != 0)
                 s->eof = s->error = 0U;
 }
+
+#endif
 
 static int
 fmt_put(FILE *fp, char **dst, int ch)
@@ -622,6 +642,7 @@ fprintf(FILE *fp, const char *fmt, ...)
         return rc;
 }
 
+#if !KCC_BOOT_PARSE_V63W
 int
 printf(const char *fmt, ...)
 {
@@ -633,6 +654,8 @@ printf(const char *fmt, ...)
         va_end(ap);
         return rc;
 }
+
+#endif
 
 int
 sprintf(char *dst, const char *fmt, ...)
@@ -648,6 +671,7 @@ sprintf(char *dst, const char *fmt, ...)
         return rc;
 }
 
+#if !KCC_BOOT_PARSE_V63W
 char *
 ctime(long *tp)
 {
@@ -688,3 +712,4 @@ clock(void)
 {
         return 0L;
 }
+#endif

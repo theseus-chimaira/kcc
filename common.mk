@@ -24,6 +24,8 @@ NATIVE_DAIMOS_SYSCALL_OBJ = $(NATIVE_DAIMOS_LIBC_DIR)/syscall.dobj
 NATIVE_LINK_RUNTIME = $(NATIVE_RUNTIME_DIR)/crt0.dobj
 NATIVE_LINK_RUNTIME += $(NATIVE_RUNTIME_DIR)/daimos-bootstrap.dobj \
     $(NATIVE_DAIMOS_SYSCALL_OBJ) $(NATIVE_RUNTIME_DIR)/syscall-helpers.dobj
+# KPARSE links only the bootstrap entry points it actually needs.
+NATIVE_PARSE_RUNTIME = $(NATIVE_LINK_RUNTIME:$(NATIVE_RUNTIME_DIR)/daimos-bootstrap.dobj=$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-parse-v63w.dobj)
 NATIVE_KCPP_DXR = $(NATIVE_BUILD_DIR)/KCPP.dxr
 NATIVE_KPARSE_DXR = $(NATIVE_BUILD_DIR)/KPARSE.dxr
 NATIVE_KGEN_DXR = $(NATIVE_BUILD_DIR)/KGEN.dxr

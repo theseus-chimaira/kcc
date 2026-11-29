@@ -23,6 +23,7 @@ install-native: native
 	$(INSTALL) -d $(NATIVE_BOOTSTRAP_DIR)/runtime $(NATIVE_BOOTSTRAP_DIR)/daimos-libc/libc
 	$(INSTALL) -m 444 $(NATIVE_RUNTIME_DIR)/crt0.dobj $(NATIVE_BOOTSTRAP_DIR)/runtime/crt0-v1.dobj
 	$(INSTALL) -m 444 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap.dobj $(NATIVE_BOOTSTRAP_DIR)/runtime/daimos-bootstrap-v1.dobj
+	$(INSTALL) -m 444 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-parse-v63w.dobj $(NATIVE_BOOTSTRAP_DIR)/runtime/daimos-bootstrap-parse-v63w.dobj
 	$(INSTALL) -m 444 $(NATIVE_RUNTIME_DIR)/syscall-helpers.dobj $(NATIVE_BOOTSTRAP_DIR)/runtime/syscall-helpers-v1.dobj
 	$(INSTALL) -m 444 $(NATIVE_FP36_ARCHIVE) $(NATIVE_BOOTSTRAP_DIR)/runtime/fp36-conversions-v1750.a
 	$(INSTALL) -m 444 $(NATIVE_DAIMOS_SYSCALL_OBJ) $(NATIVE_BOOTSTRAP_DIR)/daimos-libc/libc/syscall.dobj
@@ -48,6 +49,14 @@ $(NATIVE_RUNTIME_DIR)/daimos-bootstrap.s: runtime/daimos-bootstrap.c $(KCC)
 		$(DAIMOS_CPP_INCLUDES) -S $< -o $@
 
 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap.dobj: $(NATIVE_RUNTIME_DIR)/daimos-bootstrap.s
+	$(PDP10_DAS) -F -C -O $@ $<
+
+$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-parse-v63w.s: runtime/daimos-bootstrap.c $(KCC)
+	mkdir -p $(NATIVE_RUNTIME_DIR) && \
+	$(COMPILE_NATIVE) -DKCC_BOOT_PARSE_V63W=1 \
+		$(DAIMOS_CPP_INCLUDES) -S $< -o $@
+
+$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-parse-v63w.dobj: $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-parse-v63w.s
 	$(PDP10_DAS) -F -C -O $@ $<
 
 $(NATIVE_RUNTIME_DIR)/daimos-driver.s: runtime/daimos-driver.c $(KCC)
@@ -117,7 +126,7 @@ $(NATIVE_KCPP_DXR): $(NATIVE_LINK_RUNTIME) $(NATIVE_KCPP_OBJS) $(NATIVE_DAIMOS_L
 	@$(PDP10_DLINK) --daimos-uuo-relax -b 020 -o $@ -M $(NATIVE_BUILD_DIR)/KCPP.map \
 		$^
 
-$(NATIVE_KPARSE_DXR): $(NATIVE_LINK_RUNTIME) $(NATIVE_KPARSE_OBJS) $(NATIVE_FP36_ARCHIVE) $(NATIVE_DAIMOS_LIBC)
+$(NATIVE_KPARSE_DXR): $(NATIVE_PARSE_RUNTIME) $(NATIVE_KPARSE_OBJS) $(NATIVE_FP36_ARCHIVE) $(NATIVE_DAIMOS_LIBC)
 	@echo "LINK $@"
 	@$(PDP10_DLINK) --daimos-uuo-relax -b 020 -o $@ -M $(NATIVE_BUILD_DIR)/KPARSE.map \
 		$^
