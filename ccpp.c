@@ -11,6 +11,7 @@
 #include "cc.h"
 #include "ccsrc.h"
 #include "ccchar.h"
+#include "ccescape-v64b.h"
 #include "cclex.h"
 #include "ccphase.h"
 #include <time.h>	/* Needed for __DATE__ and __TIME__ */
@@ -5562,18 +5563,11 @@ ppifchar(char *s, int *bad)
 	if (*s != '\\') {
 	    c = (unsigned char)*s++;
 	} else {
-	    ++s;
-	    switch (*s) {
-	    case 'a': c = '\a'; ++s; break;
-	    case 'b': c = '\b'; ++s; break;
-	    case 'f': c = '\f'; ++s; break;
-	    case 'n': c = '\n'; ++s; break;
-	    case 'r': c = '\r'; ++s; break;
-	    case 't': c = '\t'; ++s; break;
-	    case 'v': c = '\v'; ++s; break;
-	    case '\\': c = '\\'; ++s; break;
-	    case '\'': c = '\''; ++s; break;
-	    case '\"': c = '\"'; ++s; break;
+            int simple = simple_escape_v64b(*++s);
+            if (simple >= 0) {
+                c = (unsigned int)simple;
+                ++s;
+            } else switch (*s) {
 	    case 'x':
 		c = 0;
 		++s;

@@ -10,6 +10,7 @@
 
 #include "cc.h"
 #include "ccchar.h"
+#include "ccescape-v64b.h"
 #include "ccphase.h"
 #if !KCC_PHASE_CORELIKE
 #include "ccfloatlit-v63k.h"
@@ -1027,52 +1028,12 @@ cchar (char **acp, int wide)
 
     if (c == '\\')
 	{
-	switch (*++cp)	/* If escape char, handle it */
-	    {
-	    case 'a':
-		c = 07;
-		break;	/* ANSI alert - map into BEL */
-
-	    case 'b':
-		c = '\b';
-		break;
-
-	    case 'f':
-		c = '\f';
-		break;
-
-	    case 'n':
-		c = '\n';
-		break;
-
-	    case 'r':
-		c = '\r';
-		break;
-
-	    case 't':
-		c = '\t';
-		break;
-
-	    case 'v':
-		c = '\v';
-		break;
-
-	    case '\'':
-		c = '\'';
-		break;
-
-	    case '"':
-		c = '\"';
-		break;
-
-	    case '\\':
-		c = '\\';
-		break;
-
-	    case '?':
-		c = '?';
-		break;	/* To avoid trigraphs */
-
+        int simple = simple_escape_v64b(*++cp);
+        if (simple >= 0) {
+            *acp = cp + 1;
+            return simple;
+        }
+        switch (*cp) {
             case 'u':
             case 'U':
                 if (wide) {
