@@ -113,6 +113,10 @@ main(int argc, char **argv)
         if (kind == KIR_REC_EXTDEF) {
             nodeinit();
             gencode(root);
+            {
+                extern void kpcode_scope_end_v64s(void);
+                kpcode_scope_end_v64s();
+            }
             kir_free_graph(root);
             continue;
         }

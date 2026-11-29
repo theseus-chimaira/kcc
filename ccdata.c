@@ -109,11 +109,13 @@ TYPE *types = NULL;	/* 2/92 non-NULL iff -g=debug */
 /* KPARSE has no PCODE consumer; KOPT has no register allocator. */
 #if !KCC_PHASE_PARSE
 	/* Output string table of PDP-10 pseudo-ops, indexed by P_ vals */
+#if !KCC_PHASE_GEN || DEBUG_KCC
 char *popostr[] = {
 #define opcode(iname,oname,f,a,b,c,d) oname,
 #include "cccode.h"
 #undef opcode
 };
+#endif
 	/* Flag table for PDP-10 pseudo-ops, indexed by P_ vals */
 char popflg[] = {
 #define opcode(iname,oname,f,a,b,c,d) f,
@@ -200,7 +202,7 @@ TOKEN tok[] = {
 #define testcat(a) 'a'
 #define OLDPP ('X' == testcat(X))	/* TRUE if using old PP */
 
-/* Only diagnostics need token names in the non-debug parser. Store
+/* Only diagnostics need token names in non-debug split phases. Store
 ** them consecutively, avoiding a word-sized pointer per token and
 ** per-string alignment. The occasional diagnostic can walk the table. */
 #if (KCC_PHASE_PARSE || KCC_PHASE_GEN || KCC_PHASE_OPT) && !DEBUG_KCC

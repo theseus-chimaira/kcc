@@ -9,12 +9,8 @@
 
 extern int foldtrna(PCODE *);
 
-struct kp_symmap {
-    SYMBOL *sym;
-    unsigned int id;
-};
-
-static struct kp_symmap *symmap;
+/* IDs are the one-based indices in this graph-local pointer vector. */
+static SYMBOL **symmap;
 static unsigned int nsymmap;
 static unsigned int capsymmap;
 static int kpseg;
@@ -63,25 +59,26 @@ write_string(unsigned int kind, const INT *prefix, unsigned int nprefix,
 static unsigned int
 symid_raw(SYMBOL *s)
 {
-    struct kp_symmap *p;
+    SYMBOL **p;
     unsigned int i, cap;
 
     if (s == NULL)
         return 0;
     for (i = 0; i < nsymmap; ++i)
-        if (symmap[i].sym == s)
-            return symmap[i].id;
+        if (symmap[i] == s)
+            return i+1U;
+    if (nsymmap >= 0777777U)
+        efatal("Too many KPCODED symbols in one definition");
     if (nsymmap == capsymmap) {
         cap = capsymmap != 0U ? capsymmap * 2U : 64U;
-        p = (struct kp_symmap *)realloc((char *)symmap,
-            cap * sizeof(struct kp_symmap));
+        p = (SYMBOL **)realloc((char *)symmap,
+            cap * sizeof(*p));
         if (p == NULL)
             efatal("Out of memory for KPCODED symbol map");
         symmap = p;
         capsymmap = cap;
     }
-    symmap[nsymmap].sym = s;
-    symmap[nsymmap].id = nsymmap + 1U;
+    symmap[nsymmap] = s;
     ++nsymmap;
     return nsymmap;
 }
@@ -152,6 +149,17 @@ outinit(void)
         jerr("Cannot write KPCODED module header");
     kpseg = 1;
     _word_cnt = 0;
+}
+
+/* All emitted operations for this external definition have been
+** flushed. Drop its pointer identities before KIR frees the graph.
+** The consumer also releases the corresponding symbol objects.
+** Keep the vector capacity for the next definition. */
+void
+kpcode_scope_end_v64s(void)
+{
+    nsymmap = 0;
+    write_words(KPCODE_REC_SYMSCOPE_V64S, NULL, 0);
 }
 
 void

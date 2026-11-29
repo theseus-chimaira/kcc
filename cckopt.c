@@ -23,7 +23,7 @@ extern int outflt(int, INT *, int), codeseg(void), dataseg(void), bssseg(void),
 char mainname[FNAMESIZE];
 
 static SYMBOL **idtab;
-static unsigned int idcap;
+static unsigned int idcap, idused;
 static SYMBOL rootsym;
 static SYMBOL *globaltail;
 
@@ -37,8 +37,8 @@ ensure_id(unsigned int id)
     SYMBOL **p;
     unsigned int cap, i;
 
-    if (id == 0U)
-        return 0;
+    if (id == 0U || id > 0777777U)
+        return -1;
     if (id < idcap && idtab[id] != NULL)
         return 0;
     if (id >= idcap) {
@@ -53,6 +53,7 @@ ensure_id(unsigned int id)
         idtab = p;
         idcap = cap;
     }
+    if (id > idused) idused = id;
     if (idtab[id] == NULL) {
         idtab[id] = (SYMBOL *)calloc(1, sizeof(SYMBOL));
         if (idtab[id] == NULL)
@@ -62,13 +63,22 @@ ensure_id(unsigned int id)
 }
 
 static SYMBOL *
-getsym(unsigned int id)
+getsym(unsigned INT id)
 {
-    if (id == 0U)
-        return NULL;
-    if (ensure_id(id) != 0)
-        return NULL;
-    return idtab[id];
+    return id && id <= idused ? idtab[id] : NULL;
+}
+
+/* No output instruction or global-declaration list may retain these
+** pointers at an external-definition boundary. */
+static void
+release_symbols_v64s(void)
+{
+    unsigned int i;
+    for (i = 1; i <= idused; ++i) {
+        free(idtab[i]);
+        idtab[i] = NULL;
+    }
+    idused = 0;
 }
 
 static int
@@ -78,11 +88,12 @@ apply_symbol(const INT *w, unsigned int n)
     SYMBOL *next, *prev, *related;
     unsigned int id;
 
-    if (n < 8U || w[0] <= 0)
+    if (n < 8U || w[0] <= 0 || w[0] > 0777777U)
         return -1;
     id = (unsigned int)w[0];
-    s = getsym(id);
-    if (s == NULL || kpcode_decode_symbol(w, n, &tmp) != 0)
+    if (ensure_id(id) != 0) return -1;
+    s = idtab[id];
+    if (kpcode_decode_symbol(w, n, &tmp) != 0)
         return -1;
     next = s->Snext;
     prev = s->Sprev;
@@ -248,14 +259,21 @@ replay(FILE *fp)
             break;
         case KPCODE_REC_SYMBOL_LINK:
             if (n != 2U || w[0] <= 0 || w[1] <= 0) return -1;
-            sym = getsym((unsigned int)w[0]);
+            sym = getsym((unsigned INT)w[0]);
             if (sym == NULL) return -1;
-            sym->Ssym = getsym((unsigned int)w[1]);
+            sym->Ssym = getsym((unsigned INT)w[1]);
             if (sym->Ssym == NULL) return -1;
+            break;
+        case KPCODE_REC_SYMSCOPE_V64S:
+            if (n || globaltail != &rootsym ||
+                init_depth_v64q || init_width_v64q)
+                return -1;
+            release_symbols_v64s();
+            init_loc_v64q = 0;
             break;
         case KPCODE_REC_GLOBAL_SYMBOL:
             if (n != 1U || w[0] <= 0) return -1;
-            sym = getsym((unsigned int)w[0]);
+            sym = getsym((unsigned INT)w[0]);
             if (sym == NULL) return -1;
             if (sym->Sprev == NULL && sym != symbol) {
                 sym->Sprev = globaltail;
@@ -266,7 +284,7 @@ replay(FILE *fp)
         case KPCODE_REC_PCODE:
             if (n != KPCODE_PCODE_WORDS) return -1;
             sym = w[KPCODE_PCODE_SYMID] != 0
-                ? getsym((unsigned int)w[KPCODE_PCODE_SYMID]) : NULL;
+                ? getsym((unsigned INT)w[KPCODE_PCODE_SYMID]) : NULL;
             if (w[KPCODE_PCODE_SYMID] != 0 && sym == NULL) return -1;
             if (kpcode_decode_pcode(w, n, &p, sym) != 0) return -1;
             if (active) {
@@ -296,8 +314,8 @@ replay(FILE *fp)
             if ((n != 3U && n != 5U) || w[0] <= 0 || w[1] <= 0)
                 return -1;
             {
-                SYMBOL *left = getsym((unsigned int)w[0]);
-                SYMBOL *right = getsym((unsigned int)w[1]);
+                SYMBOL *left = getsym((unsigned INT)w[0]);
+                SYMBOL *right = getsym((unsigned INT)w[1]);
                 if (!left || !right) return -1;
                 if (n == 3U) {
                     if (w[2] < 0 || w[2] > TGSIZ_LONGLONG ||
@@ -317,20 +335,20 @@ replay(FILE *fp)
                 return -1;
             break;
         case KPCODE_REC_OUTLAB:
-            if (n != 1U || (sym = getsym((unsigned int)w[0])) == NULL) return -1;
+            if (n != 1U || (sym = getsym((unsigned INT)w[0])) == NULL) return -1;
             outlab(sym);
             break;
         case KPCODE_REC_OUTMIDEF:
-            if (n != 1U || (sym = getsym((unsigned int)w[0])) == NULL) return -1;
+            if (n != 1U || (sym = getsym((unsigned INT)w[0])) == NULL) return -1;
             outmidef(sym);
             break;
         case KPCODE_REC_OUTMIREF:
-            if (n != 1U || (sym = getsym((unsigned int)w[0])) == NULL) return -1;
+            if (n != 1U || (sym = getsym((unsigned INT)w[0])) == NULL) return -1;
             outmiref(sym);
             break;
         case KPCODE_REC_OUTPTR:
             if (n != 3U) return -1;
-            sym = w[0] != 0 ? getsym((unsigned int)w[0]) : NULL;
+            sym = w[0] != 0 ? getsym((unsigned INT)w[0]) : NULL;
             if (w[0] != 0 && sym == NULL) return -1;
             outptr(sym, (int)w[1], w[2]);
             break;
@@ -435,6 +453,8 @@ main(int argc, char **argv)
     outmsgs = stderr;
     rc = replay(infile);
     if (init_layout_done_v64q() != 0) rc = -1;
+    release_symbols_v64s();
+    free(idtab);
     fclose(infile);
     fclose(out);
 #if HOST_DAIMOS

@@ -1606,6 +1606,10 @@ module_loop:
 	if (kind == KIR_REC_EXTDEF) {
 	    nodeinit();
 	    gencode(n);
+	    {
+	        extern void kpcode_scope_end_v64s(void);
+	        kpcode_scope_end_v64s();
+	    }
 	    kir_free_graph(n);
 	    continue;
 	}
