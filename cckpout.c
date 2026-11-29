@@ -242,6 +242,17 @@ kpcode_initdiff_v63c(SYMBOL *left, SYMBOL *right, int shift)
 }
 
 void
+kpcode_scalar_diff_v64w(SYMBOL *left, SYMBOL *right, int bits, int flags)
+{
+    INT rec[4];
+    rec[0] = (INT)emit_symbol(left);
+    rec[1] = (INT)emit_symbol(right);
+    rec[2] = bits;
+    rec[3] = flags;
+    write_words(KPCODE_REC_INITDIFF_V63C, rec, 4);
+}
+
+void
 kpcode_initdiff_run_v63g(SYMBOL *left, SYMBOL *right, int state, int bits)
 {
     INT rec[5];

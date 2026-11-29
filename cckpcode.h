@@ -22,7 +22,8 @@
 /* v18 adds ABI tail reloads. */
 /* v19 streams initializer layout events instead of producer cursor state. */
 /* v20 bounds symbol identities to one external definition. */
-#define KPCODE_VERSION 20
+/* v21 emits complete pointer words and scalar initializer differences. */
+#define KPCODE_VERSION 21
 #define KPCODE_INT_CHUNKS 4
 #define KPCODE_WORD_MASK ((unsigned INT)0777777777777)
 

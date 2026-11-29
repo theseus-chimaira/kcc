@@ -2212,6 +2212,7 @@ code14(int op, struct vreg * vr, int addr)
 					(SYMBOL *)NULL, (INT) addr, 0);
 }
 
+#if !defined(__COMPILER_KCC__) || !KCC_PHASE_GEN || DEBUG_KCC
 /* CODE15 - Generates op with indirect indexed local label
 **	OP @lab+offset(idx)
 **
@@ -2258,6 +2259,7 @@ code17(INT value)
 #endif
 }
 
+#endif
 /* CODESTR - Generate "code" consisting of a direct user-specified
 **	assembly language string.  This implements the asm() construction.
 */

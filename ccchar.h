@@ -94,6 +94,7 @@ extern int (torad50)(char c);
 #if !KCC_PHASE_PARSE
 /*Convert to SIXBIT*/
 int (tosixbit)(char c)  { return ((((c)&0100) ? (c)|040 : (c)&~040)&077); }
+#if !defined(__COMPILER_KCC__) || !HOST_DAIMOS || (!KCC_PHASE_GEN && !KCC_PHASE_OPT) || DEBUG_KCC
 int (fromrad50)(char c) { return (((c) ==  0)? 0 : ((c) <= 10)? (c) + 057 :   
 	((c) <= 36) ? (c) + 066 :   ((c) == 37) ? '.' :   
 	((c) == 38) ? '$' :   ((c) == 39) ? '%' : 0); }
@@ -103,6 +104,7 @@ int (torad50)(char c)  { return (((c) ==  0) ? 0 : ((c) == '_')  ? 37 :
 	((c) >= '0' && (c) <= '9') ? (c)-057 : (((c) = toupper(c)) <= 'Z' && 
 	(c) >= 'A') ? (c)-066 : 0); }
 
+#endif
 #endif
 
 int ctftab[] = {
@@ -239,6 +241,7 @@ int ctftab[] = {
 
 /* CHR2IN - Implements TOINT(c) facility. */
 
+#if !defined(__COMPILER_KCC__) || (!KCC_PHASE_GEN && !KCC_PHASE_OPT) || DEBUG_KCC
 int
 chr2in(char c)
 {
@@ -247,6 +250,8 @@ chr2in(char c)
 	return (isupper(c) ? (c - ('A'-10)) : (c - ('a'-10)));
     return -1;
 }
+
+#endif
 
 #if 0
 /* CHR2LO - Implements TOLOWER(c) facility */

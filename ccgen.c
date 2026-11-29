@@ -765,38 +765,28 @@ gizconst(NODE *e)
     NODE *diff = labeldiff_v61o(e);
 
     if (diff) {
-        int bits = tbitsize(e->Ntype);
-        /* Match standalone byte scalars' right-justified native slot.
-        ** Word integers are emitted directly. */
-        if (tisbyte(e->Ntype)) {
-            int pad = TGSIZ_WORD % bits;
-            bytbeg(bits);
-            outbyte(0, TGSIZ_WORD - bits - pad);
-            outdiffbits_v61o(diff, bits);
-            if (pad) outbyte(0, pad);
-            bytend();
-        } else {
-            outstr(asmdialect == ASM_GAS ? "\t.word " : "\t");
-            outdiff_v61o(diff, 0);
-            if (bits < TGSIZ_WORD && tisunsign(e->Ntype)) {
-                outstr("&");
-                outnum(((unsigned INT)1 << bits) - 1);
-            }
-            outnl();
-            init_event_v64q(INIT_LAYOUT_ADVANCE_V64Q, 0, 1);
-        }
+        SYMBOL *left=diff->Nleft->Nxfsym;
+        SYMBOL *right=diff->Nright->Nxfsym;
+        int bits=tbitsize(e->Ntype);
+        int flags=(tisbyte(e->Ntype)?1:0) | (tisunsign(e->Ntype)?2:0);
+#if KCC_PHASE_GEN
+        extern void kpcode_scalar_diff_v64w(SYMBOL *, SYMBOL *, int, int);
+        kpcode_scalar_diff_v64w(left,right,bits,flags);
+#else
+        if (init_scalar_diff_v64w(left,right,bits,flags)!=0)
+            jerr("Cannot emit initializer scalar difference");
+#endif
         return CT_CON;
     }
 
     switch(e->Nop) {
 
 	case N_ICONST:
-	    if (tisbyte(e->Ntype)) {	/* Special handling for byte vals */
-		res = e->Niconst & ((1<<tbitsize(e->Ntype))-1);	/* Mask off */
-		res <<= (TGSIZ_WORD % tbitsize(e->Ntype));	/* Shift */
-		outval(res);
-		return CT_CON;
-	    }
+            if (tisbyte(e->Ntype)) {
+                init_event_v64q(INIT_LAYOUT_SCALAR_V64W,
+                    tbitsize(e->Ntype),e->Niconst);
+                return CT_CON;
+            }
 	    if (tisdimode(e->Ntype))
 		{
 		INT hi, lo;
@@ -855,13 +845,12 @@ gizconst(NODE *e)
 		pv.pv_id = NULL;		/* Initialize arg struct */
 		pv.pv_off = pv.pv_bsize = 0;
 		if ((res = gizptr(e)) != 0) {	/* Fill in the struct */
-		    /* Won, output pointer word. */
-		    outstr("\t");			/* Won, output it. */
-		    if (asmdialect == ASM_GAS)
-			outstr(".word ");
-		    outptr(pv.pv_id, pv.pv_bsize, pv.pv_off);
-		    outnl();
-		    init_event_v64q(INIT_LAYOUT_ADVANCE_V64Q, 0, 1);
+#if KCC_PHASE_GEN
+                    outptr(pv.pv_id, pv.pv_bsize, pv.pv_off);
+#else
+                    if (init_pointer_v64w(pv.pv_id,pv.pv_bsize,pv.pv_off)!=0)
+                        jerr("Cannot emit initializer pointer");
+#endif
 		    return res;
 		}
 	    }
@@ -869,6 +858,21 @@ gizconst(NODE *e)
     return CT_NOTCON;		/* Must generate instructions */
 }
 
+/* Only external/static objects have a link-time address. */
+static int
+gizstatic_v64w(SYMBOL *s)
+{
+    switch (s->Sclass) {
+    case SC_XEXTREF: case SC_EXLINK:
+    case SC_EXTDEF: case SC_EXTREF:
+    case SC_INTDEF: case SC_INTREF:
+    case SC_INLINK: case SC_ISTATIC:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
 /* GIZPTR - auxiliary for GIZCONST */
 static int
 gizptr(NODE *n)
@@ -1065,16 +1069,10 @@ gizptr(NODE *n)
 			return CT_NOTCON;
 		    switch (n->Nleft->Nleft->Nop) {
 			case Q_IDENT:
-			    switch (n->Nleft->Nleft->Nid->Sclass) {
-				case SC_XEXTREF: case SC_EXLINK:
-				case SC_EXTDEF: case SC_EXTREF:
-				case SC_INTDEF: case SC_INTREF:
-				case SC_INLINK: case SC_ISTATIC:
-				    pv.pv_id = n->Nleft->Nleft->Nid;
-				    goto dostruct; /* Good address of object */
-				default:
-				    ;	/* do nothing */
-			    }
+                            if (gizstatic_v64w(n->Nleft->Nleft->Nid)) {
+                                pv.pv_id = n->Nleft->Nleft->Nid;
+                                goto dostruct;
+                            }
 			    break;
 			case N_PTR:
 			    if (gizptr(n->Nleft->Nleft->Nleft) == CT_ADDR)
@@ -1142,12 +1140,8 @@ gizptr(NODE *n)
 			/* Needn't test type since parser checks it while
 			** parsing "&" to verify not function or array.
 			*/
-		    switch (n->Nleft->Nid->Sclass) {
-			case SC_XEXTREF: case SC_EXLINK:
-			case SC_EXTDEF: case SC_EXTREF:
-			case SC_INTDEF: case SC_INTREF:
-			case SC_INLINK: case SC_ISTATIC:
-			    pv.pv_id = n->Nleft->Nid;	/* Remember ident */
+                    if (gizstatic_v64w(n->Nleft->Nid)) {
+                        pv.pv_id = n->Nleft->Nid;	/* Remember ident */
                             if (n->Nleft->Ntype->Tspec == TS_VOID) {
                                 /* External linker symbol: first C byte. */
                                 pv.pv_bsize = TGSIZ_CHAR;
@@ -1157,10 +1151,8 @@ gizptr(NODE *n)
 				pv.pv_bsize = (int) tbitsize(n->Nleft->Ntype);
 				pv.pv_off = (TGSIZ_WORD/pv.pv_bsize) - 1;
 			    }
-			    return CT_ADDR;	/* Good address of object */
-		    default:
-			;	/* do nothing */
-		    }
+			    return CT_ADDR;
+                    }
 		    return CT_NOTCON;		/* Bad storage class */
 	    default:
 	        ;	/* do nothing */

@@ -301,7 +301,7 @@ replay(FILE *fp)
             break;
         case KPCODE_REC_INIT_V63C:
             if (n != 3 + KPCODE_INT_CHUNKS ||
-                w[0] < 1 || w[0] > INIT_LAYOUT_STRING_V64Q ||
+                w[0] < 1 || w[0] > INIT_LAYOUT_SCALAR_V64W ||
                 w[1] || w[2] < 0 || w[2] > 0777777L*TGSIZ_WORD)
                 return -1;
             for (i = 3; i < 3 + KPCODE_INT_CHUNKS; ++i)
@@ -311,7 +311,7 @@ replay(FILE *fp)
                 return -1;
             break;
         case KPCODE_REC_INITDIFF_V63C:
-            if ((n != 3U && n != 5U) || w[0] <= 0 || w[1] <= 0)
+            if ((n != 3U && n != 4U && n != 5U) || w[0] <= 0 || w[1] <= 0)
                 return -1;
             {
                 SYMBOL *left = getsym((unsigned INT)w[0]);
@@ -320,6 +320,10 @@ replay(FILE *fp)
                 if (n == 3U) {
                     if (w[2] < 0 || w[2] > TGSIZ_LONGLONG ||
                         init_diff_v63c(left, right, (int)w[2]) != 0)
+                        return -1;
+                } else if (n == 4U) {
+                    if (w[2]<1 || w[2]>TGSIZ_WORD || w[3]<0 || w[3]>3 ||
+                        init_scalar_diff_v64w(left,right,(int)w[2],(int)w[3])!=0)
                         return -1;
                 } else if (w[2] ||
                            w[3] < 1 || w[3] > TGSIZ_WORD || w[4] ||
@@ -350,7 +354,9 @@ replay(FILE *fp)
             if (n != 3U) return -1;
             sym = w[0] != 0 ? getsym((unsigned INT)w[0]) : NULL;
             if (w[0] != 0 && sym == NULL) return -1;
-            outptr(sym, (int)w[1], w[2]);
+            if (w[1]<0 || w[1]>TGSIZ_WORD ||
+                init_pointer_v64w(sym,(int)w[1],w[2])!=0)
+                return -1;
             break;
         case KPCODE_REC_OUTID:
         case KPCODE_REC_TEXT:

@@ -1204,6 +1204,7 @@ convvoidptr(struct node * n)
 **	expressions already crunched through binary conversions.
 **	(thus they have no qualifiers on their types)
 */
+#if !defined(__COMPILER_KCC__) || !KCC_PHASE_GEN || DEBUG_KCC
 NODE *
 convnullcomb(struct node * n)
 {
@@ -1230,6 +1231,8 @@ convisnull(struct node * n)
     else return 0;
     return 1;
 }
+
+#endif
 
 /* NISNULL - Given POINTER TO a node pointer, evaluates that node
 **	to determine if it is a null pointer constant.  Updates the pointer

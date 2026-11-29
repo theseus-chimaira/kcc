@@ -1546,6 +1546,7 @@ ridlsym(struct symbol * prevptr)
  * linker namespace to collide in, so do not build mapped names or maintain
  * the historical collision table in the native compiler.
  */
+#if !defined(__COMPILER_KCC__) || !KCC_PHASE_GEN || DEBUG_KCC
 int
 mapextsym(SYMBOL *s)
 {
@@ -1558,6 +1559,8 @@ mapintsym(SYMBOL *s)
 {
     (void)s;
 }
+
+#endif
 
 #else /* !HOST_DAIMOS */
 
@@ -2272,12 +2275,14 @@ findutype(struct type * t)
 /* FINDQTYPE - Find or create the qualified version of a given type.
 **	The given qualifier flags are added into any that already exist.
 */
+#if !defined(__COMPILER_KCC__) || !KCC_PHASE_GEN || DEBUG_KCC
 TYPE *
 findqtype(struct type * t, INT quals)
 {
     return findctype(t->Tspec, t->Tflag|(quals & TF_QUALS),
 			t->Tsize, t->Tsubt);
 }
+#endif
 
 /* FINDFTYPE - Find or create a function type.
 **	Tspec is always set to TS_FUNCT and flags to 0.

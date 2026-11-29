@@ -222,6 +222,59 @@ init_member_v64q(INT off, int bits, struct init_frame_v64q *f)
 /* Return failure on malformed layout events, including mismatched
 ** nesting. All state is per output module and the stack grows only
 ** with aggregate nesting, never with the number of array elements. */
+/* A finalized pointer is one complete word, never a partial BYTE.
+** The producer retains constant-expression classification and symbols. */
+static int
+init_pointer_v64w(SYMBOL *sym, int size, INT offset)
+{
+    extern void outptr(SYMBOL *, int, INT);
+
+    if (init_width_v64q || size < 0 || size > TGSIZ_WORD)
+        return -1;
+    outstr(asmdialect == ASM_GAS ? "\t.word " : "\t");
+    outptr(sym, size, offset);
+    outnl();
+    ++init_loc_v64q;
+    return ferror(out) ? -1 : 0;
+}
+
+/* Standalone label difference, including native byte slot alignment
+** and the optional exact-width unsigned mask. Size is the C value
+** width, not an assembler byte prefix or a pointer representation. */
+static int
+init_scalar_diff_v64w(SYMBOL *left, SYMBOL *right, int bits, int flags)
+{
+    int pad, prefix;
+
+    if (!left || !right || init_width_v64q || bits < 1 ||
+        bits > TGSIZ_WORD || flags < 0 || flags > 3 ||
+        ((flags & 1) && bits >= TGSIZ_WORD))
+        return -1;
+    if (flags & 1) {
+        pad = TGSIZ_WORD % bits;
+        prefix = TGSIZ_WORD-bits-pad;
+        init_begin_v64q(bits);
+        if (prefix && init_byte_v64q(INIT_BYTE_V63C,prefix,0)!=0)
+            return -1;
+        if (init_run_v64q(bits,0,left,right)!=0)
+            return -1;
+        if (pad && init_byte_v64q(INIT_BYTE_V63C,pad,0)!=0)
+            return -1;
+        init_end_v64q();
+    } else {
+        outstr(asmdialect == ASM_GAS ? "\t.word " : "\t");
+        if (init_diff_v63c(left,right,0)!=0)
+            return -1;
+        if (bits < TGSIZ_WORD && (flags & 2)) {
+            outstr("&");
+            outnum(((unsigned INT)1 << bits)-1);
+        }
+        outnl();
+        ++init_loc_v64q;
+    }
+    return ferror(out) ? -1 : 0;
+}
+
 static int
 init_layout_v64q(int kind, int mode, int size, INT value)
 {
@@ -233,9 +286,15 @@ init_layout_v64q(int kind, int mode, int size, INT value)
         kind != INIT_LAYOUT_BEGIN_V64Q &&
         kind != INIT_LAYOUT_SCOPE_V64Q &&
         kind != INIT_LAYOUT_MEMBER_V64Q &&
-        kind != INIT_LAYOUT_BITS_V64Q && size)
+        kind != INIT_LAYOUT_BITS_V64Q &&
+        kind != INIT_LAYOUT_SCALAR_V64W && size)
         return -1;
     switch (kind) {
+    case INIT_LAYOUT_SCALAR_V64W:
+        if (size < 1 || size >= TGSIZ_WORD)
+            return -1;
+        return init_value_v64q((INT)(((unsigned INT)value &
+            (((unsigned INT)1 << size)-1)) << (TGSIZ_WORD%size)));
     case INIT_LAYOUT_VALUE_V64Q:
         return init_value_v64q(value);
     case INIT_LAYOUT_STRING_V64Q:
