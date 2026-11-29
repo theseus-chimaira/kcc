@@ -8,6 +8,17 @@
 
 #include "cc.h"
 
+/* The split generator only synthesizes VLA integer expressions. Source
+** conversions have already been performed by KPARSE. The historical
+** hosted GEN driver still links the full evaluator, so select this
+** profile explicitly for the actual split backend. */
+#ifndef KCC_GEN_INTEGER_CONV_V64X
+#define KCC_GEN_INTEGER_CONV_V64X 0
+#endif
+#if KCC_GEN_INTEGER_CONV_V64X && !KCC_PHASE_GEN
+#error Invalid integer-only conversion profile
+#endif
+
 /* Imported functions */
 extern NODE *evalexpr(NODE *);				/* CCEVAL */
 extern NODE *ndef(int op, TYPE *t, int f, NODE *l, NODE *r);	/* CCNODE */
@@ -29,8 +40,10 @@ TYPE *convfparam(TYPE *), *convternaryt(NODE *);
 
 /* Internal functions and vars */
 static int cast_op(TYPE *, TYPE *);
+#if !KCC_GEN_INTEGER_CONV_V64X
 static int nisnull(NODE **);
 static int convisnull(NODE *);
+#endif
 static NODE *ndefcast(int, TYPE *, NODE *);
 static void convboth(NODE *, TYPE *);
 static NODE *convxboth(NODE *, TYPE *);
@@ -131,6 +144,7 @@ whenever an exact and unique value is needed for a specific cast, the
 ** because KCC has a special feature which allows the size of chars to
 ** also vary.
 */
+#if !KCC_GEN_INTEGER_CONV_V64X
 static char
 convtab[TS_MAX*TS_MAX] = {
 /* 18 basic types, plus 2 internal (bitfields), plus long long pair */
@@ -312,6 +326,7 @@ convtab[TS_MAX*TS_MAX] = {
 	CAST_IT_IT,CAST_IT_IT,CAST_IT_IT,CAST_IT_IT,CAST_IT_IT,
 	CAST_IT_IT,CAST_NONE ,
 };
+#endif
 
 /* Pointer representation conversion table
 **	A C pointer can have several different representations or formats
@@ -401,6 +416,24 @@ cast_op(struct type * to, struct type * frm)
       && tisunsign(to) != tisunsign(frm))
         return CAST_IT_IT;
 
+#if KCC_GEN_INTEGER_CONV_V64X
+    /* Every synthesized cast has an integer destination. An implicit
+    ** existing cast may be retargeted by convxboth, so its original
+    ** operand can also be floating, enum or pointer typed. */
+    if (!tisinteg(to))
+        efatal("KGEN: noninteger VLA conversion destination");
+    if (tisinteg(frm))
+        return tbitsize(to) == tbitsize(frm) ? CAST_NONE : CAST_IT_IT;
+    if (tisfloat(frm))
+        return CAST_FP_IT;
+    if (frm->Tspec == TS_ENUM)
+        return CAST_EN_IT;
+    if (frm->Tspec == TS_PTR)
+        return CAST_PT_IT;
+    error("Illegal conversion - %s to %s",
+        tsnames[frm->Tspec], tsnames[to->Tspec]);
+    cop = CAST_ILL;
+#else
     switch (cop = convtab[castidx(frm->Tspec,to->Tspec)]) {
 	case CAST_TRIV:		/* Verify that types are identical */
 	    if (to == frm	/* This should have been caught before call */
@@ -453,6 +486,7 @@ cast_op(struct type * to, struct type * frm)
     default:
 	;	/* do nothing */
     }
+#endif
     return cop;
 }
 
@@ -470,13 +504,21 @@ convcast(struct type * t, struct node * n)
 {
     int op;
 
+#if KCC_GEN_INTEGER_CONV_V64X
+    if (!tisinteg(t) || !tisinteg(n->Ntype))
+        efatal("KGEN: noninteger synthesized VLA cast");
+#else
     if (n->Ntype->Tspec == TS_FUNCT || n->Ntype->Tspec == TS_ARRAY)
 	n = convarrfn(n);		/* Pre-convert funct/arrays here */
+#endif
     if (t == n->Ntype)			/* May now be a trivial cast */
 	return n;
     if (tisqualif(t))
 	t = findutype(t);		/* Use unqualified type as target */
 
+#if KCC_GEN_INTEGER_CONV_V64X
+    op = cast_op(t, n->Ntype);
+#else
     /* Logical packed pointers carry their representation in the pointer
     ** word itself.  A cast which does not require changing that word must
     ** retain the internal representation flag instead of silently turning
@@ -605,6 +647,7 @@ convcast(struct type * t, struct node * n)
 	n->Ntype = t;			/* then just change type of const! */
 	return n;			/* And code gen will win. */
     }
+#endif
     return ndefcast(op, t, n);		/* Make cast using that cast op */
 }
 
@@ -617,6 +660,12 @@ convcast(struct type * t, struct node * n)
 NODE *
 convasgn(struct type * lt, struct node * n)
 {
+#if KCC_GEN_INTEGER_CONV_V64X
+    /* VLA capture assigns the already typed bound to its hidden local.
+    ** The normal integral assignment conversion preserves qualifiers
+    ** and exact-width rules via the same convcast implementation. */
+    return convcast(lt,n);
+#else
     TYPE *rt;		/* Right (source) type */
     NODE *cn;		/* New cast node if any */
 
@@ -711,11 +760,13 @@ convasgn(struct type * lt, struct node * n)
 		tsnames[rt->Tspec], tsnames[lt->Tspec]);
 	}
     return cn;
+#endif
 }
 
 /* CONVARRFN - Apply array/function conversions to an expression node.
 **	Returns pointer to a converted expression (usually the same node)
 */
+#if !KCC_GEN_INTEGER_CONV_V64X
 NODE *
 convarrfn(struct node * n)
 {
@@ -821,6 +872,7 @@ convarrfn(struct node * n)
     return n;
 }
 
+#endif
 /* CONVUNARY - Apply "usual unary conversions" to a node. [H&S 6.12]
 **	Returns pointer to a converted expression (usually the same node)
 **	Note that for ANSI there are two differences:
@@ -845,7 +897,12 @@ convunary(struct node * n)
                                   2, (TYPE *)NULL), n);
     }
 
+#if KCC_GEN_INTEGER_CONV_V64X
+    if (!tisinteg(n->Ntype))
+        efatal("KGEN: noninteger VLA operand");
+#endif
     switch (n->Ntype->Tspec) {
+#if !KCC_GEN_INTEGER_CONV_V64X
 	case TS_FLOAT:			/* If ANSI, leave float alone */
 	    if (clevel < CLEV_ANSI) {
 		newtype = dbltype;	/* Float to double */
@@ -854,6 +911,7 @@ convunary(struct node * n)
 	    /* Not converting, drop thru to default */
 
 	/* FALLTHROUGH */
+#endif
 	default:	/* Usual case, no conversion needed unless qualified */
 	    if (tisqualif(n->Ntype))
 		n = convcast(findutype(n->Ntype), n);
@@ -897,9 +955,11 @@ convunary(struct node * n)
 		n = convcast(findutype(n->Ntype), n);
 	    return n;
 
+#if !KCC_GEN_INTEGER_CONV_V64X
 	case TS_ARRAY:	/* Convert "array of T" to "pointer to T" */
 	case TS_FUNCT:	/* Convert "function of T" to "pointer to fun of T" */
 	    return convarrfn(n);
+#endif
     }
 
     /* Apply some simple cast operation and return result */
@@ -932,6 +992,7 @@ convbinary(struct node * n)
     lt = n->Nleft->Ntype;
     rt = n->Nright->Ntype;
 
+#if !KCC_GEN_INTEGER_CONV_V64X
     /* 1. If either operand is not arith type, do no additional conversion */
     if (!tisarith(lt) || !tisarith(rt)) return n;
 
@@ -950,10 +1011,14 @@ convbinary(struct node * n)
     else if (lt == flttype || rt == flttype)
 	convboth(n, flttype);
 
+#endif
     /* A precision-specific wide field value ranks below a wider
     ** integer and above a narrower one. A wider signed type can
     ** represent every value of a narrower unsigned type. */
-    else if (tisinteg(lt) && tisinteg(rt)
+#if !KCC_GEN_INTEGER_CONV_V64X
+    else
+#endif
+    if (tisinteg(lt) && tisinteg(rt)
           && (tisnarrowpair(lt) || tisnarrowpair(rt))) {
         int lb = tbitsize(lt), rb = tbitsize(rt);
         int bits = lb > rb ? lb : rb;
@@ -1204,7 +1269,7 @@ convvoidptr(struct node * n)
 **	expressions already crunched through binary conversions.
 **	(thus they have no qualifiers on their types)
 */
-#if !defined(__COMPILER_KCC__) || !KCC_PHASE_GEN || DEBUG_KCC
+#if !KCC_GEN_INTEGER_CONV_V64X && (!defined(__COMPILER_KCC__) || !KCC_PHASE_GEN || DEBUG_KCC)
 NODE *
 convnullcomb(struct node * n)
 {
@@ -1248,6 +1313,7 @@ convisnull(struct node * n)
 ** Note the code here tries to avoid invoking evalexpr() by doing
 ** some preliminary checks.
 */
+#if !KCC_GEN_INTEGER_CONV_V64X
 static int
 nisnull(struct node ** an)
 {
@@ -1280,6 +1346,7 @@ nisnull(struct node ** an)
 #endif
 }
 
+#endif
 /* NDEFCAST - Makes a N_CAST node and sets its cast operation value.
 */
 static NODE *

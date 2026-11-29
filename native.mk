@@ -203,7 +203,7 @@ $(NATIVE_GEN_ASMS): $(KCC)
 	@mkdir -p $(NATIVE_BUILD_DIR)
 	@name="$@"; name=$${name##*/}; name=$${name%.s}; \
 	    name=$${name%-gen}; \
-	    $(COMPILE_NATIVE) -DKCC_PHASE_GEN=1 -S "$$name.c" -o "$@"
+	    $(COMPILE_NATIVE) -DKCC_PHASE_GEN=1 -DKCC_GEN_INTEGER_CONV_V64X=1 -S "$$name.c" -o "$@"
 
 # PARSE assembly variant.
 NATIVE_PARSE_ASMS = \
