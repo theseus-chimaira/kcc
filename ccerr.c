@@ -742,7 +742,17 @@ evsprintf(char *cp, char *fmt, va_list *aap)
 static char *
 tokname(int tok)
 {
+#if KCC_PHASE_PARSE && !DEBUG_KCC
+    extern char nopnames_v63v[];
+    char *p = nopnames_v63v;
+    if (tok <= 0 || tok >= NTOKDEFS) return "??";
+    while (tok--) {
+        while (*p++) ;
+    }
+    return p;
+#else
     return (0 < tok && tok < NTOKDEFS) ? nopname[tok] : "??";
+#endif
 }
 
 /* EDEFARG - auxiliary to handle default %-specifications.

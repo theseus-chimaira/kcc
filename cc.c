@@ -1884,11 +1884,13 @@ static
 int
 files (char *fname)
     {
-    int		cextf;
     char*	cp;
+#if !KCC_PHASE_PARSE
+    int		cextf;
     char	cname[FNAMESIZE];	/* Name of .C source file */
 #if !KCC_PHASE_CORELIKE
     char	rname[FNAMESIZE];	/* Name of .REL binary file */
+#endif
 #endif
     char	ext[FNAMESIZE];		/* Temp to hold parsed extension */
 
@@ -1933,6 +1935,7 @@ files (char *fname)
     if (fnxisrel(ext))	/* .obj for DOS */
 	return 0;
 
+#if !KCC_PHASE_PARSE
     /* Check for .C or .H extensions.  "cextf" is set if we have it. */
 
     cextf = (ext[0] == '.'
@@ -1958,6 +1961,7 @@ files (char *fname)
 		inpfdir), inpfmodule), ".c"), inpfsuf);
 #endif
 	}
+#endif
 
 #if !KCC_PHASE_CORELIKE
     if (mlist)

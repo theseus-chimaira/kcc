@@ -194,6 +194,16 @@ TOKEN tok[] = {
 #define testcat(a) 'a'
 #define OLDPP ('X' == testcat(X))	/* TRUE if using old PP */
 
+/* Only diagnostics need token names in the non-debug parser. Store
+** them consecutively, avoiding a word-sized pointer per token and
+** per-string alignment. The occasional diagnostic can walk the table. */
+#if KCC_PHASE_PARSE && !DEBUG_KCC
+char nopnames_v63v[] =
+#define tokdef(n,s,t,p) #n "\0"
+#include "cctoks.h"
+#undef tokdef
+    ;
+#else
 /* Define a table of token/node op names. */
 char *nopname[] = {
 #if OLDPP
@@ -204,6 +214,8 @@ char *nopname[] = {
 #include "cctoks.h"			/* Get the data */
 #undef tokdef
 };
+
+#endif
 
 /* Split KPARSE receives classified keywords and never prints raw tokens. */
 #if !KCC_PHASE_PARSE

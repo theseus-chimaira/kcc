@@ -2826,6 +2826,7 @@ TYPE *t;
 **	is a pointer to some kind of char.
 ** TISBYTEPOINTER - Likewise for bytes.
 */
+#if !KCC_PHASE_PARSE
 int
 tischarpointer(TYPE *t)
 {
@@ -2837,6 +2838,8 @@ tischarpointer(TYPE *t)
     aryerr("tischarpointer");
     return 0;
 }
+
+#endif
 
 int
 tisbytepointer(TYPE *t)
