@@ -99,6 +99,11 @@ extern void kcc_inline_finish_v32(void);
 #endif
 #if KCC_PHASE_CPP
 extern int ppstream_write(FILE *);
+#if defined(KCC_NATIVE_MERGED_V64J)
+extern int daimos_driver_active_v64j;
+extern FILE *daimos_driver_stream_v64j;
+#define main kcpp_main_v64j
+#endif
 #endif
 extern void errfopen (char *, char *);			/* CCERR */
 extern int fclose (FILE *);
@@ -324,15 +329,20 @@ main (int argc, char **argv)
     for (av = argv+1, ac = argc; --ac > 0; ++av)
 	if (**av == '-')
 	    {
-#if HOST_DAIMOS && KCC_PHASE_CPP
+#if HOST_DAIMOS && (KCC_PHASE_CPP || KCC_PHASE_PARSE)
 	    /* DAIMOS argv is SIXBIT: command arguments arrive uppercased.
 	     * Restore the case-sensitive KCC -x/-m spellings and profile
 	     * values before the existing switch parser sees them.  Do NOT
 	     * lowercase -D macro names, include paths, or source filenames. */
 	    char *sw = *av;
 	    char *v;
-	    if (sw[1] == 'X' || sw[1] == 'M')
+	#if KCC_PHASE_PARSE
+            if (sw[1]=='T') sw[1]='x';
+            if (sw[1]=='M') sw[1]='m';
+#else
+    if (sw[1] == 'X' || sw[1] == 'M')
 	        sw[1] = (char)(sw[1] + ('a' - 'A'));
+#endif
 	    if (sw[1] == 'x' || sw[1] == 'm' || sw[1] == 'P')
 	        for (v = sw + 2; *v != 0; ++v)
 	            if (*v >= 'A' && *v <= 'Z')
@@ -410,6 +420,11 @@ main (int argc, char **argv)
 
     settgcpu(tgcpu);
 
+#if KCC_PHASE_CPP && defined(KCC_NATIVE_MERGED_V64J)
+    if (daimos_driver_active_v64j &&
+        (tgcpu!=TGCPU_PDP6 || tgits || asmdialect!=ASM_GAS))
+        jerr("Native compilation requires PDP-6/GAS; use KCPP for other token targets");
+#endif
     if (nfiles == 0)			/* This sometimes happens */
 	jerr("No filenames specified");
 	
@@ -950,6 +965,7 @@ cswitch (char *s, int *aac, char ***aav)
 		return 1;
 	    case 'Z':			/* internal: disable KGEN optimization */
 		daimos_chain_noopt = 1;
+                coptimize("");
 		return 1;
 #endif
 
@@ -1631,10 +1647,19 @@ module_loop:
             jerr("Could not create KCC preprocessor token stream %s",
                 ppname);
     }
-    if (ppstream_write(ppout) != 0)
-	jerr("Could not write KCC preprocessor token stream");
-    if (ppout != stdout)
-        fclose(ppout);
+#if defined(KCC_NATIVE_MERGED_V64J)
+    if (daimos_driver_active_v64j && ppout!=stdout)
+        daimos_driver_stream_v64j=ppout;
+#endif
+    if (ppout && ppstream_write(ppout) != 0)
+        jerr("Could not write KCC preprocessor token stream");
+    if (ppout && ppout != stdout) {
+        if (fclose(ppout)==EOF)
+            jerr("Could not flush KCC preprocessor token stream");
+    }
+#if defined(KCC_NATIVE_MERGED_V64J)
+    daimos_driver_stream_v64j=NULL;
+#endif
     }
     fclose(in);
     return -2;

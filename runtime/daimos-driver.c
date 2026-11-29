@@ -1,10 +1,7 @@
 /*
- * Native DAIMOS KCC phase driver.
- *
- * Keep orchestration out of the compiler phases: on a PDP-6 every resident
- * word matters, and KGEN is the high-water process.  This driver therefore
- * creates bounded temporary files, RUNs one phase at a time, waits for it,
- * and removes intermediates before returning.
+ * Native KCC/KCPP front end. Preprocess in the current image, then
+ * replace it with KPARSE. KCPP (or KCC -KPT) selects standalone
+ * token output without entering the continuation chain.
  */
 #include <stdio.h>
 #include <string.h>
@@ -12,18 +9,18 @@
 #include "u.h"
 
 #define KDRV_REC_WORDS      18U
-#define KDRV_ARG_MAX        12U
+#define KDRV_ARG_MAX        SYS_RUN_ARG_MAX
 #define KDRV_BLOCK_WORDS \
-    (SYS_RUN_V2_FIXED_WORDS + KDRV_REC_WORDS + \
-     KDRV_ARG_MAX * KDRV_REC_WORDS + 2U)
+    (SYS_EXEC_V1_FIXED_WORDS + KDRV_REC_WORDS + \
+     KDRV_ARG_MAX * KDRV_REC_WORDS)
 
-/* Child RUN and destructive EXEC never overlap.  Reuse one compact
- * launch buffer in BSS instead of charging the tiny native process stack
- * with a several-hundred-word local on each call. */
+/* Keep the launch block off the small native stack. */
 static kword_t kdrv_launch_block[KDRV_BLOCK_WORDS];
-
-static char kcpp_path[]   = "/OPTION/BASE/LIBEXEC/KCC/KCPP";
 static char kparse_path[] = "/OPTION/BASE/LIBEXEC/KCC/KPARSE";
+static char kpt[40], kir[40], kp2[40];
+int daimos_driver_active_v64j;
+FILE *daimos_driver_stream_v64j;
+extern int kcpp_main_v64j(int, char **);
 
 static int
 pack_record(kword_t *dst, unsigned int *used, char *text)
@@ -40,62 +37,6 @@ pack_record(kword_t *dst, unsigned int *used, char *text)
     for (i = 0U; i < words; ++i)
         dst[(*used)++] = rec[i];
     return 0;
-}
-
-static int
-run_child(char *path, char **argv, unsigned int argc)
-{
-    kword_t *block = kdrv_launch_block;
-    struct sys_run_v2 *run;
-    kword_t status;
-    unsigned int used;
-    unsigned int i;
-    int pid;
-
-    if (argc == 0U || argc > KDRV_ARG_MAX)
-        return 126;
-    used = SYS_RUN_V2_FIXED_WORDS;
-    if (pack_record(block, &used, path) != 0)
-        return 126;
-    for (i = 0U; i < argc; ++i)
-        if (pack_record(block, &used, argv[i]) != 0)
-            return 126;
-
-    /* Preserve stderr explicitly.  RUN inherits ordinary descriptors, but an
-     * explicit map keeps compiler diagnostics stable if that policy changes. */
-    block[used++] = SYS_RUN_FD_MAP(2U, 2U);
-    run = (struct sys_run_v2 *)block;
-    run->version_words = SYS_RUN_HEADER(SYS_RUN_VERSION_2, used);
-    run->flags = SYS_RUN_PGRP_INHERIT;
-    run->pgrp = 0UL;
-    run->fdmap_count = 1UL;
-    run->argc = (kword_t)argc;
-    run->envc = 0UL;
-
-    pid = dsys_run(run);
-    if (pid < 0) {
-        struct sys_meminfo mi;
-        fprintf(stderr, "kcc: cannot start phase %s (run=%d)\n", path, pid);
-        if (dsys_meminfo(&mi) == 0)
-            fprintf(stderr, "kcc: core %lu, extents %lu, process %lu, slots %lu/%lu, memfs %lu/%lu, files %lu/%lu\n",
-                (unsigned long)mi.total_words,
-                (unsigned long)mi.resident_words,
-                (unsigned long)mi.process_words,
-                (unsigned long)mi.process_slots_used,
-                (unsigned long)mi.process_slots_total,
-                (unsigned long)mi.memfs_used_words,
-                (unsigned long)mi.memfs_capacity_words,
-                (unsigned long)mi.file_slots_used,
-                (unsigned long)mi.file_slots_total);
-        return 126;
-    }
-    status = 0UL;
-    if (dsys_wait((unsigned int)pid, &status, 0U) != pid ||
-        SYS_WAIT_STATUS_KIND(status) != SYS_WAIT_EXITED) {
-        fprintf(stderr, "kcc: phase wait failed: %s\n", path);
-        return 126;
-    }
-    return (int)SYS_WAIT_STATUS_VALUE(status);
 }
 
 static int
@@ -178,73 +119,85 @@ remove_file(char *name)
         (void)dsys_unlink(path);
 }
 
+/* Fatal lexer exits also use this cleanup hook. Standalone KCPP
+ * never owns temporary paths, and its requested output is untouched. */
+void
+daimos_driver_cleanup_v64j(void)
+{
+    if (!daimos_driver_active_v64j) return;
+    if (daimos_driver_stream_v64j) {
+        fclose(daimos_driver_stream_v64j);
+        daimos_driver_stream_v64j = NULL;
+    }
+    remove_file(kpt);
+    remove_file(kir);
+    remove_file(kp2);
+    daimos_driver_active_v64j = 0;
+}
+
 static int
 compile_one(char *source, char *output, int optimize,
     char **cpp_options, unsigned int cpp_option_count)
 {
-    char kpt[40];
-    char kir[40];
-    char kp2[40];
-    char kptarg[44];
-    char kirarg[44];
-    char kp2chain[SYS_RUN_ARG_MAX_CHARS + 1U];
+    char kptarg[44], kirarg[44], kp2chain[44];
     char outchain[SYS_RUN_ARG_MAX_CHARS + 1U];
-    char *av[KDRV_ARG_MAX];
-    unsigned int i;
+    char target[] = "-X=PDP6";
+    char *av[KDRV_ARG_MAX + 1U];
+    unsigned int i, n, shared = 0;
     int rc;
+
+    /* Only these preprocessor switches also affect the typed parser.
+     * Reserve argv space before touching any scratch files. */
+    for (i=0;i<cpp_option_count;++i)
+        if (strchr("PxXmM",cpp_options[i][1])) ++shared;
+    if (cpp_option_count+4U>KDRV_ARG_MAX ||
+        shared+6U+(optimize ? 0U : 1U)>KDRV_ARG_MAX)
+        return 2;
 
     temp_name(kpt, ".KPT");
     temp_name(kir, ".KIR");
     temp_name(kp2, ".KP2");
+    if (phase_arg(kptarg, sizeof(kptarg), 'R', kpt) ||
+        phase_arg(kirarg, sizeof(kirarg), 'R', kir) ||
+        phase_arg(kp2chain, sizeof(kp2chain), 'X', kp2) ||
+        phase_arg(outchain, sizeof(outchain), 'Y', output))
+        return 126;
+
+    daimos_driver_active_v64j=1;
     remove_file(kpt);
     remove_file(kir);
     remove_file(kp2);
-    if (phase_arg(kptarg, sizeof(kptarg), 'R', kpt) != 0 ||
-        phase_arg(kirarg, sizeof(kirarg), 'R', kir) != 0 ||
-        phase_arg(kp2chain, sizeof(kp2chain), 'X', kp2) != 0 ||
-        phase_arg(outchain, sizeof(outchain), 'Y', output) != 0)
-        return 126;
+    av[0]="KCPP";
+    av[1]=kptarg;
+    av[2]=target;
+    for (i=0;i<cpp_option_count;++i) av[i+3U]=cpp_options[i];
+    av[cpp_option_count+3U]=source;
+    av[cpp_option_count+4U]=NULL;
+#ifdef KCC_NATIVE_PHASE_TRACE
+    fprintf(stderr,"kcc-phase: enter in-process KCPP\n");
+#endif
+    rc=kcpp_main_v64j((int)(cpp_option_count+4U),av);
+    if (rc) goto done;
 
-    av[0] = "KCPP";
-    av[1] = kptarg;
-    if (cpp_option_count > KDRV_ARG_MAX - 3U)
-        return 126;
-    for (i = 0U; i < cpp_option_count; ++i)
-        av[i + 2U] = cpp_options[i];
-    av[2U + cpp_option_count] = source;
-#ifdef KCC_NATIVE_PHASE_TRACE
-    fprintf(stderr, "kcc-phase: enter KCPP\n");
-#endif
-    rc = run_child(kcpp_path, av, 3U + cpp_option_count);
-#ifdef KCC_NATIVE_PHASE_TRACE
-    fprintf(stderr, "kcc-phase: KCPP returned %d\n", rc);
-#endif
-    if (rc != 0) {
-        fprintf(stderr, "kcc: KCPP exited with status %d\n", rc);
-        goto done;
+    /* KCPP can rewrite its argv vector and normalize the switch text.
+     * The original option pointers remain valid. KPARSE's private -T
+     * denotes a target switch; -X remains the continuation pathname. */
+    n=0;
+    av[n++]="KPARSE";
+    av[n++]=kirarg;
+    av[n++]=kp2chain;
+    av[n++]=outchain;
+    av[n++]="-T=PDP6";
+    for (i=0;i<cpp_option_count;++i) {
+        char *p=cpp_options[i];
+        if (p[1]=='x' || p[1]=='X') p[1]='T';
+        if (strchr("PTmM",p[1])) av[n++]=p;
     }
-
-    av[0] = "KPARSE";
-    av[1] = kirarg;
-    av[2] = kp2chain;
-    av[3] = outchain;
-#ifdef KCC_NATIVE_PHASE_TRACE
-    fprintf(stderr, "kcc-phase: enter KPARSE\n");
-#endif
-    if (optimize) {
-        av[4] = kpt;
-        rc = exec_child(kparse_path, av, 5U);
-    } else {
-        av[4] = "-Z";
-        av[5] = kpt;
-        rc = exec_child(kparse_path, av, 6U);
-    }
-    /* Successful EXEC never returns.  KPARSE chains through KGEN/KOPT. */
-
+    if (!optimize) av[n++]="-Z";
+    av[n++]=kpt;
+    rc=exec_child(kparse_path,av,n);
 done:
-    remove_file(kpt);
-    remove_file(kir);
-    remove_file(kp2);
+    daimos_driver_cleanup_v64j();
     return rc;
 }
 
@@ -257,6 +210,17 @@ main(int argc, char **argv)
     unsigned int cpp_option_count;
     int optimize;
     int i;
+
+    /* DAIMOS supplies the invocation name as argv[0]. Also expose
+     * an explicit mode for callers using the public executable path. */
+    if (argc>0 && argv[0]) {
+        char *name=strrchr(argv[0],'/');
+        name=name ? name+1 : argv[0];
+        if (!strcmp(name,"KCPP") || !strcmp(name,"kcpp"))
+            return kcpp_main_v64j(argc,argv);
+    }
+    if (argc>1 && !strcmp(argv[1],"-KPT"))
+        return kcpp_main_v64j(argc-1,argv+1);
 
     source = 0;
     output = 0;

@@ -351,6 +351,12 @@ efatal (char *fmt, ...)
     va_start(ap, fmt);
     context("[FATAL] ", fmt, ap);		/* Show context */
     va_end(ap);
+#if KCC_PHASE_CPP && defined(KCC_NATIVE_MERGED_V64J)
+    {
+        extern void daimos_driver_cleanup_v64j(void);
+        daimos_driver_cleanup_v64j();
+    }
+#endif
     exit(EXIT_FAILURE);
 }
 
@@ -434,6 +440,12 @@ void fatal (char *fmt, ...)
     fprintf(outmsgs, "%s - Fatal error: %s\n", jerrhdr, errmak(fmt, ap));
 #endif
     va_end(ap);
+#if KCC_PHASE_CPP && defined(KCC_NATIVE_MERGED_V64J)
+    {
+        extern void daimos_driver_cleanup_v64j(void);
+        daimos_driver_cleanup_v64j();
+    }
+#endif
     exit(EXIT_FAILURE);				/* stop program */
 }
 

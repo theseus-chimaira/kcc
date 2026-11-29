@@ -91,10 +91,10 @@ $(NATIVE_RUNTIME_DIR)/daimos-path.s: runtime/daimos-path.c $(KCC)
 $(NATIVE_RUNTIME_DIR)/daimos-path.dobj: $(NATIVE_RUNTIME_DIR)/daimos-path.s
 	$(PDP10_DAS) -F -C -O $@ $<
 
-$(NATIVE_DRIVER_DXR): $(NATIVE_LINK_RUNTIME) $(NATIVE_RUNTIME_DIR)/daimos-driver.dobj $(NATIVE_DAIMOS_LIBC)
-	@echo "LINK $@"
-	@$(PDP10_DLINK) --daimos-uuo-relax -b 020 -o $@ -M $(@:.dxr=.map) \
-		$^
+# KCPP is a compatibility name for the same merged executable.
+$(NATIVE_KCPP_DXR): $(NATIVE_DRIVER_DXR)
+	cp $< $@
+
 
 $(NATIVE_RUNTIME_DIR)/crt0.dobj: runtime/daimos-crt0.s
 	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ $<
@@ -129,9 +129,9 @@ $(NATIVE_FP36_ARCHIVE): $(NATIVE_RUNTIME_DIR)/fp36-signed-df-v1750.dobj $(NATIVE
     $(NATIVE_RUNTIME_DIR)/kccrt-dfmul-v62a.dobj $(NATIVE_RUNTIME_DIR)/kccrt-dfdiv-v62a.dobj
 	$(PDP10_DARC) -o $@ $^
 
-$(NATIVE_KCPP_DXR): $(NATIVE_LINK_RUNTIME) $(NATIVE_KCPP_OBJS) $(NATIVE_DAIMOS_LIBC)
+$(NATIVE_DRIVER_DXR): $(NATIVE_LINK_RUNTIME) $(NATIVE_RUNTIME_DIR)/daimos-driver.dobj $(NATIVE_KCPP_OBJS) $(NATIVE_DAIMOS_LIBC)
 	@echo "LINK $@"
-	@$(PDP10_DLINK) --daimos-uuo-relax -b 020 -o $@ -M $(NATIVE_BUILD_DIR)/KCPP.map \
+	@$(PDP10_DLINK) --daimos-uuo-relax -b 020 -o $@ -M $(NATIVE_BUILD_DIR)/KCC.map \
 		$^
 
 $(NATIVE_KPARSE_DXR): $(NATIVE_PARSE_RUNTIME) $(NATIVE_KPARSE_OBJS) $(NATIVE_FP36_ARCHIVE) $(NATIVE_DAIMOS_LIBC)
@@ -171,7 +171,7 @@ $(NATIVE_CPP_ASMS): $(KCC)
 	@mkdir -p $(NATIVE_BUILD_DIR)
 	@name="$@"; name=$${name##*/}; name=$${name%.s}; \
 	    name=$${name%-cpp}; \
-	    $(COMPILE_NATIVE) -DKCC_PHASE_CPP=1 -S "$$name.c" -o "$@"
+	    $(COMPILE_NATIVE) -DKCC_PHASE_CPP=1 -DKCC_NATIVE_MERGED_V64J=1 -S "$$name.c" -o "$@"
 
 # CORE assembly variant.
 NATIVE_CORE_ASMS = \
