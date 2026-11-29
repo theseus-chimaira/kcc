@@ -1,4 +1,4 @@
-/* CCKGEN.C - compact native KIR6 -> KPCODED driver. */
+/* CCKGEN.C - compact native KIR7 -> KPCODED driver. */
 #include "cckir.h"
 #include <stdlib.h>
 #include <string.h>
@@ -93,7 +93,7 @@ main(int argc, char **argv)
     }
     syminit();
     if (kir_read_header(in) != 0) {
-        fprintf(stderr, "kgen: invalid KIR6 input\n");
+        fprintf(stderr, "kgen: invalid KIR7 input\n");
         fclose(in);
         fclose(out);
 #if HOST_DAIMOS
@@ -107,7 +107,7 @@ main(int argc, char **argv)
     outinit();
     for (;;) {
         if (kir_read_next(in, &kind, &root) != 0) {
-            fprintf(stderr, "kgen: truncated KIR6 input\n");
+            fprintf(stderr, "kgen: truncated KIR7 input\n");
             break;
         }
         if (kind == KIR_REC_EXTDEF) {
@@ -140,7 +140,7 @@ main(int argc, char **argv)
 #endif
             return nerrors == 0 ? 0 : 1;
         }
-        fprintf(stderr, "kgen: unexpected KIR6 record\n");
+        fprintf(stderr, "kgen: unexpected KIR7 record\n");
         break;
     }
     fclose(in);

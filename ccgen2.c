@@ -11,6 +11,7 @@
 
 #include "cc.h"
 #include "ccgen.h"
+#include "ccvla.h"
 #include "ccwideemit-v63a.h"
 #include "ccasemit-v63b.h"
 #include "ccpackedemit-v63d.h"
@@ -77,7 +78,6 @@ extern int cmptype(TYPE *, TYPE *);
 extern void foldhalfstore(void);		/* CCCODE */
 extern void genadata(NODE *), genstmt(NODE *);	/* CCGEN1 */
 extern int sideffp(NODE *);		/* CCEVAL */
-extern NODE *convbinary(NODE *);		/* CCTYPE */
 extern void folddiv(VREG *);
 extern int unjump(SYMBOL *);
 extern SYMBOL *cregupto(SYMBOL *);	/* CCCREG for gternary() */
@@ -155,7 +155,6 @@ static VREG *gassign(NODE *),
 	*gincdec(NODE *, int, int),
 	*gprimary(NODE *),
 	*gcall(NODE *);
-static int vlatype_v11(TYPE *);
 static NODE *vlastride_v11(TYPE *);
 #if SYS_CSI
 static void emit_blissargs(NODE *);
@@ -3836,7 +3835,7 @@ gptrop(int op, struct vreg * r1, struct vreg * r2, struct type * lt, struct type
 		    }
 		else
 		    code0(P_SUB, r1, r2);
-                if (lt->Tspec == TS_PTR && vlatype_v11(lt->Tsubt))
+                if (lt->Tspec == TS_PTR && vla_array_v64y(lt->Tsubt))
                     {
                     NODE *sn = vlastride_v11(lt);
                     VREG *sr = genexpr(sn);
@@ -3950,23 +3949,6 @@ gmaybitsub(VREG *left, VREG *right, TYPE *t)
 
 
 
-static int
-vlatype_v11(TYPE *t)
-{
-    while (t != NULL && t->Tspec == TS_ARRAY) {
-        if (tisvla(t))
-            return 1;
-        t = t->Tsubt;
-    }
-    return 0;
-}
-
-static NODE *
-vlastride_bin_v11(int op, NODE *l, NODE *r)
-{
-    return convbinary(ndeflr(op, l, r));
-}
-
 /* Return the pointer arithmetic stride for a pointer to a variably-sized
 ** array.  Byte pointers are measured in their native element units; normal
 ** pointers are measured in PDP-10 words, matching sizeptobj().
@@ -3976,10 +3958,9 @@ vlastride_v11(TYPE *pt)
 {
     TYPE *t, *base;
     NODE *n, *count;
-    SYMBOL *bs;
     INT unit;
 
-    if (pt == NULL || pt->Tspec != TS_PTR || !vlatype_v11(pt->Tsubt))
+    if (pt == NULL || pt->Tspec != TS_PTR || !vla_array_v64y(pt->Tsubt))
         return NULL;
 
     t = pt->Tsubt;
@@ -3997,20 +3978,8 @@ vlastride_v11(TYPE *pt)
     n = ndeficonst(unit);
 
     while (t != NULL && t->Tspec == TS_ARRAY) {
-        if (tisvla(t)) {
-            bs = vlaboundsym_v11(t);
-            if (bs != NULL)
-                count = ndefident(bs);
-            else {
-                count = vlaboundexpr_v11(t);
-                if (count == NULL) {
-                    int_error("vlastride_v11: missing VLA bound");
-                    count = ndeficonst(0);
-                }
-            }
-        } else
-            count = ndeficonst(t->Tsize);
-        n = vlastride_bin_v11(Q_MPLY, n, count);
+        count = vla_bound_v64y(t,0);
+        n = ndef(Q_MPLY,inttype,0,n,count);
         t = t->Tsubt;
     }
     return n;
@@ -4028,6 +3997,13 @@ gptraddend(TYPE *t, NODE *n)
 {
     VREG *r;
     INT size;
+    int wide = tisdimode(n->Ntype);
+
+    if (wide) {
+        r = genexpr(n);
+        r = gcastr(CAST_IT_IT,r,n->Ntype,inttype,n);
+    } else
+        r = NULL;
 
     /* A function-boundary exact-width pointer is self-describing.  Keep
     ** its C element count unscaled here; gmaybitadjust() selects native
@@ -4035,18 +4011,18 @@ gptraddend(TYPE *t, NODE *n)
     */
     if (tismaybitptr(t))
         {
-        if (n->Nop == N_ICONST && n->Niconst == 0)
+        if (!wide && n->Nop == N_ICONST && n->Niconst == 0)
             return NULL;
-        return genexpr(n);
+        return wide ? r : genexpr(n);
         }
 
-    if (t->Tspec == TS_PTR && vlatype_v11(t->Tsubt)) {
+    if (t->Tspec == TS_PTR && vla_array_v64y(t->Tsubt)) {
         NODE *sn;
         VREG *sr;
 
-        if (n->Nop == N_ICONST && n->Niconst == 0)
+        if (!wide && n->Nop == N_ICONST && n->Niconst == 0)
             return NULL;
-        r = genexpr(n);
+        if (!wide) r = genexpr(n);
         sn = vlastride_v11(t);
         sr = genexpr(sn);
         if (r == NULL || sr == NULL) {
@@ -4060,7 +4036,7 @@ gptraddend(TYPE *t, NODE *n)
         return r;
     }
 
-    if (n->Nop == N_ICONST && optgen)		/* Do optimization */
+    if (!wide && n->Nop == N_ICONST && optgen)		/* Do optimization */
 	{
 	size = sizeptobj(t) * n->Niconst;	/* If num is a constant */
 	if (size == 0)
@@ -4070,7 +4046,7 @@ gptraddend(TYPE *t, NODE *n)
 	r->Vrtype = n->Ntype;		/* Set C type of object in reg */
 	return r;
 	}
-    r = genexpr(n);			/* First generate value as given */
+    if (!wide) r = genexpr(n);	/* First generate value as given */
     if ((size = sizeptobj(t)) > 1)	/* Then check to see if mult needed */
 	code1(P_IMUL, r, size);	/* Yeah, multiply it by size of obj */
     return r;
@@ -4865,6 +4841,43 @@ gincdec(NODE *n, int inc, int pre)
 	    flushcode();
 	return r;
 	}
+
+    if (n->Ntype->Tspec == TS_PTR && vla_array_v64y(n->Ntype->Tsubt)) {
+        VREG *stride;
+        int reg = Register_Id(n), byte = 0;
+
+        /* Evaluate a memory lvalue once and retain its address until
+        ** the store. A register lvalue is copied before arithmetic. */
+        ra = NULL;
+        if (reg) {
+            r = vrget();
+            r->Vrtype = n->Ntype;
+            code00(P_MOVE,r->Vrloc,n->Nid->Sreg);
+        } else {
+            byte = bptrref(n);
+            ra = gaddress(n);
+            r = getmem(ra,n->Ntype,byte,1);
+        }
+        r2 = NULL;
+        if (!pre) {
+            r2 = vrget();
+            r2->Vrtype = n->Ntype;
+            codek0(P_MOVE,r2,r);
+        }
+        stride = genexpr(vlastride_v11(n->Ntype));
+        r = gptrop(inc > 0 ? Q_PLUS : Q_MINUS,r,stride,n->Ntype,inttype);
+        r->Vrtype = n->Ntype;
+        if (reg)
+            code00(P_MOVE,n->Nid->Sreg,vrtoreal(r));
+        else
+            (void)stomem(r,ra,1,byte);
+        if (!pre) {
+            vrfree(r);
+            r = r2;
+        }
+        if (volat) flushcode();
+        return r;
+    }
 
     if (Register_Id(n))
 	{

@@ -3,10 +3,10 @@
 
 #include "cc.h"
 
-/* KIR6 - pointer-free typed parse-tree stream between KPARSE and KGEN. */
-#define KIR_MAGIC "KIR6"
+/* KIR7 - pointer-free typed parse-tree stream between KPARSE and KGEN. */
+#define KIR_MAGIC "KIR7"
 #define KIR_MAGIC_BYTES 4
-#define KIR_VERSION 6
+#define KIR_VERSION 7
 #define KIR_INT_CHUNKS 4
 #define KIR_MAX_RECORD_WORDS 512
 #define KIR_LOCAL_ID_FLAG ((unsigned INT)020000000000)

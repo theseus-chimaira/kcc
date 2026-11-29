@@ -9,6 +9,7 @@
 */
 
 #include "cc.h"
+#include "ccvla.h"
 #include "cclex.h"	/* For reference to "constant" structure */
 #include <string.h>
 #include <stdlib.h>
@@ -2648,68 +2649,6 @@ type_alignment:
 ** Similarly, the size of a char is always 1, regardless of the actual # of
 ** bits it uses.
 */
-static INT
-vla_sizebase_v11(TYPE *t)
-{
-    INT bits;
-
-    if (t == NULL)
-        return 0;
-    if (tispacked(t))
-        return t->Tbytes;
-    switch (t->Tspec) {
-    case TS_CHAR:
-    case TS_UCHAR:
-        return 1;
-    case TS_STRUCT:
-    case TS_UNION:
-        return sizetype(t) * (TGSIZ_WORD / TGSIZ_CHAR);
-    default:
-        if (tisscalar(t)) {
-            bits = tbitsize(t);
-            return (bits + TGSIZ_CHAR - 1) / TGSIZ_CHAR;
-        }
-        return sizetype(t) * (TGSIZ_WORD / TGSIZ_CHAR);
-    }
-}
-
-/* Build the runtime sizeof value for a variably-modified array.  Bounds
-** belonging to an actual VLA object have already been evaluated once at
-** its declaration and live in hidden fixed-frame locals; using those
-** symbols here is required by C's evaluate-once VLA semantics.
-*/
-static NODE *
-vla_sizeexpr_v11(TYPE *t)
-{
-    NODE *count, *sub, *n;
-    SYMBOL *bs;
-
-    if (t == NULL)
-        return ndeficonst(0);
-    if (t->Tspec != TS_ARRAY)
-        return ndeficonst(vla_sizebase_v11(t));
-
-    if (tisvla(t)) {
-        bs = vlaboundsym_v11(t);
-        if (bs != NULL)
-            count = ndefident(bs);
-        else {
-            /* A variably-modified type-name has no object-side saved bound.
-            ** Its bound is evaluated as part of this sizeof expression. */
-            count = vlaboundexpr_v11(t);
-            if (count == NULL) {
-                int_error("vla_sizeexpr_v11: missing VLA bound");
-                count = ndeficonst(0);
-            }
-        }
-    } else
-        count = ndeficonst(t->Tsize);
-
-    sub = vla_sizeexpr_v11(t->Tsubt);
-    n = ndeflr(Q_MPLY, count, sub);
-    return convbinary(n);
-}
-
 static NODE *
 sizeexpr(void)
 {
@@ -2786,9 +2725,9 @@ sizeexpr(void)
 	case TS_ARRAY:
 	    {
 	    INT pbytes;
-            if (tisvla(t))
+            if (vla_array_v64y(t))
                 {
-                NODE *vn = vla_sizeexpr_v11(t);
+                NODE *vn = vla_bytes_v64y(t,0);
                 constexpr = saveconst;
                 return convcast(siztype, vn);
                 }
@@ -3255,7 +3194,8 @@ pincdec(struct node * n, int op)
 	error("Operand of ++ or -- cannot be const-qualified");
     else if (!clevkcc && n->Ntype->Tspec == TS_PTR && n->Ntype->Tsubt->Tspec == TS_VOID)
 	error("Operand of ++ or -- cannot be ptr to void");
-    else if (n->Ntype->Tspec == TS_PTR && sizeptobj(n->Ntype) == 0)
+    else if (n->Ntype->Tspec == TS_PTR && sizeptobj(n->Ntype) == 0
+          && !vla_array_v64y(n->Ntype->Tsubt))
 	error("Pointer operand of ++ or -- must point to object of known size");
     else
 	{

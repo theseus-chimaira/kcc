@@ -10,6 +10,7 @@
 
 #include "cc.h"
 #include "ccgen.h"
+#include "ccvla.h"
 #include <ctype.h>	/* isdigit */
 
 /* Imported functions */
@@ -33,7 +34,6 @@ extern void relflush(VREG *), gboolean(NODE *, SYMBOL *, int), freelabel(SYMBOL 
 extern int for_entry_v64h(NODE *);
 #endif
 extern NODE *evalexpr(NODE *);
-extern NODE *convbinary(NODE *), *convasgn(TYPE *, NODE *);
 extern int sideffp(NODE *);
 extern int deadjump(void);		/* CCJSKP */
 extern void killstack(void);	/* CCOPT */
@@ -539,63 +539,6 @@ frameindex1_v11(void)
     return fnvla_v11 ? R_MAXREG : R_SP;
 }
 
-static NODE *
-vla_bin_v11(int op, NODE *l, NODE *r)
-{
-    NODE *n = ndeflr(op, l, r);
-    return convbinary(n);
-}
-
-static INT
-vla_basebytes_v11(TYPE *t)
-{
-    INT bits;
-
-    if (t == NULL)
-        return 0;
-    if (tispacked(t))
-        return t->Tbytes;
-    switch (t->Tspec) {
-    case TS_CHAR:
-    case TS_UCHAR:
-        return 1;
-    case TS_STRUCT:
-    case TS_UNION:
-        return sizetype(t) * (TGSIZ_WORD / TGSIZ_CHAR);
-    default:
-        if (tisscalar(t)) {
-            bits = tbitsize(t);
-            return (bits + TGSIZ_CHAR - 1) / TGSIZ_CHAR;
-        }
-        return sizetype(t) * (TGSIZ_WORD / TGSIZ_CHAR);
-    }
-}
-
-static NODE *
-vla_bytesexpr_v11(TYPE *t)
-{
-    NODE *count, *sub;
-    SYMBOL *bs;
-
-    if (t == NULL)
-        return ndeficonst(0);
-    if (t->Tspec != TS_ARRAY)
-        return ndeficonst(vla_basebytes_v11(t));
-
-    if (tisvla(t)) {
-        bs = vlaboundsym_v11(t);
-        if (bs == NULL) {
-            int_error("vla_bytesexpr_v11: unbound VLA dimension");
-            count = ndeficonst(1);
-        } else
-            count = ndefident(bs);
-    } else
-        count = ndeficonst(t->Tsize);
-
-    sub = vla_bytesexpr_v11(t->Tsubt);
-    return vla_bin_v11(Q_MPLY, count, sub);
-}
-
 static void
 vla_evalbounds_v11(TYPE *t)
 {
@@ -618,7 +561,8 @@ vla_evalbounds_v11(TYPE *t)
             return;
         }
         if (!vlaboundcaptured_v12(t)) {
-            rhs = convasgn(bs->Stype, rhs);
+            if (rhs->Ntype != inttype || bs->Stype != inttype)
+                efatal("VLA: bound capture is not an address word");
             as = ndeflr(Q_ASGN, ndefident(bs), rhs);
             as->Ntype = bs->Stype;
             genxrelease(as);
@@ -668,10 +612,10 @@ genvla_v11(SYMBOL *s)
     ** declaration point and retained in a hidden fixed-frame local. */
     vla_evalbounds_v11(s->Stype);
 
-    bytes = vla_bytesexpr_v11(s->Stype);
-    bytes = vla_bin_v11(Q_PLUS, bytes, ndeficonst(
-                        (TGSIZ_WORD / TGSIZ_CHAR) - 1));
-    words = vla_bin_v11(Q_RSHFT, bytes, ndeficonst(2));
+    bytes = vla_bytes_v64y(s->Stype,1);
+    bytes = ndef(Q_PLUS,inttype,0,bytes,
+                    ndeficonst((TGSIZ_WORD / TGSIZ_CHAR) - 1));
+    words = ndef(Q_RSHFT,inttype,0,bytes,ndeficonst(2));
 
     /* Form the address of the first newly allocated word before ADJSP. */
     rb = vrget();

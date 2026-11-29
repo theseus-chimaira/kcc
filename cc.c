@@ -1592,7 +1592,7 @@ module_loop:
 
     if (kir_read_header(in) != 0)
 	{
-	jerr("Invalid KIR6 input stream");
+	jerr("Invalid KIR7 input stream");
 	fclose(in);
 	fclose(out);
 	return asmdflg;
@@ -1600,7 +1600,7 @@ module_loop:
     outinit();
     for (;;) {
 	if (kir_read_next(in, &kind, &n) != 0) {
-	    jerr("Invalid or truncated KIR6 input stream");
+	    jerr("Invalid or truncated KIR7 input stream");
 	    break;
 	}
 	if (kind == KIR_REC_EXTDEF) {
@@ -1621,7 +1621,7 @@ module_loop:
 	    outdone(mainflg);
 	    break;
 	}
-	jerr("Unexpected KIR6 record kind %d", kind);
+	jerr("Unexpected KIR7 record kind %d", kind);
 	break;
     }
     kir_free_module();
@@ -1713,7 +1713,7 @@ module_loop:
 	extern void bindopt(NODE *);
 	if (kir_write_header(out) != 0)
 	    {
-	    jerr("Could not write KIR6 header");
+	    jerr("Could not write KIR7 header");
 	    fclose(in);
 	    fclose(out);
 	    return asmdflg;
@@ -1737,7 +1737,7 @@ module_loop:
 		bindopt(n);
 	    if (kir_write_extdef(out, n) != 0)
 		{
-		jerr("Could not write KIR6 external definition");
+		jerr("Could not write KIR7 external definition");
 		break;
 		}
             /* Serialization ends the function's ownership of local
@@ -1761,7 +1761,7 @@ module_loop:
 	    {
 	    if (kir_write_tentative(out, n) != 0)
 		{
-		jerr("Could not write KIR6 tentative definition");
+		jerr("Could not write KIR7 tentative definition");
 		break;
 		}
 	    nodeinit();
@@ -1770,9 +1770,9 @@ module_loop:
 	mainflg = mainsymp();
 	if (kir_write_globals(out, symbol) != 0
 	  || kir_write_module_end(out, mainflg) != 0)
-	    jerr("Could not finish KIR6 module");
+	    jerr("Could not finish KIR7 module");
 	if (fclose(out) == EOF)
-	    jerr("Could not flush KIR6 output");
+	    jerr("Could not flush KIR7 output");
 #if HOST_DAIMOS
 	if (daimos_chain_kp1 != NULL && daimos_chain_out != NULL &&
 	    savofnam != NULL) {

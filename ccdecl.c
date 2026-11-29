@@ -48,6 +48,7 @@ extern NODE *evalexpr(NODE *);          /* CCEVAL */
 extern NODE *funstmt(void), *asgnexpr(void);    /* CCSTMT */
 extern NODE *exprconst(void);           /* CCSTMT */
 extern INT pconst(void);                       /* CCSTMT */
+extern NODE *convcast(TYPE *, NODE *);
 extern NODE *convasgn(TYPE *, NODE *);          /* CCTYPE */
 extern NODE *convarrfn(NODE *);                    /* CCTYPE */
 extern TYPE *convfparam(TYPE *);                /* CCTYPE */
@@ -149,6 +150,10 @@ vlamake_v11(NODE *bound, TYPE *subt)
 {
     TYPE *t;
 
+    /* Every valid object/stride on this target fits a signed address word.
+    ** Evaluate the original integer expression at its original precision,
+    ** then convert its resulting extent once, before capture or reuse. */
+    bound = convcast(inttype, bound);
     t = newvlatype_v11(typbsiztab[TS_ARRAY], subt);
     if (vlainfoadd_v12(t, bound, NULL, 0) != 0)
         jerr("Out of memory for VLA metadata\n");

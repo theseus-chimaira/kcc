@@ -1,4 +1,4 @@
-/* CCKIRREAD.C - KIR6 typed graph reader. */
+/* CCKIRREAD.C - KIR7 typed graph reader. */
 
 #include "cckir.h"
 #include "ccvla.h"
@@ -350,13 +350,18 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
             unsigned INT id=(unsigned INT)w[0];
             TYPE *t;
             SYMBOL *bs;
+            NODE *bound;
             if (!id || id>nt || (unsigned INT)w[1]>nn) goto bad;
             t=last_types[id];
             if (!tisvla(t) || vlainfoexists_v64u(t)) goto bad;
             bs=getsymid((unsigned)w[2]);
-            if (w[2] && !bs) goto bad;
-            if (vlainfoadd_v12(t,getnodeid((unsigned INT)w[1]),
-                bs,(int)w[3])!=0) goto bad;
+            bound=getnodeid((unsigned INT)w[1]);
+            /* Prototype-only types can carry no executable bound or
+            ** capture slot. Every present bound/slot must be inttype. */
+            if ((w[1] && (!bound || bound->Ntype!=inttype)) ||
+                (w[2] && (!bs || bs->Stype!=inttype || !bound)) ||
+                (!bound && w[3])) goto bad;
+            if (vlainfoadd_v12(t,bound,bs,(int)w[3])!=0) goto bad;
             continue;
         }
         if(kind==KIR_REC_VLA_OBJECT&&n==3) {

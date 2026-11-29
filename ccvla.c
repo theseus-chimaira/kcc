@@ -110,6 +110,63 @@ vlaboundsym_v11(TYPE *t)
     return v != NULL ? v->boundsym : NULL;
 }
 
+/* Only array dimensions contribute to the runtime object extent.
+** Do not follow pointers or aggregate type links. */
+int
+vla_array_v64y(TYPE *t)
+{
+    while (t && t->Tspec == TS_ARRAY) {
+        if (tisvla(t)) return 1;
+        t = t->Tsubt;
+    }
+    return 0;
+}
+
+/* Return the single-word extent of one array dimension. A declared
+** object's bound must be captured in its hidden local; a type-name
+** may instead evaluate its own bound expression. */
+NODE *
+vla_bound_v64y(TYPE *t, int require_saved)
+{
+    SYMBOL *s;
+    NODE *n;
+
+    if (!tisvla(t)) return ndeficonst(t->Tsize);
+    s = vlaboundsym_v11(t);
+    n = s ? ndefident(s) :
+        (require_saved ? NULL : vlaboundexpr_v11(t));
+    if (!n || n->Ntype != inttype)
+        efatal("VLA: missing or invalid address-word bound");
+    return n;
+}
+
+/* Runtime sizeof and stack allocation measure the same C-byte extent.
+** All operands are already address words; no source-language conversion
+** or wide intermediate arithmetic is necessary for valid target objects. */
+NODE *
+vla_bytes_v64y(TYPE *t, int require_saved)
+{
+    extern INT sizetype(TYPE *);
+    NODE *count, *sub;
+    INT bytes;
+
+    if (!t) return ndeficonst(0);
+    if (t->Tspec == TS_ARRAY) {
+        count = vla_bound_v64y(t, require_saved);
+        sub = vla_bytes_v64y(t->Tsubt, require_saved);
+        return ndef(Q_MPLY,inttype,0,count,sub);
+    }
+    if (tispacked(t))
+        bytes = t->Tbytes;
+    else if (tischar(t))
+        bytes = 1;
+    else if (tisscalar(t))
+        bytes = (tbitsize(t)+TGSIZ_CHAR-1)/TGSIZ_CHAR;
+    else
+        bytes = sizetype(t)*(TGSIZ_WORD/TGSIZ_CHAR);
+    return ndeficonst(bytes);
+}
+
 int
 vlaobjaddmeta_v12(SYMBOL *object, SYMBOL *base, SYMBOL *mark)
 {

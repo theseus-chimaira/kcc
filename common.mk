@@ -89,7 +89,7 @@ NATIVE_KGEN_MODULES += $(NATIVE_BUILD_DIR)/cccreg.c $(NATIVE_BUILD_DIR)/cccse.c 
     $(NATIVE_BUILD_DIR)/ccgen1-gen.c $(NATIVE_BUILD_DIR)/ccgen2-gen.c \
     $(NATIVE_BUILD_DIR)/ccgswi-gen.c $(NATIVE_BUILD_DIR)/ccjskp.c \
     $(NATIVE_BUILD_DIR)/ccnode-gen.c $(NATIVE_BUILD_DIR)/ccreg.c \
-    $(NATIVE_BUILD_DIR)/ccsym-gen.c $(NATIVE_BUILD_DIR)/cctype-gen.c \
+    $(NATIVE_BUILD_DIR)/ccsym-gen.c \
     $(NATIVE_BUILD_DIR)/ccopt.c $(NATIVE_BUILD_DIR)/ccoututil.c \
     $(NATIVE_BUILD_DIR)/cckpout-gen.c $(NATIVE_BUILD_DIR)/cckpwrite-gen.c \
     $(NATIVE_BUILD_DIR)/cckirread.c $(NATIVE_BUILD_DIR)/ccvla.c
@@ -187,7 +187,7 @@ NATIVE_VARIANTS = \
 	cc-cpp:cc.c:CPP cc-core:cc.c:CORE cc-parse:cc.c:PARSE cccode-gen:cccode.c:GEN ccdata-cpp:ccdata.c:CPP ccdata-core:ccdata.c:CORE ccdata-gen:ccdata.c:GEN \
 	ccdata-parse:ccdata.c:PARSE ccdata-opt:ccdata.c:OPT ccerr-cpp:ccerr.c:CPP ccerr-core:ccerr.c:CORE ccerr-gen:ccerr.c:GEN ccerr-parse:ccerr.c:PARSE ccerr-opt:ccerr.c:OPT \
 	ccgen-core:ccgen.c:CORE ccgen-gen:ccgen.c:GEN ccgen1-gen:ccgen1.c:GEN ccgen2-gen:ccgen2.c:GEN ccgswi-gen:ccgswi.c:GEN ccnode-gen:ccnode.c:GEN ccout-cpp:ccout.c:CPP ccout-core:ccout.c:CORE ccout-opt:ccout.c:OPT \
-	ccsym-cpp:ccsym.c:CPP ccsym-parse:ccsym.c:PARSE ccsym-gen:ccsym.c:GEN cctype-gen:cctype.c:GEN ccppout:ccppout.c:CPP ccppin:ccppin.c:CORE ccppin-gen:ccppin.c:GEN cckgen-gen:cckgen.c:GEN \
+	ccsym-cpp:ccsym.c:CPP ccsym-parse:ccsym.c:PARSE ccsym-gen:ccsym.c:GEN ccppout:ccppout.c:CPP ccppin:ccppin.c:CORE ccppin-gen:ccppin.c:GEN cckgen-gen:cckgen.c:GEN \
 	ccevalgen:ccevalgen.c:GEN cckpout-gen:cckpout.c:GEN cckpwrite-gen:cckpwrite.c:GEN ccbind-parse:ccbind.c:PARSE cclex-parse:cclex.c:PARSE cceval-parse:cceval.c:PARSE ccnode-parse:ccnode.c:PARSE ccdbug-parse:ccdbug.c:PARSE ccdecl-parse:ccdecl.c:PARSE ccppin-parse:ccppin.c:PARSE ccstmt-parse:ccstmt.c:PARSE cctype-parse:cctype.c:PARSE cckirwrite-parse:cckirwrite.c:PARSE ccvla-parse:ccvla.c:PARSE ccasmb-parse:ccasmb.c:PARSE ccoututil-parse:ccoututil.c:PARSE ccoututil-opt:ccoututil.c:OPT cckopt-opt:cckopt.c:OPT cckpread-opt:cckpread.c:OPT
 
 # Generate dependencies with the host compiler's own preprocessor.  Unlike
