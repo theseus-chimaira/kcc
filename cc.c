@@ -78,6 +78,7 @@ extern char *estrcpy(char *, char *);			/* CCASMB */
 extern NODE *extdef(void), *tntdef(void);		/* CCDECL */
 #endif
 #if KCC_PHASE_PARSE
+extern void ridlsym(SYMBOL *), vlaclear_v12(void), cleanlabs(void);
 extern int kir_write_header(FILE *), kir_write_extdef(FILE *, NODE *),
     kir_write_tentative(FILE *, NODE *), kir_write_globals(FILE *, SYMBOL *),
     kir_write_module_end(FILE *, int);
@@ -1710,6 +1711,14 @@ module_loop:
 		jerr("Could not write KIR4 external definition");
 		break;
 		}
+            /* Serialization ends the function's ownership of local
+            ** symbols and VLA metadata, just as integrated gencode does.
+            ** All parser label references have now been written. */
+            if (n && n->Nop == N_FUNCTION) {
+                vlaclear_v12();
+                ridlsym((SYMBOL *)NULL);
+                cleanlabs();
+            }
 	    }
 
 	if (!module_pragma)
