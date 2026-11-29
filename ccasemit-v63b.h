@@ -39,6 +39,8 @@ enum asm_kind_v63b {
     ASM_INC_V63B,
     ASM_DEC_V63B,
     ASM_PTRCAST_V64K,
+    ASM_PTRADJUST_V64L,
+    ASM_PTRSUB_V64L,
 };
 
 /* Pointer cast flags: preserve a logical S=1 address, preserve a
@@ -98,6 +100,81 @@ asm_ptrcast_v64k(const INT *w)
         realcode(&p);
     }
     EMIT("%%PC64K%dD:\n", lab);
+    return 0;
+}
+
+/* Finalized pointer arithmetic. KGEN supplies two distinct physical
+** registers (left plus a pair mate for subtraction). KOPT owns the
+** representation branch and target-specific ADJBP/SUBBP expansion.
+** The result is the count AC for adjust and the left AC for subtract.
+** Both internal branches preserve all other allocated ACs.
+*/
+static void
+ptr_reg_v64l(int op, int ac, int ea, int size)
+{
+    PCODE p;
+    memset(&p, 0, sizeof(p));
+    p.Ptype = PTA_REGIS;
+    p.Pop = op;
+    p.Preg = ac;
+    p.Pr2 = ea;
+    p.Pbsize = size;
+    realcode(&p);
+}
+
+static void
+ptr_const_v64l(int op, int ac, INT value)
+{
+    PCODE p;
+    memset(&p, 0, sizeof(p));
+    p.Ptype = PTV_IMMED;
+    p.Pop = op;
+    p.Preg = ac;
+    p.Pvalue = value;
+    realcode(&p);
+}
+
+static int
+asm_ptrarith_v64l(const INT *w)
+{
+    int ac, ea, lab, size, neg, sub, path;
+    INT native, stride, scale;
+
+    sub = w[0] == ASM_PTRSUB_V64L;
+    if (w[1] < 1 || w[1] > R_MAXREG || w[2] < 1 ||
+        w[2] > R_MAXREG || w[1] == w[2] || w[3] < 0 ||
+        w[3] > INT_MAX || w[4] < 0 || w[4] > 36 ||
+        w[5] < 1 || w[6] < 1 || w[7] < 0 || w[7] > 1 ||
+        (w[4] && w[5] != 1) ||
+        (sub && (w[1] == R_MAXREG || w[2] == w[1]+1 || w[7])))
+        return -1;
+    ac = (int)w[1]; ea = (int)w[2]; lab = (int)w[3];
+    size = (int)w[4]; native = w[5]; stride = w[6];
+    neg = (int)w[7];
+
+    EMIT("\tHLRZ\t16,0%o\n\tLSH\t16,-6\n\tANDI\t16,77\n"
+         "\tCAIN\t16,1\n\tJRST\t%%PA64L%dB\n", ac, lab);
+    for (path = 0; path < 2; ++path) {
+        scale = path ? stride : native;
+        if (sub) {
+            if (path || size) {
+                ptr_reg_v64l(P_SUBBP, ac, ea, path ? 1 : size);
+                ptr_reg_v64l(P_MOVE, ac, ac+1, 0);
+            } else
+                ptr_reg_v64l(P_SUB, ac, ea, 0);
+            if (scale > 1)
+                ptr_const_v64l(P_IDIV, ac, scale);
+        } else {
+            if (scale > 1)
+                ptr_const_v64l(P_IMUL, ea, scale);
+            if (neg)
+                ptr_reg_v64l(P_MOVN, ea, ea, 0);
+            ptr_reg_v64l(path || size ? P_ADJBP : P_ADD, ea, ac, 0);
+        }
+        if (!path)
+            EMIT("\tJRST\t%%PA64L%dD\n%%PA64L%dB:\n", lab, lab);
+    }
+    EMIT("%%PA64L%dD:\n", lab);
     return 0;
 }
 
@@ -612,6 +689,10 @@ asm_emit_v63b(const INT *w, unsigned int n)
             "%%DIINC%d:\n",
             (unsigned int)w[1], (unsigned int)w[1], (int)w[2], (unsigned int)w[1],
             (unsigned int)w[3], (int)w[2]) < 0 ? -1 : 0;
+    case ASM_PTRADJUST_V64L:
+    case ASM_PTRSUB_V64L:
+        if (n != 8) return -1;
+        return asm_ptrarith_v64l(w);
     case ASM_PTRCAST_V64K:
         if (n != 6) return -1;
         return asm_ptrcast_v64k(w);

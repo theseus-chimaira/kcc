@@ -16,7 +16,8 @@
 /* v13 adds finalized nonlinear switch dispatch. Prior record layouts
 ** are unchanged, including canonical target floating words. */
 /* v14 adds finalized representation-dependent pointer casts. */
-#define KPCODE_VERSION 14
+/* v15 adds finalized representation-dependent pointer arithmetic. */
+#define KPCODE_VERSION 15
 #define KPCODE_INT_CHUNKS 4
 #define KPCODE_WORD_MASK ((unsigned INT)0777777777777)
 

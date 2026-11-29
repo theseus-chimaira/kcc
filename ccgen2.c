@@ -4051,196 +4051,59 @@ gptrop(int op, struct vreg * r1, struct vreg * r2, struct type * lt, struct type
     return r1;
 }
 
-/* GMAYBITADJUST - Adjust a representation-polymorphic exact-width pointer.
-**
-** The one-word pointer is self-describing.  An ordinary native byte pointer
-** advances one native byte per C element.  S=1 denotes KCC's continuous
-** packed bit stream, where one C object occupies its packed storage rounded
-** to 9-bit address units.  P_ADJBP is intentionally used for both paths:
-** PDP-6 expands it through KCC's software helper, while CPUs which provide
-** ADJBP may use the hardware instruction.
-*/
+/* Representation-polymorphic pointer arithmetic. Keep type selection
+** and physical allocation here; the runtime branch and target expansion
+** belong to KOPT. No live VREG crosses an allocator-visible label. */
+static void
+maybit_arith_v64l(int op, VREG *left, VREG *right, TYPE *t, int neg)
+{
+    static int lab;
+    INT bits, stride, native;
+    int size;
+
+    bits = t->Tsubt ? tbitsize(t->Tsubt) : 0;
+    stride = ((bits + TGSIZ_CHAR - 1) / TGSIZ_CHAR) * TGSIZ_CHAR;
+    if (stride <= 0)
+        stride = TGSIZ_CHAR;
+    size = 0;
+    native = 1;
+    if (tisbytepointer(t)) {
+        size = elembsize(t);
+        if (size <= 0)
+            size = TGSIZ_CHAR;
+    } else {
+        native = sizetype(t->Tsubt);
+        if (native <= 0)
+            native = 1;
+    }
+    (void)vrstoreal(left, right);
+    asmcode_v63b(op, 7, (INT)vrreal(left), (INT)vrreal(right),
+        (INT)lab++, (INT)size, native, stride, (INT)neg);
+}
+
 static VREG *
 gmaybitadjust(VREG *ptr, VREG *count, TYPE *t, int neg)
 {
-    VREG *tmp, *p, *c, *r;
-    SYMBOL *bitlab, *done;
-    INT bits, stride;
-
-    bits = (t != NULL && t->Tsubt != NULL) ? tbitsize(t->Tsubt) : 0;
-    stride = ((bits + TGSIZ_CHAR - 1) / TGSIZ_CHAR) * TGSIZ_CHAR;
-    if (stride <= 0)
-        stride = TGSIZ_CHAR;
-
-    /* Spill the two live inputs into real stack memory.  The PDP-6 ADJBP
-    ** expansion may need scratch ACs, so virtual-register liveness across
-    ** the two runtime-selected paths is deliberately avoided.
-    */
-    code0(P_PUSH, VR_SP, ptr);
-    code0(P_PUSH, VR_SP, count);
-    stackoffset += 2;
+    maybit_arith_v64l(ASM_PTRADJUST_V64L, ptr, count, t, neg);
     vrfree(ptr);
-    vrfree(count);
-
-    tmp = vrget();
-    codemdx(P_MOVE, vrtoreal(tmp), (SYMBOL *)NULL, -1, R_SP);
-    code0(P_HLRZ, tmp, tmp);
-    code8(P_LSH, tmp, -6);
-    code1(P_AND, tmp, 077);
-    bitlab = newlabel();
-    done = newlabel();
-    code8(P_CAI+POF_ISSKIP+POS_SKPN, tmp, 1);
-    code6(P_JRST, (VREG *)NULL, bitlab);
-    vrfree(tmp);
-
-    /* Native byte-pointer representation. */
-    p = vrget();
-    c = vrget();
-    codemdx(P_MOVE, vrtoreal(p), (SYMBOL *)NULL, -1, R_SP);
-    codemdx(P_MOVE, vrtoreal(c), (SYMBOL *)NULL, 0, R_SP);
-    if (neg)
-        code0(P_MOVN, c, c);
-    if (tisbytepointer(t))
-        code0(P_ADJBP, c, p);
-    else {
-        if (sizetype(t->Tsubt) != 1)
-            code1(P_IMUL, c, sizetype(t->Tsubt));
-        code0(P_ADD, c, p);
-    }
-    codemdx(P_MOVEM, vrtoreal(c), (SYMBOL *)NULL, -1, R_SP);
-    vrfree(p);
-    vrfree(c);
-    code6(P_JRST, (VREG *)NULL, done);
-    flushcode();
-
-    /* Logical packed representation. */
-    codlabel(bitlab);
-    p = vrget();
-    c = vrget();
-    codemdx(P_MOVE, vrtoreal(p), (SYMBOL *)NULL, -1, R_SP);
-    codemdx(P_MOVE, vrtoreal(c), (SYMBOL *)NULL, 0, R_SP);
-    if (stride != 1)
-        code1(P_IMUL, c, stride);
-    if (neg)
-        code0(P_MOVN, c, c);
-    code0(P_ADJBP, c, p);
-    codemdx(P_MOVEM, vrtoreal(c), (SYMBOL *)NULL, -1, R_SP);
-    vrfree(p);
-    vrfree(c);
-    flushcode();
-
-    codlabel(done);
-    r = vrget();
-    r->Vrtype = t;
-    codemdx(P_MOVE, vrtoreal(r), (SYMBOL *)NULL, -1, R_SP);
-    code8(P_ADJSP, VR_SP, -2);
-    stackoffset -= 2;
-    return r;
+    count->Vrtype = t;
+    return count;
 }
 
-
-/* GMAYBITSUB - Subtract representation-polymorphic exact-width pointers.
-**
-** Both pointers must designate elements of the same array, as required by C,
-** so their runtime representations are the same.  Native pointers use their
-** encoded byte size; logical packed pointers use S=1 and return a bit count,
-** which is divided by the packed element stride to obtain a C element count.
-*/
+/* SUBBP uses a physical pair. Both runtime paths deliver the
+** quotient in the first AC, so KGEN reserves only one pair. */
 static VREG *
 gmaybitsub(VREG *left, VREG *right, TYPE *t)
 {
-    VREG *tmp, *l, *r, *res;
-    SYMBOL *bitlab, *done;
-    INT bits, stride, nsize;
-
-    bits = (t != NULL && t->Tsubt != NULL) ? tbitsize(t->Tsubt) : 0;
-    stride = ((bits + TGSIZ_CHAR - 1) / TGSIZ_CHAR) * TGSIZ_CHAR;
-    if (stride <= 0)
-        stride = TGSIZ_CHAR;
-    nsize = elembsize(t);
-    if (nsize <= 0)
-        nsize = TGSIZ_CHAR;
-
-    code0(P_PUSH, VR_SP, left);
-    code0(P_PUSH, VR_SP, right);
-    stackoffset += 2;
-    vrfree(left);
+    (void)vrtoreal(left);
+    vrlowiden(left);
+    maybit_arith_v64l(ASM_PTRSUB_V64L, left, right, t, 0);
+    vrnarrow(left);
     vrfree(right);
-
-    /* Pointers into one C array have one representation.  Native exact-width
-    ** arrays retain their native byte size, while packed members use KCC's
-    ** S=1 logical bit address.  Do not canonicalize native pointers to S=1:
-    ** that changes a 16-bit native element stride into the packed 18-bit
-    ** stride and therefore changes pointer subtraction semantics.
-    */
-    tmp = vrget();
-    codemdx(P_MOVE, vrtoreal(tmp), (SYMBOL *)NULL, -1, R_SP);
-    code0(P_HLRZ, tmp, tmp);
-    code8(P_LSH, tmp, -6);
-    code1(P_AND, tmp, 077);
-    bitlab = newlabel();
-    done = newlabel();
-    code8(P_CAI+POF_ISSKIP+POS_SKPN, tmp, 1);
-    code6(P_JRST, (VREG *)NULL, bitlab);
-    vrfree(tmp);
-
-    /* Native byte-pointer representation. */
-    l = vrget();
-    r = vrget();
-    codemdx(P_MOVE, vrtoreal(l), (SYMBOL *)NULL, -1, R_SP);
-    codemdx(P_MOVE, vrtoreal(r), (SYMBOL *)NULL, 0, R_SP);
-    if (tisbytepointer(t)) {
-        vrlowiden(l);
-        code0(P_SUBBP, l, r);
-        if (previous && previous->Pop == P_SUBBP)
-            previous->Pbsize = nsize;
-        vrnarrow(l = VR2(l));
-    } else {
-        code0(P_SUB, l, r);
-        if (sizetype(t->Tsubt) > 1) {
-            vrlowiden(l);
-            code1(P_IDIV, l, sizetype(t->Tsubt));
-            vrnarrow(l);
-            folddiv(l);
-        }
-    }
-    codemdx(P_MOVEM, vrtoreal(l), (SYMBOL *)NULL, -1, R_SP);
-    vrfree(l);
-    vrfree(r);
-    code6(P_JRST, (VREG *)NULL, done);
-    flushcode();
-
-    /* Logical packed representation. */
-    codlabel(bitlab);
-    l = vrget();
-    r = vrget();
-    codemdx(P_MOVE, vrtoreal(l), (SYMBOL *)NULL, -1, R_SP);
-    codemdx(P_MOVE, vrtoreal(r), (SYMBOL *)NULL, 0, R_SP);
-    vrlowiden(l);
-    code0(P_SUBBP, l, r);
-    if (previous && previous->Pop == P_SUBBP)
-        previous->Pbsize = 1;
-    vrnarrow(l = VR2(l));
-    if (stride > 1)
-        {
-        vrlowiden(l);
-        code1(P_IDIV, l, stride);
-        vrnarrow(l);
-        folddiv(l);
-        }
-    codemdx(P_MOVEM, vrtoreal(l), (SYMBOL *)NULL, -1, R_SP);
-    vrfree(l);
-    vrfree(r);
-    flushcode();
-
-    codlabel(done);
-    res = vrget();
-    res->Vrtype = ptrdifftype;
-    codemdx(P_MOVE, vrtoreal(res), (SYMBOL *)NULL, -1, R_SP);
-    code8(P_ADJSP, VR_SP, -2);
-    stackoffset -= 2;
-    return res;
+    left->Vrtype = ptrdifftype;
+    return left;
 }
+
 
 
 static int
