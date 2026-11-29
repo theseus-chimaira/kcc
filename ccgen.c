@@ -972,7 +972,11 @@ gencode(NODE *n)
 #endif
 		}
                 vlaclear_v12();          /* Release per-function VLA metadata */
-		ridlsym((SYMBOL *)NULL);	/* Flush any local symbols */
+#if !KCC_PHASE_GEN || !HOST_DAIMOS || DEBUG_KCC
+                ridlsym((SYMBOL *)NULL); /* Flush parser-owned local symbols */
+#endif
+                /* Split KGEN imports graph-owned symbols. The KIR reader
+                ** releases them after gencode(), not the parser scope list. */
 		break;
 	    default:
 		int_error("gencode: bad node %N", n);

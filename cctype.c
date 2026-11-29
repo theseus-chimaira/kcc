@@ -1026,6 +1026,8 @@ convxboth(struct node * n, struct type * newtyp)
     return n;
 }
 
+/* Only the source parser performs argument and conditional conversions. */
+#if !KCC_PHASE_GEN
 /* CONVFUNARG - Apply the "function argument conversions" to a node.
 **	[H&S 6.14]
 **	Note that a float argument is always converted to a double,
@@ -1194,6 +1196,9 @@ convvoidptr(struct node * n)
 }
 
 
+#endif
+
+/* Also used by the historical full evaluator in GEN builds. */
 /* CONVNULLCOMB - Converts combination of pointer and NULL if present,
 **	else does nothing.  Takes a binary op node with left and right
 **	expressions already crunched through binary conversions.

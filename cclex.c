@@ -39,7 +39,7 @@ static int spcident(char *, char *, int);
 static INT cchar(char **, int);
 static int zerotok(void), dzerotok(void), szerotok(void);
 static int strctok(char *), skipgnuattr(void), skipcxxattr(void),
-	attralignval(char *), gnuattrname(char *, char *);
+	gnuattrname(char *, char *);
 static long gnuattr_pending;
 static int gnusize_pending;
 char ra_expr;

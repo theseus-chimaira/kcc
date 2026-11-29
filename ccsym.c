@@ -328,12 +328,17 @@ extern void savesymtab (SYMBOL *);
 /* Local functions */
 static void typeinit(void), labinit(void);
 static TYPE *tcomproto(TYPE *, TYPE *);
+/* The compact native generator consumes KIR symbols, not source scopes.
+** Keep parser-only routines for integrated/CORE and historical debug builds.
+** Common type interning, label allocation, and backend symbol creation remain. */
+#if !KCC_PHASE_GEN || !HOST_DAIMOS || DEBUG_KCC
 static void inisymlist(SYMBOL **, SYMBOL **);
 static SYMBOL *symfflag(SYMBOL *, int);
 static void makelsym(SYMBOL *), makegsym(SYMBOL *);
+static SYMBOL *mksym(char *, SYMBOL **);
+#endif
 static SYMBOL *getsym(SYMBOL **);
 static void retsym(SYMBOL *);
-static SYMBOL *mksym(char *, SYMBOL **);
 static SYMBOL *symmk(SYMBOL *, int, SYMBOL **);
 static int symhash(SYMBOL *), symcmp(SYMBOL *, SYMBOL *);
 static int idcpy(SYMBOL *, char *);
@@ -499,7 +504,7 @@ static INT lastwd;			/* Mask for last byte in word */
 void
 syminit(void)
 {
-#if !KCC_PHASE_CPP
+#if !KCC_PHASE_CPP && !KCC_PHASE_GEN
     register int f;
 #endif
     size_t i;
@@ -509,7 +514,7 @@ syminit(void)
 	char ch[sizeof(INT)];
 	}
     mask;
-#if !KCC_PHASE_CPP
+#if !KCC_PHASE_CPP && !KCC_PHASE_GEN
     SYMBOL *s;
 #endif
 
@@ -606,6 +611,7 @@ syminit(void)
 #endif /* !KCC_PHASE_CPP */
 }
 
+#if !KCC_PHASE_GEN || !HOST_DAIMOS || DEBUG_KCC
 static void
 inisymlist(struct symbol ** ahead, struct symbol ** atail)
 {
@@ -640,6 +646,8 @@ inisymlist(struct symbol ** ahead, struct symbol ** atail)
 }
 
 /* Symbol lookup routines */
+
+#endif
 
 /* SYMFIND - Given string, finds or makes symbol for it.
 **	This is the main symbol find/create routine.
@@ -692,6 +700,7 @@ symfind(char * str, int creatf)
 }
 
 
+#if !KCC_PHASE_GEN || !HOST_DAIMOS || DEBUG_KCC
 /* SYMFIDSTR - Given string, finds symbol for an ordinary identifier.
 **	Similar to symfind() but never creates a symbol and ignores macros.
 **	This is only used for easy lookup of certain literal identifiers:
@@ -865,6 +874,8 @@ symfxext(struct symbol * sym)
     return sym;
 }
 
+#endif
+
 /* -------------------------------------- */
 /*	free a symbol table location      */
 /* -------------------------------------- */
@@ -895,6 +906,7 @@ freesym(struct symbol * s)
     retsym(s);				/* give sym back to mem allocator */
 }
 
+#if !KCC_PHASE_GEN || !HOST_DAIMOS || DEBUG_KCC
 /* CREATSYM - Create a symbol table entry.
 **	Symbol will be local or global depending on current context,
 ** i.e. the setting of lsymhead.  If NULL, current "block" is top level
@@ -913,6 +925,8 @@ creatsym(char * id)
     s->Sflags |= SF_LOCAL;
     return s;
 }
+
+#endif
 
 #if KCC_PHASE_GEN
 /* KIR owns the dummy root and imported symbols. The ordinary allocator
@@ -935,6 +949,7 @@ kir_backend_release_v62c(SYMBOL *root)
 }
 #endif
 
+#if !KCC_PHASE_GEN || !HOST_DAIMOS || DEBUG_KCC
 /* SYMGCREAT - create a global symbol table entry
 */
 SYMBOL *
@@ -1088,6 +1103,8 @@ mksym(char * id, struct symbol ** tailptr)
     return sym;
 }
 
+#endif
+
 /* SYMMK - Create a symbol table entry - internal workhorse auxiliary.
 **	Symbol will be added to whatever list is provided (locsym or symtail).
 */
@@ -1110,6 +1127,7 @@ symmk(SYMBOL *s, int hval, SYMBOL **tailptr) /* Pre-computed hash value */
     return sym;
 }
 
+#if !KCC_PHASE_GEN || !HOST_DAIMOS || DEBUG_KCC
 /* SHMACSYM - Say this symbol shadows a macro symbol.
 **	Sets flag and moves macro symbol matching this one to top of hash list.
 **	This is used by uniqsym() and CCPP's findident() whenever they
@@ -1139,6 +1157,8 @@ shmacsym(struct symbol * sym)
     return sym;
 }
 
+#endif
+
 /* GETSYM - allocate a symbol entry.
 */
 static SYMBOL *
@@ -1184,6 +1204,7 @@ retsym(struct symbol * syment)
     symflist = syment;
 }
 	
+#if !KCC_PHASE_GEN || !HOST_DAIMOS || DEBUG_KCC
 /* COPYSYM - Copy basic parts of symbol struct.
 **	Does not copy Snhash, Sprev, Snext, or Srefs.
 */
@@ -1192,6 +1213,8 @@ copysym(struct symbol * s, struct symbol * t)
 {			/* Use struct assignment since have unions inside */
     s->Scontents = t->Scontents;
 }
+
+#endif
 
 #if 0
 /* IDCMP - Compare symbol identifiers for equality
@@ -1284,6 +1307,7 @@ symhash(struct symbol * s)
     return (i & (MAXHSH-1));
 }
 
+#if !KCC_PHASE_GEN || !HOST_DAIMOS || DEBUG_KCC
 /* BEGLSYM - Begin a local symbol block.
 **	Called when a block (compound statement or function) is entered.
 ** Sets up a new block pointer, a global variable which points to the start of
@@ -1484,6 +1508,7 @@ ridlsym(struct symbol * prevptr)
     lsymhead = prevptr;		/* Then restore ptr to parent block */
     BUGMSG(("ridlsym done---"))
 }
+#endif
 
 /*
  * Identifier mangling
@@ -2366,6 +2391,7 @@ findctype1(int tsp, INT flags, unsigned INT siz, struct type *proto,
 
 /* Update existing qualified references when their tag becomes complete.
 ** No extra list or metadata is required: the stable tag hash is shared. */
+#if !KCC_PHASE_GEN || !HOST_DAIMOS || DEBUG_KCC
 void
 taglayout_v61j(TYPE *t)
 {
@@ -2429,6 +2455,8 @@ newvlatype_v11(INT flags, TYPE *subt)
     t->Tnhash = NULL;
     return t;
 }
+
+#endif
 
 /* CMPTYPE - Compare two types for compatibility
 */
@@ -2578,6 +2606,7 @@ tcomproto(struct type * t1, struct type * t2)
     return findptype(TS_PARAM, t2, t);
 }
 
+#if !KCC_PHASE_GEN || !HOST_DAIMOS || DEBUG_KCC
 /* ALIGNOFTYPE_V1 - Return KCC object alignment in C address units.
 **
 ** This reports the alignment already imposed by KCC's object/member layout;
@@ -2623,6 +2652,8 @@ alignoftype_v1(TYPE *t)
         return 2;
     return 4;
 }
+
+#endif
 
 /* SIZETYPE - Find size of type, in words.
 **	Note this is words, not bytes such as "sizeof" evaluates to!
@@ -2822,6 +2853,7 @@ tisbytepointer(TYPE *t)
 **	This works for either signed or unsigned chars.
 ** TISBYTEARRAY - Similar, true if elements are "bytes" (smaller than words).
 */
+#if !KCC_PHASE_GEN || !HOST_DAIMOS || DEBUG_KCC
 int
 tischararray(TYPE *t)
 {
@@ -2833,6 +2865,8 @@ tischararray(TYPE *t)
     aryerr("tischararray");
     return 0;
 }
+
+#endif
 
 int
 tisbytearray(TYPE *t)

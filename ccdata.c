@@ -100,6 +100,8 @@ TYPE *types = NULL;	/* 2/92 non-NULL iff -g=debug */
 #undef GEXT
 #endif
 
+/* KPARSE has no PCODE consumer; KOPT has no register allocator. */
+#if !KCC_PHASE_PARSE
 	/* Output string table of PDP-10 pseudo-ops, indexed by P_ vals */
 char *popostr[] = {
 #define opcode(iname,oname,f,a,b,c,d) oname,
@@ -112,12 +114,15 @@ char popflg[] = {
 #include "cccode.h"
 #undef opcode
 };
+#if !KCC_PHASE_OPT
 	/* Reg change table for PDP-10 pseudo-ops, indexed by P_ vals */
 char popprc[] = {
 #define opcode(iname,oname,f,prcf,b,c,d) prcf,
 #include "cccode.h"
 #undef opcode
 };
+#endif
+#endif
 
 /* Various tables for dealing with C data types */
 
