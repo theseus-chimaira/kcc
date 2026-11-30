@@ -29,7 +29,7 @@ size_t fread(void *, size_t, size_t, FILE *);
 int fseek(FILE *, long, int);
 int getc(FILE *);
 int printf(const char *, ...);
-int vprintf(char *, va_list);
+int vprintf(const char *, va_list);
 int vsprintf(char *, const char *, va_list);
 int vsnprintf(char *, size_t, const char *, va_list);
 int putc(int, FILE *);
