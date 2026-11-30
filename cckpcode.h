@@ -28,7 +28,8 @@
 /* v24 transfers final unconditional-skip elimination to KOPT. */
 /* v25 moves explicit-flush identities and branch fusions to KOPT. */
 /* v26 adds a normal-C POPJ result-AC proof in its unused offset. */
-#define KPCODE_VERSION 26
+/* v27 carries the stable late-static library binding flag. */
+#define KPCODE_VERSION 27
 #define KPCODE_INT_CHUNKS 4
 #define KPCODE_WORD_MASK ((unsigned INT)0777777777777)
 

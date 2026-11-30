@@ -513,6 +513,8 @@ stmtends_v32(NODE *n)
     case Q_BREAK:
     case Q_CONTINUE:
         return 1;
+    case N_FNCALL:
+        return optgen && (n->Nflag & NF_NORETURN_V65V);
     case Q_IF:
         if (n->Nleft && n->Nleft->Nop == N_ICONST && n->Nright
             && !(n->Nleft->Nflag & NF_WIDE) && !labchk(n))

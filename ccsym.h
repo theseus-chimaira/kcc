@@ -412,6 +412,9 @@ enum symbolspec {
 #define SF_BLOCKSTATIC_V65U ((INT)1 << 31)
 #define SF_DEFAULTINT_V65U ((INT)1 << 32)
 #define SF_SCOPEALIAS ((INT)1 << 33) /* Parser-only local linkage binding */
+/* Provisional GNU _exit library identity. If it becomes internal,
+** retain its original assembler spelling, but never export it. */
+#define SF_EXIT_BIND_V65V ((INT)1 << 34)
 /* SC_EXTREF with SF_SCOPEALIAS uses Ssym for its linkage symbol. */
 /* Backend runtime references are assembler linkage names, not C declarations. */
 #define SF_GENREF 010000000000L

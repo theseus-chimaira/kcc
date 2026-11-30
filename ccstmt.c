@@ -21,6 +21,7 @@ extern NODE *vlaboundexpr_v11(TYPE *);	/* CCDECL */
 extern SYMBOL *vlaboundsym_v11(TYPE *);	/* CCDECL */
 extern SYMBOL *defauto(char *, TYPE *), *defstatic(char *, TYPE *); /* CCDECL */
 extern NODE *pizer(SYMBOL *);		/* CCDECL */
+extern SYMBOL *findlinksym(SYMBOL *); /* CCSYM */
 extern SYMBOL *funchk(int, int, SYMBOL *, SYMBOL *);	/* CCDECL */
 extern TYPE *findtype(int, TYPE *), *findftype(TYPE *, TYPE *),	/* CCSYM */
 	*findptype(int, TYPE *, TYPE *), *findqtype(TYPE *, INT),
@@ -2815,6 +2816,30 @@ postexpr(void)
     return posttail(primary());
 }
 
+/* Only direct function calls may inherit a declared noreturn property.
+** In GNU mode, recognize the standard library prototypes as well.
+** Do not infer this property for a source-local function of the same
+** name, an indirect call, or an incompatible prototype. */
+static int
+noreturn_call_v65v(SYMBOL *s, TYPE *t)
+{
+    TYPE *p;
+
+    if (!s || !s->Stype || s->Stype->Tspec != TS_FUNCT)
+        return 0;
+    if (s->Sflags & SF_NORETURN)
+        return 1;
+    if (!clevkcc || (s->Sclass != SC_EXTREF && s->Sclass != SC_XEXTREF)
+        || t->Tsubt != voidtype || !(p = t->Tproto))
+        return 0;
+    if (!strcmp(s->Sname, "abort"))
+        return p->Tspec == TS_PARVOID;
+    if (!strcmp(s->Sname, "exit") || !strcmp(s->Sname, "_exit") ||
+        !strcmp(s->Sname, "_Exit"))
+        return p->Tspec == TS_PARAM && p->Tsubt == inttype && !p->Tproto;
+    return 0;
+}
+
 static NODE *
 posttail(NODE *n)
 {
@@ -2881,7 +2906,8 @@ posttail(NODE *n)
 			n = ndeft(N_UNDEF, tp = findftype(tp, (TYPE *)NULL));
 		    }
 
-		n = ndef(N_FNCALL, tp->Tsubt, 0, n, (NODE*)NULL);
+		n = ndef(N_FNCALL, tp->Tsubt, noreturn_call_v65v(sy, tp)
+                    ? NF_NORETURN_V65V : 0, n, (NODE*)NULL);
 
 	    /* Hack for returning structures -- see if internal auto
 	    ** struct is needed to hold return value, and allocate if so.
@@ -3591,6 +3617,30 @@ gnu_va_v61j(SYMBOL *s)
     return convcast(voidtype, n);
 }
 
+/* The legacy GNU implicit _exit declaration is a known library
+** prototype, not an arbitrary unprototyped int function. Preserve
+** its provisional identity until an explicit declaration resolves it.
+** GAS/DOBJ can keep a plain-spelled definition local without export. */
+static SYMBOL *
+implicit_exit_v65v(SYMBOL *s)
+{
+    SYMBOL d, *prior;
+
+    if (!clevkcc || asmdialect != ASM_GAS || !longidents ||
+        strcmp(s->Sname, "_exit"))
+        return s;
+    prior = findlinksym(s);
+    if (prior && !(prior->Sflags & SF_EXIT_BIND_V65V))
+        return s;
+    memset(&d, 0, sizeof(d));
+    d.Sclass = SC_EXTREF;
+    d.Sflags = SF_NORETURN | SF_EXIT_BIND_V65V;
+    d.Stype = findftype(voidtype, findptype(TS_PARAM, NULL, inttype));
+    s = funchk(0, SC_EXTREF, &d, s);
+    ++s->Srefs;
+    return s;
+}
+
 static NODE *
 primary(void)
 {
@@ -3650,6 +3700,8 @@ primary(void)
 		        s = gnu_builtin_stdio_v65s(s);
 		    if (s->Sclass == SC_UNDEF)
 		        s = gnu_builtin_alloca_v31(s);
+                    if (s->Sclass == SC_UNDEF)
+                        s = implicit_exit_v65v(s);
 		    if (s->Sclass == SC_UNDEF)
 			{
 			/* Pretend we declared this identifier as

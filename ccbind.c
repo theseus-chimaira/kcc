@@ -129,6 +129,10 @@ stmtfacts_v64i(NODE *n, int mark)
     case Q_RETURN: case Q_GOTO: case Q_BREAK: case Q_CONTINUE:
         f=NF_END_V64I;
         break;
+    case N_FNCALL:
+        if (optgen && (n->Nflag & NF_NORETURN_V65V))
+            f=NF_END_V64I;
+        break;
     default:
         return 0;
     }

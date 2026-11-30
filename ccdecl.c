@@ -2316,6 +2316,12 @@ funchk(int def, int baseclass, SYMBOL *d, SYMBOL *s)
 
                     break;                      /* Keep internal linkage */
                     }
+                if (clevkcc && def && asmdialect == ASM_GAS && longidents &&
+                    (s->Sflags & SF_EXIT_BIND_V65V) &&
+                    s->Stype == d->Stype) {
+                    warn("Static definition of implicit library function %S", s);
+                    break;
+                }
                 warn("Linkage conflict for %S, is external", s);
             /* Else fall thru as if SC_EXTREF */
                 }
@@ -2371,6 +2377,7 @@ funchk(int def, int baseclass, SYMBOL *d, SYMBOL *s)
         s->Sflags |= d->Sflags & (SF_NORETURN | SF_NOINLINE | SF_INLINE);
         if (blockstatic)
             s->Sflags |= SF_BLOCKSTATIC_V65U;
+        s->Sflags |= d->Sflags & SF_EXIT_BIND_V65V;
         s->Srefs = 0;                   /* and reset usage cnt in case a ref */
         if (s->Sclass == SC_INTDEF || s->Sclass == SC_INTREF)
             mapintsym(s);               /* Set Smaplab (internal unique) */
@@ -2500,6 +2507,11 @@ funchk(int def, int baseclass, SYMBOL *d, SYMBOL *s)
     s->Sflags |= d->Sflags & (SF_NORETURN | SF_NOINLINE | SF_INLINE);
     if (!blockstatic)
         s->Sflags &= ~SF_BLOCKSTATIC_V65U;
+    /* Ordinary explicit external declarations end provisional status.
+    ** A resolved internal definition retains its emitted spelling. */
+    if (!(d->Sflags & SF_EXIT_BIND_V65V) &&
+        d->Sclass != SC_INTDEF && d->Sclass != SC_INTREF)
+        s->Sflags &= ~SF_EXIT_BIND_V65V;
     if (!def)                   /* If this decl was just a ref, */
         --(s->Srefs);           /* then usage count to undo lookup bump */
     if (s->Sclass != SC_EXTDEF && s->Sclass != SC_INTDEF

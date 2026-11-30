@@ -177,6 +177,7 @@ extern unsigned INT strlit_get(NODE *, int);
 #define NF_FOR_ENTRY_V64H 040000 /* Q_FOR: first condition proven true */
 #define NF_LABEL_V64I   0100000 /* Statement subtree/suffix has entry label */
 #define NF_END_V64I     0200000 /* Statement cannot fall through */
+#define NF_NORETURN_V65V 0400000 /* Direct call has a noreturn contract */
 #define NF_VLA          04000   /* function contains variable length arrays */
 /* Null-pointer detection flag; used in N_PTR and Q_MEMBER nodes. */
 #define NF_USENPD  020000000000 /* Null pointer detection flag */

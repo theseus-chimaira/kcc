@@ -3683,6 +3683,14 @@ outmiref (SYMBOL *s)
             { outid(s->Sname + 10); return; }
         }
 
+    /* Late static resolution of a provisional library declaration:
+    ** GAS local symbols need no prefix. Earlier references already
+    ** used this spelling. Export selection still uses Sclass. */
+    if ((s->Sflags & SF_EXIT_BIND_V65V) && GAS_DIALECT && longidents) {
+        outid(s->Sname);
+        return;
+    }
+
     switch (s->Sclass)
 	{
 	case SC_INTREF:
