@@ -1476,6 +1476,56 @@ fn_abi_drop_call(NODE *body, SYMBOL *sym, int used)
     return 0;
 }
 
+/* A multi-read argument may remain in its incoming AC through a
+** direct one-argument call if the entire prefix consists of scalar
+** integer updates by constants. No labels, nested calls, automatic
+** initializers, conversions or hidden helper calls can occur there.
+** The existing conservative suffix walk must prove absence of use.
+*/
+static int
+fn_abi_simple_call_v66g(NODE *body, SYMBOL *sym)
+{
+    NODE *stmt = body, *e, *a;
+    if (stmt && stmt->Nop == N_STATEMENT && stmt->Nleft &&
+        stmt->Nleft->Nop == N_STATEMENT) {
+        if (fn_abi_param_used(stmt->Nright, sym))
+            return 0;
+        stmt = stmt->Nleft;
+    }
+    while (stmt && stmt->Nop == N_STATEMENT) {
+        e = stmt->Nleft;
+        if (!e) {
+            stmt = stmt->Nright;
+            continue;
+        }
+        if (e->Nop == N_FNCALL) {
+            a = e->Nright;
+            return e->Nleft && e->Nleft->Nop == Q_IDENT &&
+                e->Nleft->Ntype && e->Nleft->Ntype->Tspec == TS_FUNCT &&
+                a && a->Nop == N_EXPRLIST && !a->Nleft &&
+                a->Nright && a->Nright->Nop == Q_IDENT &&
+                a->Nright->Nid == sym &&
+                !fn_abi_param_used(stmt->Nright, sym);
+        }
+        switch (e->Nop) {
+        case Q_ASPLUS: case Q_ASMINUS:
+        case Q_ASAND: case Q_ASXOR: case Q_ASOR:
+            break;
+        default:
+            return 0;
+        }
+        if (!e->Nleft || e->Nleft->Nop != Q_IDENT ||
+            !e->Nright || e->Nright->Nop != N_ICONST ||
+            !e->Ntype || !e->Nleft->Ntype || !e->Nright->Ntype ||
+            (e->Ntype->Tspec != TS_INT && e->Ntype->Tspec != TS_UINT) ||
+            e->Nleft->Ntype->Tspec != e->Ntype->Tspec ||
+            e->Nright->Ntype->Tspec != e->Ntype->Tspec)
+            return 0;
+        stmt = stmt->Nright;
+    }
+    return 0;
+}
+
 /* FN_ABI_PARAM_REFS - Count exact references in the completed function tree.
 ** Stop above one because phase 44 only consumes DImode ABI pairs in place
 ** when the parameter has a single read.
@@ -1950,7 +2000,8 @@ promote_abi_params(SYMBOL *args, SYMBOL *fn, NODE *body)
             return;
         if (s->Sclass == SC_ARG) {
             if (!fn_abi_drop_call(body, s, 0)
-              && !(fn_abi_param_refs(body, s) == 1
+              && !((fn_abi_param_refs(body, s) == 1 ||
+                   (optgen && fn_abi_simple_call_v66g(body, s)))
                    && fn_abi_drop_call(body, s, 1)))
                 ++need;
         } else if (s->Sclass != SC_RARG)
@@ -2045,10 +2096,12 @@ preserve_params:
         ** node; retaining the incoming volatile AC in that case
         ** lets the call overwrite the parameter before its later
         ** pointer equality or dereference.  A genuine one-read
-        ** parameter retains the no-copy fast path.  Multi-read
-        ** parameters go through the normal preserved-AC binding.
+        ** parameter retains the no-copy fast path. Multi-read
+        ** parameters require the restricted straight-line proof above;
+        ** all others use the normal preserved-AC binding.
         */
-        if (fn_abi_param_refs(body, s) == 1
+        if ((fn_abi_param_refs(body, s) == 1 ||
+             (optgen && fn_abi_simple_call_v66g(body, s)))
           && fn_abi_drop_call(body, s, 1)) {
             if (s->Sclass == SC_ARG)
                 s->Sclass = SC_RARG;

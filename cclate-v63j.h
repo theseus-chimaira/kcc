@@ -78,12 +78,13 @@ late_address_v63j(PCODE *buf, int i, int end, unsigned liveout)
     }
 
     /* SETZB/SETOB produce the same value in the AC and memory.
-    ** Retarget the AC only when the old result is dead. */
+    ** Both forms calculate the same EA before writing the constant.
+    ** Even if E aliases an AC, the only potentially different word
+    ** is the old result AC; require its death. */
     if ((p->Pop == P_SETZ+POF_BOTH || p->Pop == P_SETO+POF_BOTH) &&
         q->Preg && p->Ptype == PTA_MINDEXED &&
-        (p->Pptr || p->Pindex == R_SP ||
-         (!p->Pindex && p->Poffset >= NREGS)) &&
-        ((q->Pop == P_MOVE && q->Ptype == PTA_REGIS && q->Pr2 == t) ||
+        (((q->Pop == P_MOVE || q->Pop == P_SETM) &&
+          q->Ptype == PTA_REGIS && q->Pr2 == t) ||
          (q->Pop == (p->Pop & POF_OPCODE) && q->Ptype == PTA_ONEREG)) &&
         (q->Preg == t || late_dead_v63i(buf, i+2, end, t, liveout))) {
         p->Preg = q->Preg;

@@ -147,7 +147,10 @@ late_dead_v63i(PCODE *buf, int first, int end, int reg, unsigned liveout)
             return 0;
         if (p->Pop != op &&
             !(isskip(p->Pop) && (op == P_TRN || op == P_TLN ||
-                op == P_CAI || op == P_CAM)))
+                op == P_CAI || op == P_CAM ||
+                (p->Pop == P_TDZ+POF_ISSKIP+POS_SKPA &&
+                 (p->Ptype & ~PTF_SKIPPED) == PTA_REGIS &&
+                 p->Preg == p->Pr2))))
             return 0;
         conditional = skipped || prevskips(p);
         skipped = isskip(p->Pop);
@@ -164,7 +167,7 @@ late_dead_v63i(PCODE *buf, int first, int end, int reg, unsigned liveout)
         case P_ADD: case P_SUB: case P_AND: case P_IOR:
         case P_XOR: case P_IMUL: case P_LSH: case P_ASH:
         case P_TLZ: case P_TRZ: case P_TLO: case P_TRO:
-        case P_TRN: case P_TLN: case P_CAI: case P_CAM:
+        case P_TRN: case P_TLN: case P_CAI: case P_CAM: case P_TDZ:
             if (p->Preg == reg) return 0;
             break;
         default:
