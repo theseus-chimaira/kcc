@@ -22,7 +22,8 @@ fp_pack_core_v63k(INT *w, unsigned long long f, int e, int neg,
     if (mode!=2 && (tail>0 ||
         (tail==0 && (mode==3 || (mode==1?!neg:(f&1)))))) ++f;
     if (f >= FPKBIT(single?27:62)) { f>>=1; ++e; }
-    if (!f || e<=0) { w[0]=w[1]=0; return 0; }
+    /* Biased exponent zero is valid for normalized fractions. */
+    if (!f || e<0) { w[0]=w[1]=0; return 0; }
     if (e>255) {
         w[0]=w[1]=0;
         return -1;

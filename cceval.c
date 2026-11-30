@@ -2533,8 +2533,8 @@ fp_unpack_v62c(const INT *w, struct fp_parts_v62c *p)
 ** discarded tail to half an ULP: -2 exact, -1 nonzero below,
 ** 0 equal, +1 above. Mode 0 ties-even; 1 positive-direction ties
 ** (PDP-6 rounded single); 2 truncation (KI10 DFDV); 3 magnitude
-** ties-away (hardware D format). Preserve the previous exponent <=0
-** flush-to-zero policy; high overflow is a source diagnostic.
+** ties-away (hardware D format). Negative biased exponents flush
+** to zero; exponent zero is valid. High overflow is a diagnostic.
 */
 #include "ccfppack-v63k.h"
 

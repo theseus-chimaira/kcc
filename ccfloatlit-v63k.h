@@ -117,7 +117,8 @@ fp_literal_v63k(char *spelling, struct kpt_float_v63k *lit)
                 if (!nbits) {
                     position=4*(before-first-1)+i+1+exponent+128;
                     if (position>255) goto overflow;
-                    if (position<0) return;
+                    /* Allow a rounding carry into biased exponent zero. */
+                    if (position < -1) return;
                     e=(int)position;
                 }
                 if (nbits<62) f=(f<<1)|c;

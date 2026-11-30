@@ -182,7 +182,7 @@ host_pdp10_float_word_v1 (double d)
 	  fraction >>= 1;
 	  ++exponent;
 	}
-    if (exponent <= 0)
+    if (exponent < 0)
 	return 0;
     if (exponent > 255)
 	{
@@ -221,7 +221,7 @@ host_pdp10_double_words (double d, unsigned INT * w1, unsigned INT * w2)
 	return;
     }
     exponent -= 894; /* IEEE excess-1023 to PDP-10 excess-128. */
-    if (exponent <= 0) {
+    if (exponent < 0) {
 	*w1 = *w2 = 0;
 	return;
     }

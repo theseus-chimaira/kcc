@@ -151,7 +151,32 @@ $(FREESTANDING_HEAP_ARCHIVE): $(FREESTANDING_HEAP_ASM)
 
 freestanding-heap: $(FREESTANDING_HEAP_ARCHIVE)
 
-install-freestanding-libc: freestanding-libc freestanding-ctype freestanding-fp36 freestanding-signed-df freestanding-stdio freestanding-stdio-v3 freestanding-heap
+# Finite D-format math uses the portable GCC-side algorithms compiled
+# with KCC's own ABI. Separate archive members avoid unused code/data.
+FREESTANDING_MATH_ASM = $(HOST_BUILD_DIR)/p10math-floor-v1.s \
+	$(HOST_BUILD_DIR)/p10math-pow-v1.s $(HOST_BUILD_DIR)/p10math-errno-v1.s
+FREESTANDING_MATH_ARCHIVE = $(HOST_BUILD_DIR)/libp10math-v1.a
+
+$(HOST_BUILD_DIR)/p10math-floor-v1.s: runtime/libc/p10math-floor-v1.c
+$(HOST_BUILD_DIR)/p10math-pow-v1.s: runtime/libc/p10math-pow-v1.c
+$(HOST_BUILD_DIR)/p10math-errno-v1.s: runtime/libc/p10math-errno-v1.c
+$(FREESTANDING_MATH_ASM): runtime/libc/p10math-df-v1.h self/include/math.h self/include/float.h self/include/errno.h $(KCC)
+	$(INSTALL) -d $(HOST_BUILD_DIR)
+	@name="$@"; name=$${name##*/}; name=$${name%.s}; \
+	    $(KCC) -Pgnu99 -S -v=nostats -x=pdp6 -m=gas -Iself/include/ -o "$@" "runtime/libc/$$name.c"
+
+$(FREESTANDING_MATH_ARCHIVE): $(FREESTANDING_MATH_ASM)
+	@set -e; set --; \
+	for source in $(FREESTANDING_MATH_ASM); do \
+	    obj=$${source%.s}.dobj; \
+	    $(PDP10_DAS) -F -C -O "$$obj" "$$source"; \
+	    set -- "$$@" "$$obj"; \
+	done; \
+	$(PDP10_DARC) -o "$@" "$$@"
+
+freestanding-math: $(FREESTANDING_MATH_ARCHIVE)
+
+install-freestanding-libc: freestanding-libc freestanding-ctype freestanding-fp36 freestanding-signed-df freestanding-stdio freestanding-stdio-v3 freestanding-heap freestanding-math
 	$(INSTALL) -d $(DESTDIR)$(FREESTANDING_LIBC_DIR)
 	$(INSTALL) -m 644 runtime/libc/kcc-libc-*.s runtime/libc/p10bytes-v2.s \
 		$(FREESTANDING_LIBC_STRING) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/
@@ -162,6 +187,7 @@ install-freestanding-libc: freestanding-libc freestanding-ctype freestanding-fp3
 
 	$(INSTALL) -m 644 $(FREESTANDING_STDIO_ASM) $(FREESTANDING_STDIO_ARCHIVE) $(FREESTANDING_STDIO_V3_ASM) $(FREESTANDING_STDIO_V3_ARCHIVE) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/
 	$(INSTALL) -m 644 $(FREESTANDING_HEAP_ASM) $(FREESTANDING_HEAP_ARCHIVE) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/
+	$(INSTALL) -m 644 $(FREESTANDING_MATH_ASM) $(FREESTANDING_MATH_ARCHIVE) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/
 
 # GCC and KCC use the same PDP-10 C ABI for these two freestanding
 # entry points.  Install the exact same assembly/objects for GCC, not
@@ -215,6 +241,10 @@ uninstall:
 	$(RM) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/libp10stdio-v3.a
 	$(RM) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/p10heap-arena-v1.s
 	$(RM) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/libp10heap-arena-v1.a
+	$(RM) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/p10math-floor-v1.s \
+	    $(DESTDIR)$(FREESTANDING_LIBC_DIR)/p10math-pow-v1.s \
+	    $(DESTDIR)$(FREESTANDING_LIBC_DIR)/p10math-errno-v1.s \
+	    $(DESTDIR)$(FREESTANDING_LIBC_DIR)/libp10math-v1.a
 	$(RM) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/libp10c-v2.a
 	$(RM) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/kcc-libc-ctype-c-locale-v1.s
 	$(RM) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/libp10ctype-c-locale-v1.a
@@ -237,5 +267,5 @@ clean:
 	$(RM) -r $(HOST_BUILD_DIR) $(NATIVE_BUILD_DIR)
 
 .PHONY: all cross native depend runtime install install-native \
-	install-runtime install-headers freestanding-libc freestanding-ctype freestanding-fp36 freestanding-signed-df freestanding-stdio freestanding-stdio-v3 freestanding-heap install-gcc-freestanding-ctype install-gcc-freestanding-fp36 install-gcc-freestanding-signed-df install-kcc-freestanding-signed-df \
+	install-runtime install-headers freestanding-libc freestanding-ctype freestanding-fp36 freestanding-signed-df freestanding-stdio freestanding-stdio-v3 freestanding-heap freestanding-math install-gcc-freestanding-ctype install-gcc-freestanding-fp36 install-gcc-freestanding-signed-df install-kcc-freestanding-signed-df \
 	install-freestanding-libc uninstall clean
