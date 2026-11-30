@@ -323,7 +323,9 @@ asm_mul_v63b(const INT *w)
     }
 
     /* First cross product in r1; keep the original blo in ahi after
-    ** extracting the modular low word.  Second cross product in r2. */
+    ** extracting the modular low word. Second cross product in r2.
+    ** Accumulate the cross sum in BLO, not ALO: ALO will be overwritten
+    ** by the final product. */
     EMIT(
         "\tMUL\t%o,0%o\n"
         "\tTLZ\t%o,0400000\n"
@@ -336,19 +338,19 @@ asm_mul_v63b(const INT *w)
         "\t TLO\t%o,0400000\n"
         "\tADD\t%o,0%o\n",
         ahi, blo, alo, ahi, alo, ahi, blo,
-        bhi, saved, blo, bhi, blo, alo, blo);
+        bhi, saved, blo, bhi, blo, blo, alo);
 
-    /* Restore the canonical alo, multiply the two original low words,
-    ** add the cross sum to the high result, and return a canonical pair. */
+    /* AHI still holds the original canonical BLO; BHI receives ALO
+    ** from the saved word. Both are nonnegative 35-bit values.
+    ** Form their product directly in AHI:ALO. Its low word already
+    ** has a clear sign bit. The cross sum in BLO affects only AHI.
+    ** This avoids two copies and a redundant low-word mask. */
     EMIT(
         "\tMOVE\t%o,%s\n"
         "\tTLZ\t%o,0400000\n"
         "\tMUL\t%o,0%o\n"
-        "\tADD\t%o,0%o\n"
-        "\tMOVE\t%o,0%o\n"
-        "\tMOVE\t%o,0%o\n"
-        "\tTLZ\t%o,0400000\n",
-        bhi, saved, bhi, bhi, ahi, bhi, alo, ahi, bhi, alo, blo, alo);
+        "\tADD\t%o,0%o\n",
+        bhi, saved, bhi, ahi, bhi, ahi, blo);
     if (!scratch)
         EMIT("\tSUB\t17,[1,,1]\n");
     return 0;
