@@ -714,43 +714,44 @@ gternary (NODE *n)
 static int
 dimode_power2_exp(INT hi, INT lo)
 {
+    unsigned INT h, l;
     int n;
 
-    hi &= dimode_hi36mask();
-    lo &= dimode_lo35mask();
-    if (hi != 0 && lo != 0)
+    h = (unsigned INT)hi & dimode_hi36mask();
+    l = (unsigned INT)lo & dimode_lo35mask();
+    if (h != 0 && l != 0)
         return -1;
-    if (lo != 0) {
-        if ((lo & (lo - 1)) != 0)
+    if (l != 0) {
+        if ((l & (l - 1)) != 0)
             return -1;
-        for (n = 0; lo > 1; lo >>= 1)
+        for (n = 0; l > 1; l >>= 1)
             ++n;
         return n;
     }
-    if (hi != 0) {
-        if ((hi & (hi - 1)) != 0)
+    if (h != 0) {
+        if ((h & (h - 1)) != 0)
             return -1;
-        for (n = 35; hi > 1; hi >>= 1)
+        for (n = 35; h > 1; h >>= 1)
             ++n;
         return n;
     }
     return -1;
 }
 
-/* Return the bit number of an exact negative 71-bit power of two. */
+/* Return the bit number of an exact negative 71-bit power of two.
+** Use unsigned modular arithmetic, including the minimum high word. */
 static int
 dimode_negative_power2_exp(INT hi, INT lo)
 {
-    hi &= dimode_hi36mask();
-    lo &= dimode_lo35mask();
-    if ((hi & ((INT)1 << 35)) == 0)
-        return -1;
+    unsigned INT h, l;
 
-    hi = -hi;
-    if (lo != 0)
-        --hi;
-    lo = -lo;
-    return dimode_power2_exp(hi, lo);
+    h = (unsigned INT)hi & dimode_hi36mask();
+    l = (unsigned INT)lo & dimode_lo35mask();
+    if ((h & ((unsigned INT)1 << 35)) == 0)
+        return -1;
+    h = 0 - h - (l != 0);
+    l = 0 - l;
+    return dimode_power2_exp((INT)h, (INT)l);
 }
 
 /* Load integral DImode value from memory at idx into pair q. */
@@ -2871,12 +2872,9 @@ gbinary(NODE *n)
         int sh, negdiv;
 
         dimode_iconst_words(n->Nright, &chi, &clo);
-        sh = dimode_power2_exp(chi, clo);
-        negdiv = 0;
-        if (sh < 0) {
-            sh = dimode_negative_power2_exp(chi, clo);
-            negdiv = 1;
-        }
+        negdiv = ((unsigned INT)chi & ((unsigned INT)1 << 35)) != 0;
+        sh = negdiv ? dimode_negative_power2_exp(chi, clo)
+                    : dimode_power2_exp(chi, clo);
         if (sh >= 35 && sh <= 70) {
             int hi, lo, lab;
 
@@ -2923,7 +2921,7 @@ gbinary(NODE *n)
             lo = vrreal(VR2(r1));
             lab = p2modlab++;
             asmcode_v63b(ASM_MOD_LOW_SIGNED_V63B, 4,
-                (INT)hi, (INT)lab, (INT)lo, (INT)((long)(clo - 1)));
+                (INT)hi, (INT)lab, (INT)lo, (INT)(((unsigned INT)1 << sh) - 1));
             r1->Vrtype = n->Ntype;
             return r1;
         }
@@ -2942,12 +2940,9 @@ gbinary(NODE *n)
         int sh, negdiv;
 
         dimode_iconst_words(n->Nright, &chi, &clo);
-        sh = dimode_power2_exp(chi, clo);
-        negdiv = 0;
-        if (sh < 0) {
-            sh = dimode_negative_power2_exp(chi, clo);
-            negdiv = 1;
-        }
+        negdiv = ((unsigned INT)chi & ((unsigned INT)1 << 35)) != 0;
+        sh = negdiv ? dimode_negative_power2_exp(chi, clo)
+                    : dimode_power2_exp(chi, clo);
         if (sh > 0 && sh < 35) {
             {
                 int hi, lo, lab;
@@ -2958,7 +2953,7 @@ gbinary(NODE *n)
                 lo = vrreal(VR2(r1));
                 lab = p2lab++;
                 asmcode_v63b(ASM_DIV_LOW_SIGNED_V63B, 5,
-                    (INT)hi, (INT)lab, (INT)lo, (INT)((long)(clo - 1)), (INT)sh);
+                    (INT)hi, (INT)lab, (INT)lo, (INT)(((unsigned INT)1 << sh) - 1), (INT)sh);
                 if (negdiv)
                     gdimodeneg(r1);
                 r1->Vrtype = n->Ntype;

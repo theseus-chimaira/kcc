@@ -715,10 +715,24 @@ asm_emit_v63b(const INT *w, unsigned int n)
             (unsigned int)w[1], (unsigned int)w[2],
             (unsigned long)((unsigned INT)w[3] & 0777777777777)) < 0 ? -1 : 0;
     case ASM_DIV_HIGH_UNSIGNED_V63B:
-        if (n != 4) return -1;
-        return fprintf(out, "\tLSHC\t%o,-%o\n"
-            "\tAND\t%o,[0377777777777]\n",
-            (unsigned int)w[1], (unsigned int)w[2], (unsigned int)w[3]) < 0 ? -1 : 0;
+        /* For sh >= 35, the original low35 contributes no quotient
+        ** bits. Transfer the high36, then split at the canonical
+        ** low35 boundary. LSHC would shift across a 36-bit low word. */
+        if (n != 4 || w[2] < 35 || w[2] > 70) return -1;
+        if (w[2] == 35)
+            return fprintf(out, "\tMOVE\t%o,%o\n"
+                "\tSETZ\t%o,\n"
+                "\tTLZE\t%o,400000\n"
+                "\t MOVEI\t%o,1\n",
+                (unsigned int)w[3], (unsigned int)w[1],
+                (unsigned int)w[1], (unsigned int)w[3],
+                (unsigned int)w[1]) < 0 ? -1 : 0;
+        return fprintf(out, "\tMOVE\t%o,%o\n"
+            "\tLSH\t%o,-%o\n"
+            "\tSETZ\t%o,\n",
+            (unsigned int)w[3], (unsigned int)w[1],
+            (unsigned int)w[3], (unsigned int)(w[2]-35),
+            (unsigned int)w[1]) < 0 ? -1 : 0;
     case ASM_ZERO_HIGH_V63B:
         if (n != 2) return -1;
         return fprintf(out, "\tSETZ\t%o,\n",
@@ -750,8 +764,9 @@ asm_emit_v63b(const INT *w, unsigned int n)
             "\tMOVN\t%o,%o\n"
             "\tAND\t%o,[0377777777777]\n"
             "\tAND\t%o,[%lo]\n"
+            "\tMOVN\t%o,%o\n"
             "\tSKIPE\t%o\n"
-            "\t SETO\t%o,\n"
+            "\t SUBI\t%o,1\n"
             "\tMOVN\t%o,%o\n"
             "\tAND\t%o,[0377777777777]\n"
             "\tJRST\t%%DIWM%dD\n"
@@ -761,8 +776,10 @@ asm_emit_v63b(const INT *w, unsigned int n)
             (unsigned int)w[1], (int)w[2], (unsigned int)w[1], (unsigned int)w[1],
             (unsigned int)w[3], (unsigned int)w[1], (unsigned int)w[3], (unsigned int)w[3],
             (unsigned int)w[3], (unsigned int)w[1],
-            (unsigned long)((unsigned INT)w[4] & 0777777777777), (unsigned int)w[3],
-            (unsigned int)w[1], (unsigned int)w[3], (unsigned int)w[3], (unsigned int)w[3],
+            (unsigned long)((unsigned INT)w[4] & 0777777777777),
+            (unsigned int)w[1], (unsigned int)w[1],
+            (unsigned int)w[3], (unsigned int)w[1],
+            (unsigned int)w[3], (unsigned int)w[3], (unsigned int)w[3],
             (int)w[2], (int)w[2], (unsigned int)w[1],
             (unsigned long)((unsigned INT)w[4] & 0777777777777), (int)w[2]) < 0 ? -1 : 0;
     case ASM_MOD_LOW_SIGNED_V63B:

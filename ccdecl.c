@@ -1840,16 +1840,16 @@ fn_abi_param_modified(NODE *n, SYMBOL *sym)
         || fn_abi_param_modified(r, sym);
 }
 
-/* Only a single return of a division/remainder of two incoming
-** identifiers is proven free of hidden helper calls and other live
-** argument uses. Both pairs die before the divider allocates scratch.
+/* A single terminal wide comparison or division/remainder can
+** consume its input pairs before scratch allocation. Permit only
+** distinct identifiers, or a constant divisor; no nested expression
+** or repeated operation can hide a call or a later parameter use.
 ** The parser appends an empty synthetic return after the compound.
-** Do not extend the general direct-use whitelist to DIV/MOD: repeated
-** operations may lower to calls and clobber reserved incoming ACs. */
+** The existing read-once and argument eligibility checks still apply. */
 static int
-fn_abi_terminal_div_v66a(NODE *body)
+fn_abi_terminal_wide_v66b(NODE *body)
 {
-    NODE *n;
+    NODE *n, *l, *r;
 
     if (!body || body->Nop != N_STATEMENT)
         return 0;
@@ -1860,12 +1860,25 @@ fn_abi_terminal_div_v66a(NODE *body)
     if (!n || n->Nop != Q_RETURN)
         return 0;
     n = n->Nright;
-    return n && (n->Nop == Q_DIV || n->Nop == Q_MOD)
-        && n->Ntype && tisdimode(n->Ntype)
-        && n->Nleft && n->Nleft->Nop == Q_IDENT
-        && n->Nright && n->Nright->Nop == Q_IDENT
-        && n->Nleft->Nid != n->Nright->Nid
-        && tisdimode(n->Nleft->Ntype) && tisdimode(n->Nright->Ntype);
+    if (!n)
+        return 0;
+    switch (n->Nop) {
+    case Q_DIV: case Q_MOD:
+        break;
+    case Q_LESS: case Q_LEQ: case Q_GREAT: case Q_GEQ:
+    case Q_EQUAL: case Q_NEQ:
+        break;
+    default:
+        return 0;
+    }
+    l = n->Nleft;
+    r = n->Nright;
+    if (!l || !r || l->Nop != Q_IDENT || !l->Ntype || !r->Ntype
+        || !tisdimode(l->Ntype) || !tisdimode(r->Ntype))
+        return 0;
+    if ((n->Nop == Q_DIV || n->Nop == Q_MOD) && r->Nop == N_ICONST)
+        return 1;
+    return r->Nop == Q_IDENT && l->Nid != r->Nid;
 }
 
 static void
@@ -1888,7 +1901,7 @@ promote_abi_params(SYMBOL *args, SYMBOL *fn, NODE *body)
     ** continue to use the historical stack reconstruction.
     */
     {
-        int haspair, leaf, has_query, siz, reg, terminal_div;
+        int haspair, leaf, has_query, siz, reg, terminal_wide;
 
         haspair = 0;
         for (s = args; s; s = s->Spmnext)
@@ -1898,7 +1911,7 @@ promote_abi_params(SYMBOL *args, SYMBOL *fn, NODE *body)
             leaf = fn_abi_leaf(body, &has_query);
             if (!leaf)
                 return;
-            terminal_div = fn_abi_terminal_div_v66a(body);
+            terminal_wide = fn_abi_terminal_wide_v66b(body);
             for (s = args; s; s = s->Spmnext) {
                 siz = sizetype(s->Stype);
                 if ((siz != 1 && siz != 2)
@@ -1907,7 +1920,7 @@ promote_abi_params(SYMBOL *args, SYMBOL *fn, NODE *body)
                   || s->Svalue > GCCABI_ARG_REGS
                   || fn_abi_param_modified(body, s)
                   || (siz == 2 && (fn_abi_param_refs(body, s) != 1
-                    || (!terminal_div && !fn_abi_param_direct_use(body, s))))
+                    || (!terminal_wide && !fn_abi_param_direct_use(body, s))))
                   || (s->Sclass != SC_ARG && s->Sclass != SC_RARG))
                     return;
             }
