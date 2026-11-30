@@ -185,7 +185,7 @@ nextpp(void)
 
         if (tag==KPT_ATTR_EVENT_V63T) {
             unsigned int e=(unsigned char)tokbuf[0], v;
-            if (!n || e>ATTR_LEX_BINARY_V64G)
+            if (!n || e>ATTR_LEX_WIDE_OVERFLOW_V65T)
                 jerr("Corrupt attribute event");
             if (e==ATTR_ALIGN_V63T || e==ATTR_WIDTH_V63T) {
                 v=(unsigned char)tokbuf[1];

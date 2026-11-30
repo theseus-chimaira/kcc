@@ -95,14 +95,15 @@ intdiag_v64g(FILE *fp, int status, const char *spelling)
         "Binary constant cannot have digits other than 0 or 1",
         "Octal constant cannot have '8' or '9'",
         "Bad integer constant suffix", "Invalid floating point constant",
-        "Integer constant overflow"
+        "Integer constant overflow",
+        "Wide integer constant truncated to 71 bits"
     };
     int i, event;
     const char *msg;
     for (i=0;status;++i,status>>=1) {
         if (!(status&1)) continue;
         msg=messages[i];
-        event=ATTR_LEX_ERROR_V64G;
+        event=i==8 ? ATTR_LEX_WIDE_OVERFLOW_V65T : ATTR_LEX_ERROR_V64G;
         if (!msg) {
             msg=spelling;
             event=i==1 ? ATTR_LEX_HEX_V64G : ATTR_LEX_BINARY_V64G;

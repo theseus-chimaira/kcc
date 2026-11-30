@@ -100,7 +100,12 @@ int_literal_v63l(char *spelling, struct kpt_int_v63l *lit)
     wide = ls == 2;
     if (wide) {
         lit->kind = us || (hi & PP_U) ? KPT_INT_ULL : KPT_INT_LL;
-        if (overflow) lit->status |= KPT_INT_OVERFLOW;
+        /* Explicit nondecimal wide constants are bit patterns in the
+        ** GNU compatibility dialect. Preserve the modulo-71-bit value
+        ** but defer the dialect-specific diagnostic to the C lexer.
+        ** Decimal and narrow overflow remain hard errors. */
+        if (overflow) lit->status |= base != 10
+            ? KPT_INT_WIDE_OVERFLOW_V65T : KPT_INT_OVERFLOW;
         lit->word[0] = (INT)lo;
         lit->word[1] = (INT)hi;
         return;

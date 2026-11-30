@@ -585,6 +585,10 @@ attr_apply_v63t(void)
     case ATTR_LEX_ERROR_V64G: error("%s",curval.cp+1); break;
     case ATTR_LEX_HEX_V64G: error("Illegal hex const %s",curval.cp+1); break;
     case ATTR_LEX_BINARY_V64G: error("Illegal binary const %s",curval.cp+1); break;
+    case ATTR_LEX_WIDE_OVERFLOW_V65T:
+        if (clevkcc) warn("Wide integer constant truncated to 71 bits");
+        else error("Integer constant overflow");
+        break;
     }
 }
 #endif
@@ -742,6 +746,10 @@ trintcon(void)
     if (flags & KPT_INT_SUFFIX) error("Bad integer constant suffix");
     if (flags & KPT_INT_FLOAT) error("Invalid floating point constant");
     if (flags & KPT_INT_OVERFLOW) error("Integer constant overflow");
+    if (flags & KPT_INT_WIDE_OVERFLOW_V65T) {
+        if (clevkcc) warn("Wide integer constant truncated to 71 bits");
+        else error("Integer constant overflow");
+    }
 #endif
     switch (lit.kind) {
     case KPT_INT_UNSIGNED: constant.ctype = uinttype; break;
