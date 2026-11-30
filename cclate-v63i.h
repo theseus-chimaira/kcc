@@ -17,6 +17,75 @@
 #define LATE_AT(b,i) (&(b)[(i) & (MAXCODE-1)])
 #endif
 
+/* A known ordinary instruction is a predecessor proof; simulated
+** PCODE may contain internal branches or skip chains. */
+static int
+late_trna_prefix_v65m(PCODE *p)
+{
+    if (!p) return 0;
+    switch (p->Pop) {
+    case P_MOVE: case P_MOVEM: case P_SETZ: case P_SETO:
+    case P_ADD: case P_SUB: case P_AND: case P_IOR: case P_XOR:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+/* A finalized TRNA with no incoming skip makes its next machine
+** word unreachable. Remove both words, not the allocator's former
+** TRNA/JRST/MOVE -> SKIPA/JRST successor rewrite. Only explicitly
+** single-word forms are accepted; a simulated operation is not a
+** machine instruction. No labels can enter the interior of a window.
+** Preserve an unknown incoming edge at the start of each window. */
+static void
+late_trna_v65m(PCODE *buf, int first, int end)
+{
+    PCODE *p, *q, *prev = NULL;
+    int i, j, mode, op;
+
+    for (i = first; i < end; ++i) {
+        p = LATE_AT(buf, i);
+        if (p->Pop == P_NOP) continue;
+        if (late_trna_prefix_v65m(prev) && !prevskips(p) &&
+            p->Pop == P_TRN+POF_ISSKIP+POS_SKPA &&
+            (p->Ptype == PTA_ONEREG ||
+             (p->Ptype == PTA_RCONST && p->Pvalue >= 0 &&
+              p->Pvalue <= 0777777L))) {
+            for (j = i+1; j < end; ++j)
+                if (LATE_AT(buf,j)->Pop != P_NOP) break;
+            if (j < end) {
+                q = LATE_AT(buf,j);
+                mode = q->Ptype & ~PTF_SKIPPED;
+                op = q->Pop & POF_OPCODE;
+                if (prevskips(q) &&
+                    (mode == PTA_MINDEXED || mode == PTA_REGIS ||
+                     mode == PTA_ONEREG) &&
+                    (q->Pop == P_JRST || q->Pop == P_POPJ ||
+                     (q->Pop == (op+POF_ISSKIP+POS_SKPA) &&
+                      (op == P_SKIP || op == P_AOS || op == P_SOS)))) {
+                    /* A skipped skip cannot control its successor.
+                    ** Only clear that flag within this window. */
+                    if (isskip(q->Pop)) {
+                        int k;
+                        for (k = j+1; k < end; ++k)
+                            if (LATE_AT(buf,k)->Pop != P_NOP) break;
+                        if (k == end || !prevskips(LATE_AT(buf,k))) {
+                            prev = p;
+                            continue;
+                        }
+                        clrskip(LATE_AT(buf,k));
+                    }
+                    p->Pop = q->Pop = P_NOP;
+                    i = j;
+                    continue;
+                }
+            }
+        }
+        prev = p;
+    }
+}
+
 /* Recognize only operations whose AC effects are independent of target
 ** expansion. An unconditional overwrite proves death; a skip, call,
 ** jump, unknown operation or indirect address never proves it. */
@@ -225,6 +294,7 @@ late_block_v63i(PCODE *buf, int first, int end, unsigned liveout)
 {
     int i, n;
 
+    late_trna_v65m(buf, first, end);
     for (i = first; i+1 < end; ) {
         n = late_local_v63i(buf, i, end, liveout);
         if (!n)

@@ -40,7 +40,6 @@ extern void foldidx(PCODE *);				/* CCCSE */
 extern void foldskip(PCODE *, int),
 	foldjump(PCODE *, SYMBOL *), optlab(SYMBOL *),
 	inskip(PCODE *);				/* CCJSKP */
-extern int foldtrna(PCODE *);
 extern VREG *vrget(void);
 extern void vrfree (VREG *);
 extern int vrreal (VREG *);
@@ -405,18 +404,16 @@ emit_first_v65k(void)
 {
     PCODE *p = &codes[mincode & (MAXCODE-1)];
 
-    if ((p->Pop & POF_OPCODE) != P_TRN || !foldtrna(p)) {
-        if (p->Pop != P_NOP)
-            prvskip = isskip(p->Pop) ? PTF_SKIPPED : 0;
+    if (p->Pop != P_NOP)
+        prvskip = isskip(p->Pop) ? PTF_SKIPPED : 0;
 #if !KCC_PHASE_GEN
-        if (optobj) {
-            if (final_count_v65l == KCC_FINAL_SLOTS_V65L)
-                final_drain_v65l();
-            final_code_v65l[final_count_v65l++] = *p;
-        } else
+    if (optobj) {
+        if (final_count_v65l == KCC_FINAL_SLOTS_V65L)
+            final_drain_v65l();
+        final_code_v65l[final_count_v65l++] = *p;
+    } else
 #endif
-            realcode(p);
-    }
+        realcode(p);
     if (previous == p)
         previous = NULL;
     ++mincode;
@@ -429,8 +426,8 @@ newcode(int type, int op, int reg)
     int i;
     int skipped;
 
-    /* Drain before publishing a new slot: foldtrna may inspect successors
-    ** and must never see the uninitialized instruction being reserved. */
+    /* Drain before publishing a new slot. The live range must contain
+    ** only initialized instructions. */
     if (maxcode - mincode >= MAXCODE - 2) {
 #if KCC_PHASE_GEN
         if (optobj && !stream_open_v65l) {

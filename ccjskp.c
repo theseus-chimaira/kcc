@@ -30,7 +30,6 @@ int dropsout(PCODE *);		/* CCCREG, CCCSE, CCOPT */
 void unskip(PCODE *);		/* CCCREG */
 int unjump(label lab);		/* CCGEN2 */
 void optlab(label lab);		/* CCCODE */
-int foldtrna(PCODE *);		/* CCOUT */
 void inskip(PCODE *);		/* CCCODE, CCOPT */
 
 /* Internal functions */
@@ -1072,61 +1071,6 @@ unjump(label lab)
     default:
 	return 0;
     }
-}
-
-/* FOLDTRNA(p) - Attempt to get rid of a P_TRNA.
-**
-** Folds it into instructions ahead of it in the buffer.
-** This is called late, by the producer's finalization step, to avoid confusion
-** in earlier parts of the peepholer.
-*/
-
-int
-foldtrna(PCODE *p)
-{
-    PCODE *q, *a, *b;
-
-    if (p == NULL
-      || prevskips(p)
-      || p->Pop != P_TRN+POF_ISSKIP+POS_SKPA
-      || (q = after(p)) == NULL
-      || (q->Pop != P_JRST
-	&& q->Pop != P_POPJ
-        && (q->Pop & POF_OPSKIP) != POS_SKPA)
-      || (a = after(q)) == NULL)
-		return 0;		/* no good */
-
-    /* Check hazards before newskip(a), which MUTATES the following MOVE.
-     * A rejected fold must leave every instruction unchanged. */
-    for (b = before(p); b != NULL; b = before(b))
-	{
-	if (b->Pop == P_NOP)
-	    continue;
-	/* A preceding SKIP controls whether this TRNA executes.  Folding
-	 * TRNA/JRST/MOVE across that chain may leave its replacement MOVE
-	 * unguarded and reverse a compound conditional return.  Keep the
-	 * original four-instruction sequence in this case. */
-	if (isskip(b->Pop) || (b->Pop & POF_OPCODE) == P_CAM)
-	    return 0;
-	break;
-	}
-    if (!newskip(a))
-	return 0;
-
-    /*
-    ** fold:  TRNA
-    ** 	       JRST  $x
-    ** 	      MOVE  R,y
-    **
-    ** into:  SKIPA R,y
-    ** 	       JRST  $x
-    */
-
-    unskip(q);				/* turn SKIPA over op into MOVE */
-    setskip(a);				/* op that skipped TRNA now skips it */
-    swappseudo(q, a);			/* switch the jump and new skip */
-    p->Pop = P_NOP;			/* TRNA disappears */
-    return 1;				/* tell realcode() we won */
 }
 
 /* INSKIP(p) - Fold test type instruction into previous P_SKIPA+P_MOVE
