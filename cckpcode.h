@@ -61,6 +61,11 @@ enum kpcode_record_kind {
 
 #define KPCODE_MAX_RECORD_WORDS 2048
 
+/* Finalized flush records are a wire contract, not the allocator's
+** ring layout. Accept the largest existing producer (256 slots),
+** even when the consumer is built with a smaller MAXCODE. */
+#define KPCODE_MAX_FLUSH_SLOTS 256
+
 /* Only these addressing modes use Pptr.  The peephole buffer may retain
 ** inactive fields from earlier instructions and already-freed graphs. */
 #define KPCODE_HAS_SYMBOL(p) \

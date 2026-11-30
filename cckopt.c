@@ -7,6 +7,8 @@
 #include "ccinitlayout-v64q.h"
 #include "ccpackedemit-v63d.h"
 #include "cclate-v63h.h"
+/* Finalized wire slots are stored in order, never in the KGEN ring. */
+#define LATE_AT(b,i) (&(b)[i])
 #include "cclate-v63i.h"
 #include <stdlib.h>
 #include <limits.h>
@@ -202,7 +204,7 @@ replay(FILE *fp)
         INT words[KPCODE_MAX_RECORD_WORDS];
         struct {
             INT words[32];
-            PCODE code[MAXCODE];
+            PCODE code[KPCODE_MAX_FLUSH_SLOTS];
         } block;
     } storage;
     INT *w;
@@ -288,7 +290,7 @@ replay(FILE *fp)
             if (w[KPCODE_PCODE_SYMID] != 0 && sym == NULL) return -1;
             if (kpcode_decode_pcode(w, n, &p, sym) != 0) return -1;
             if (active) {
-                if (count >= MAXCODE) return -1;
+                if (count >= KPCODE_MAX_FLUSH_SLOTS) return -1;
                 storage.block.code[count++] = p;
             } else realcode(&p);
             break;

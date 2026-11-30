@@ -11,7 +11,11 @@
 #define CCLATE_V63I_H
 
 #define LATE_ALL_LIVE_V63I 0177777U
+/* Integrated callers use the circular producer ring. A consumer of
+** finalized records can supply linear indexing instead. */
+#ifndef LATE_AT
 #define LATE_AT(b,i) (&(b)[(i) & (MAXCODE-1)])
+#endif
 
 /* Recognize only operations whose AC effects are independent of target
 ** expansion. An unconditional overwrite proves death; a skip, call,

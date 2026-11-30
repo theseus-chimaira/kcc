@@ -184,7 +184,11 @@ outdone(int mainf)
     nsymmap = capsymmap = 0;
 }
 
-/* Only explicit, finalized flushes enter the consumer's local pass. */
+/* Only explicit, finalized flushes enter the consumer's local pass.
+** Keep the producer within the independent wire-format slot bound. */
+#if MAXCODE > KPCODE_MAX_FLUSH_SLOTS
+#error KGEN ring exceeds KPCODE flush slot limit
+#endif
 void
 kpcode_flush_v63h(int begin)
 {
