@@ -674,6 +674,11 @@ ppinit(void)
     mdefstr("__PDP10__", MACF_ATOM, "1");
     /* Match the common PDP-10 target spelling used by portable GCC sources. */
     mdefstr("__pdp10__", MACF_ATOM, "1");
+    /* The requested architecture is distinct from its implementation CPU.
+     * Generic PDP-10 uses the KA instruction subset, but is not -x=ka10.
+     * Match GCC's presence-only generic target macro. */
+    if (tgarch == TGARCH_PDP10)
+        mdefstr("__PDP10_PDP10__", MACF_ATOM, "1");
     /* sizeof and object allocation sizes use the 36-bit unsigned int
      * type in the native PDP-10 ABI (nine-bit C characters).  Expose
      * the type spelling expected by imported GCC-compatible sources. */
