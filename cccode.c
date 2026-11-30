@@ -10,6 +10,7 @@
 
 #include "cc.h"
 #include "ccgen.h"
+#include "ccjrst-v65n.h"
 #if !KCC_PHASE_GEN
 #include "cclate-v63h.h"
 #define LATE_AT(b,i) (&(b)[i])
@@ -583,42 +584,9 @@ flsprev(void)
 void
 flushcode(void)
 {
-    int i;
-    PCODE *p, *q;
-
     if (mincode < maxcode)
 	{
-	/* First discard exact local no-ops which may have been created by
-	** earlier peephole rewrites.  CODE00 rejects MOVE R,R when it is
-	** first emitted, but register retargeting can create one later.
-	** Keep an instruction which is the target of a preceding skip: the
-	** physical instruction slot is then part of the control flow.
-	*/
-	if (optobj)
-	    for (i = mincode; i < maxcode; ++i)
-		{
-		p = &codes[i & (MAXCODE-1)];
-		if ((p->Pop == P_MOVE || p->Pop == P_DMOVE)
-		  && (p->Ptype & ~PTF_SKIPPED) == PTA_REGIS
-		  && p->Preg == p->Pr2 && !prevskips(p))
-		    p->Pop = P_NOP;
-		else if ((p->Pop == P_ADD || p->Pop == P_SUB
-		       || p->Pop == P_IOR || p->Pop == P_XOR)
-		  && (p->Ptype & ~PTF_SKIPPED) == PTV_IMMED
-		  && p->Pvalue == 0 && !prevskips(p))
-		    p->Pop = P_NOP;
-		}
-
-        /* Label-reference rewrites still belong to the producer.
-        ** All remaining local instruction combines are final-output
-        ** operations, performed after the block is finalized. */
-        if (optobj)
-            for (i = mincode+1; i < maxcode; ++i) {
-                q = &codes[i & (MAXCODE-1)];
-                if (q->Pop == P_JRST)
-                    optjrst(q);
-            }
-
+        /* Physical identity and branch folds belong to final output. */
 #if KCC_PHASE_GEN
         if (optobj && !stream_open_v65l) {
             kpcode_flush_v63h(1);
@@ -3668,153 +3636,27 @@ foldxref(struct pcode * p)
     foldboth();		/* Check remaining optimizations */
 }
 
-/* OPTJRST - Specialized optimization for JRST 0,sym
-**	This is only used by code6 at moment.
-**	This function does NOT update preserve regs.
-*/
+/* Early branch folding still updates producer label references.
+** The shared physical pair matcher is also used after finalization.
+** Do not rewrite CAM via SUB: it destroys a potentially live AC,
+** and the subtraction introduces arithmetic flags and alias hazards. */
 static void
-optjrst(struct pcode * p)
+optjrst(PCODE *p)
 {
-    PCODE *prev, *b, *q;
+    PCODE *prev;
 
-    if (!p || p->Pop != P_JRST || p->Pindex || p->Poffset
-      || (prev = before(p)) == NULL
-      || prevskips(prev))
-	return;
-
-    switch (prev->Pop & POF_OPCODE)
-	{
-	case P_SKIP:
-	    /* A late register rewrite can expose SKIPx R,R only after the
-	    ** normal code6() optimization point.  With identical source and
-	    ** destination ACs the SKIP has no value-producing side effect, so
-	    ** the following JRST is exactly the inverse JUMP condition.
-	    */
-	    if (prev->Ptype != PTA_REGIS || prev->Preg != prev->Pr2)
-		break;
-	    p->Pop = prev->Pop ^
-		(P_SKIP ^ P_JUMP ^ POF_ISSKIP ^ POSF_INVSKIP);
-	    p->Preg = prev->Pr2;
-	    clrskip(p);
-	    dropinstr(prev);
-	    break;
-
-	case P_JRST:	/* See if possibly dead code precedes the JRST */
-	case P_POPJ:
-	case P_IFIW:
-	    if ((prev->Pop & ~POF_OPCODE)==0)	/* Verify just a simple op */
-		{
-		reflabel(p->Pptr, -1);		/* Same as dropjump() */
-		dropinstr(p);			/* Dead code, drop the JRST! */
-		}
-	    break;
-
-	case P_CAI:
-	    if (prev->Ptype != PTA_RCONST || prev->Pvalue != 0)
-		break;
-
-	/* fold:  CAIx  R,0	into:	--
-	**	   JRST  addr		JUMPx R,addr
-	*/
-
-	/* fold: JRST to JUMP, turn off isskip flag, and invert test */
-	    p->Pop = (prev->Pop ^ (P_CAI ^ P_JUMP ^ POF_ISSKIP ^ POSF_INVSKIP));
-	    p->Preg = prev->Preg;
-	    clrskip(p);
-	    dropinstr(prev);		/* Flush the CAI */
-	    break;
-
-	case P_ADD:
-	case P_SUB:
-	    if (prev->Ptype != PTV_IMMED || prev->Pvalue != 1)
-		break;
-
-	/* fold:  ADDI R,1	into:  AOJA R,addr
-	**         JRST addr
-	**
-	** and the corresponding SUBI/SOJA form.  These are exact PDP-10
-	** increment/decrement-and-jump instructions; no condition is changed.
-	*/
-	    p->Pop = ((prev->Pop == P_ADD) ? P_AOJ : P_SOJ) + POS_SKPA;
-	    p->Preg = prev->Preg;
-	    clrskip(p);
-	    dropinstr(prev);
-	    break;
-
-	case P_AOS:
-	case P_SOS:
-	    if (prev->Ptype != PTA_REGIS		/* Ensure operand is reg */
-	      || (prev->Preg			/* Must be either AOS R */
-		&& prev->Preg != prev->Pr2))	/* or AOS R,R */
-		break;
-
-	/* fold:  AOSx  R,R	into:	--
-	**	   JRST  addr		AOJx R,addr
-	*/
-	    if (((p->Pop = prev->Pop)&POF_OPCODE) == P_AOS)
-		p->Pop ^= (P_AOS ^ P_AOJ ^ POF_ISSKIP ^ POSF_INVSKIP);
-	    else
-		p->Pop ^= (P_SOS ^ P_SOJ ^ POF_ISSKIP ^ POSF_INVSKIP);
-	    p->Preg = (char) (prev->Pr2);		// FW KCC-NT
-	    clrskip(p);
-	    dropinstr(prev);
-	    break;
-
-	case P_CAM:
-
-	/*
-	** fold:  ADDI R,1
-	**	  CAMN R,x
-	**	   JRST $y
-	**
-	** into:  SUB R,x
-	**	  AOJE R,$y
-	*/
-
-	    if (prev->Pop & POSF_CMPSKIP)
-		break;	/* only CAMN and CAME */
-	    for (b = before(prev);
-		 b && b->Pop == P_MOVE && b->Preg != prev->Preg;
-		 b = before(b))
-		;			/* skip over struct finding */
-
-	    if (b == NULL || b->Preg != prev->Preg	/* look for OPI R,1 */
-	      || b->Ptype != PTV_IMMED
-	      || b->Pvalue != 1 || prevskips(b))
-		break;
-	    if (b->Pop == P_ADD)
-		p->Pop = prev->Pop ^ (P_CAM ^ P_AOJ ^ POF_ISSKIP ^ POSF_INVSKIP);
-	    else if (b->Pop != P_SUB)
-		break;			/* must be ADDI or SUBI */
-	    else				/* now SOJ */
-		p->Pop = prev->Pop ^ (P_CAM ^ P_SOJ ^ POF_ISSKIP ^ POSF_INVSKIP);
-	    p->Preg = b->Preg;		/* use this register */
-	    b->Pop = P_NOP;			/* drop ADDI or SUBI */
-	    prev->Pop = P_SUB;		/* make SUB */
-	    clrskip(p);			/* following instr no longer skipped */
-
-	    if ((b = before(b)) == NULL || b->Pop != P_JRST
-	      || (q = before(b)) == NULL
-	      || (q->Pop & (POF_OPCODE + POSF_CMPSKIP)) != P_CAM
-	      || q->Preg != p->Preg
-	      || !sameaddr(q, prev, 0) || prevskips(q))
-		break;
-
-	/*
-	** fold:  CAMN R,x
-	**	   JRST $y
-	**	  SUB R,x
-	**	  AOJE R,$z
-	**
-	** into:  SUB R,x
-	**	  JUMPE R,$y
-	**	  AOJE R,$z
-	*/
-
-	    b->Preg = p->Preg;		/* make JUMPE */
-	    b->Pop = q->Pop ^ (P_CAM ^ P_JUMP ^ POF_ISSKIP ^ POSF_INVSKIP);
-	    clrskip(b);			/* not skipped */
-	    q->Pop = P_SUB;			/* make sub */
-	    dropinstr(prev);		/* drop duplicated SUB, fix up */
-	}
+    if (!p || p->Pop != P_JRST || p->Preg || p->Pindex || p->Poffset ||
+        (p->Ptype & ~PTF_SKIPPED) != PTA_MINDEXED ||
+        (prev = before(p)) == NULL || prevskips(prev))
+        return;
+    if (jrst_pair_v65n(prev, p)) {
+        dropinstr(prev);
+        return;
+    }
+    /* Only the producer can decrement an internal label reference. */
+    if (!prevskips(p) &&
+        ((prev->Pop == P_JRST && prev->Preg == 0) || prev->Pop == P_POPJ)) {
+        reflabel(p->Pptr, -1);
+        dropinstr(p);
+    }
 }

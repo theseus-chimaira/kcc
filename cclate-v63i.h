@@ -17,6 +17,32 @@
 #define LATE_AT(b,i) (&(b)[(i) & (MAXCODE-1)])
 #endif
 
+#include "ccjrst-v65n.h"
+
+/* Final identities and direct branch fusions also see overflow slots.
+** Preserve physical skip targets, even when the operand is an identity. */
+static void
+late_cleanup_v65n(PCODE *buf, int first, int end)
+{
+    PCODE *p, *prev = NULL;
+    int i;
+    for (i = first; i < end; ++i) {
+        p = LATE_AT(buf,i);
+        if (p->Pop == P_NOP) continue;
+        if (!prevskips(p) &&
+            (((p->Pop == P_MOVE || p->Pop == P_DMOVE) &&
+              p->Ptype == PTA_REGIS && p->Preg == p->Pr2) ||
+             ((p->Pop == P_ADD || p->Pop == P_SUB ||
+               p->Pop == P_IOR || p->Pop == P_XOR) &&
+              p->Ptype == PTV_IMMED && p->Pvalue == 0))) {
+            p->Pop = P_NOP;
+            continue;
+        }
+        if (jrst_pair_v65n(prev,p)) prev->Pop = P_NOP;
+        prev = p;
+    }
+}
+
 /* A known ordinary instruction is a predecessor proof; simulated
 ** PCODE may contain internal branches or skip chains. */
 static int
@@ -294,6 +320,7 @@ late_block_v63i(PCODE *buf, int first, int end, unsigned liveout)
 {
     int i, n;
 
+    late_cleanup_v65n(buf, first, end);
     late_trna_v65m(buf, first, end);
     for (i = first; i+1 < end; ) {
         n = late_local_v63i(buf, i, end, liveout);

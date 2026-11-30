@@ -26,7 +26,8 @@
 /* v22 adds a full-word symbolic initializer (symbol, modular addend). */
 /* v23 adds streaming finalized blocks across capacity-only drains. */
 /* v24 transfers final unconditional-skip elimination to KOPT. */
-#define KPCODE_VERSION 24
+/* v25 moves explicit-flush identities and branch fusions to KOPT. */
+#define KPCODE_VERSION 25
 #define KPCODE_INT_CHUNKS 4
 #define KPCODE_WORD_MASK ((unsigned INT)0777777777777)
 
