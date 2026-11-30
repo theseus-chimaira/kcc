@@ -2544,8 +2544,8 @@ return 0;			/* broke out means no P_ADJSP in block */
 void
 killstack(void)
 {
-    PCODE *p, *q;
-    int stkused[MAXSTACK + 1], i, i2, op, r, s;
+    PCODE *p;
+    int stkused[MAXSTACK + 1], i, i2, op;
 
     if (stackrefs != 0)
 	return;		/* funny stack usage, give up */
@@ -2677,27 +2677,14 @@ killstack(void)
 		default:
 		    if ((op = (p->Pop &~ POF_BOTH)) == p->Pop)
 			break;			/* nothing to do */
-	    /* Have an opB instr, so mem is used and set.
-	    ** Attempt to transform "opB r,-n(P)" into either
-	    ** "op r,-n(P)" or "op r,s"
-	    */
-		    p->Pop = P_MOVE;		/* Make op MOVE for cse check */
-		    s = foldrcse(r = p->Preg, p); /* look for it in another reg */
-		    if (!s)
-			{
-			p->Pop = op;		/* not found, put op back w/o "B" */
-			break;			/* leave switch to mark offset used */
-			}
-	    /* Found a reg with mem value already in it, so use register op */
-		    p->Ptype = PTA_REGIS;
-		    p->Pop = op;		/* restore opcode */
-		    p->Preg = r;		/* register */
-		    p->Pr2 = s;			/* and other new register */
-		    if ((q = before(p)) != NULL && isskip(q->Pop))
-			p->Ptype |= PTF_SKIPPED;
-		    inskip(p);			/* fold into previous SKIPA+MOVE */
-		    p = before(p);		/* get before to avoid stkused set */
-		    continue;			/* on with the show */
+            /* A dead stack store does not make the accumulator result
+            ** dead. In particular, changing ADDB R,M temporarily into
+            ** MOVE R,M lets CSE discard the instruction or an earlier
+            ** definition of R, which is an input to ADD. Keep the
+            ** original read/modify operation and discard only its B bit.
+            ** The normal backward stack scan must still mark M as read. */
+            p->Pop = op;
+            break;
 		}
 
 	/*

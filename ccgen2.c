@@ -3465,14 +3465,16 @@ gbyteptrconstminus(VREG *p, TYPE *pt, INT count)
     words = (steps + bpw - 1) / bpw;
     trail = (int)(words * bpw - steps);
 
-    code0(P_PUSH, VR_SP, p);
+    /* The pointer remains live across this temporary stack save.
+    ** code0 would release its operand VREG, including on POP. */
+    code00(P_PUSH, R_SP, vrtoreal(p));
     flushcode();
     ++stackoffset;
     codemdx(P_HRRZ, R_SCRREG, (SYMBOL *)NULL, 0, R_SP);
     codr1(P_SUB, R_SCRREG, words);
     codemdx(P_HRRM, R_SCRREG, (SYMBOL *)NULL, 0, R_SP);
     flushcode();
-    code0(P_POP, VR_SP, p);
+    code00(P_POP, R_SP, vrtoreal(p));
     --stackoffset;
     while (trail-- > 0)
         code00(P_IBP, 0, vrtoreal(p));
