@@ -1840,6 +1840,34 @@ fn_abi_param_modified(NODE *n, SYMBOL *sym)
         || fn_abi_param_modified(r, sym);
 }
 
+/* Only a single return of a division/remainder of two incoming
+** identifiers is proven free of hidden helper calls and other live
+** argument uses. Both pairs die before the divider allocates scratch.
+** The parser appends an empty synthetic return after the compound.
+** Do not extend the general direct-use whitelist to DIV/MOD: repeated
+** operations may lower to calls and clobber reserved incoming ACs. */
+static int
+fn_abi_terminal_div_v66a(NODE *body)
+{
+    NODE *n;
+
+    if (!body || body->Nop != N_STATEMENT)
+        return 0;
+    n = body->Nleft;
+    if (!n || n->Nop != N_STATEMENT || n->Nright)
+        return 0;
+    n = n->Nleft;
+    if (!n || n->Nop != Q_RETURN)
+        return 0;
+    n = n->Nright;
+    return n && (n->Nop == Q_DIV || n->Nop == Q_MOD)
+        && n->Ntype && tisdimode(n->Ntype)
+        && n->Nleft && n->Nleft->Nop == Q_IDENT
+        && n->Nright && n->Nright->Nop == Q_IDENT
+        && n->Nleft->Nid != n->Nright->Nid
+        && tisdimode(n->Nleft->Ntype) && tisdimode(n->Nright->Ntype);
+}
+
 static void
 promote_abi_params(SYMBOL *args, SYMBOL *fn, NODE *body)
 {
@@ -1860,7 +1888,7 @@ promote_abi_params(SYMBOL *args, SYMBOL *fn, NODE *body)
     ** continue to use the historical stack reconstruction.
     */
     {
-        int haspair, leaf, has_query, siz, reg;
+        int haspair, leaf, has_query, siz, reg, terminal_div;
 
         haspair = 0;
         for (s = args; s; s = s->Spmnext)
@@ -1870,6 +1898,7 @@ promote_abi_params(SYMBOL *args, SYMBOL *fn, NODE *body)
             leaf = fn_abi_leaf(body, &has_query);
             if (!leaf)
                 return;
+            terminal_div = fn_abi_terminal_div_v66a(body);
             for (s = args; s; s = s->Spmnext) {
                 siz = sizetype(s->Stype);
                 if ((siz != 1 && siz != 2)
@@ -1878,7 +1907,7 @@ promote_abi_params(SYMBOL *args, SYMBOL *fn, NODE *body)
                   || s->Svalue > GCCABI_ARG_REGS
                   || fn_abi_param_modified(body, s)
                   || (siz == 2 && (fn_abi_param_refs(body, s) != 1
-                    || !fn_abi_param_direct_use(body, s)))
+                    || (!terminal_div && !fn_abi_param_direct_use(body, s))))
                   || (s->Sclass != SC_ARG && s->Sclass != SC_RARG))
                     return;
             }
