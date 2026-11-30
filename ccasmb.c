@@ -929,6 +929,17 @@ fnparse (char* source, char* dir, char* name, char* ext, char* suf)
     if (suf)
 	*suf = 0;
 
+#if HOST_UNIX
+    /* Unix directory components may contain dots, including "." and
+     * "..". Only the final component is a module/extension candidate.
+     * Keep the original source for returning the directory prefix. */
+    cp = strrchr(source, '/');
+    if (cp != NULL)
+        start = ++cp;
+    else
+        cp = source;
+#endif
+
     for (;;)
 	{
 	switch (*cp)
