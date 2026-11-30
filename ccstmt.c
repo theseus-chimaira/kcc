@@ -3292,6 +3292,66 @@ gnu_builtin_memlib_v13(SYMBOL *s)
     return s;
 }
 
+/* GNU stdio builtins use real library prototypes, including the
+** variadic ABI. FILE in the KCC target headers is a native-word
+** handle (int), not a byte pointer. Keep the builtin symbol distinct
+** from a source-local definition of the ordinary library name. */
+static SYMBOL *
+gnu_builtin_stdio_v65s(SYMBOL *s)
+{
+    const char *name = s->Sname;
+    TYPE *params, *str, *stream, *result = inttype;
+    SYMBOL d;
+    int op;
+
+    if (strncmp(name, "__builtin_", 10)) return s;
+    name += 10;
+    if (!strcmp(name, "printf")) op = 0;
+    else if (!strcmp(name, "fprintf")) op = 1;
+    else if (!strcmp(name, "puts")) op = 2;
+    else if (!strcmp(name, "putchar")) op = 3;
+    else if (!strcmp(name, "fputs")) op = 4;
+    else if (!strcmp(name, "fputc")) op = 5;
+    else if (!strcmp(name, "fwrite")) op = 6;
+    else return s;
+
+    str = findtype(TS_PTR, findqtype(chartype, TF_CONST));
+    stream = findtype(TS_PTR, inttype);
+    params = NULL;
+    switch (op) {
+    case 0: case 1:
+        params = findptype(TS_PARINF, NULL, NULL);
+        params = findptype(TS_PARAM, params, str);
+        if (op == 1) params = findptype(TS_PARAM, params, stream);
+        break;
+    case 2:
+        params = findptype(TS_PARAM, NULL, str);
+        break;
+    case 3:
+        params = findptype(TS_PARAM, NULL, inttype);
+        break;
+    case 4: case 5:
+        params = findptype(TS_PARAM,
+                   findptype(TS_PARAM, NULL, stream),
+                   op == 4 ? str : inttype);
+        break;
+    case 6:
+        result = siztype;
+        params = findptype(TS_PARAM, NULL, stream);
+        params = findptype(TS_PARAM, params, siztype);
+        params = findptype(TS_PARAM, params, siztype);
+        params = findptype(TS_PARAM, params,
+                    findtype(TS_PTR, findqtype(voidtype, TF_CONST)));
+        break;
+    }
+    memset(&d, 0, sizeof(d));
+    d.Sclass = SC_EXTREF;
+    d.Stype = findftype(result, params);
+    s = funchk(0, SC_EXTREF, &d, s);
+    ++s->Srefs;
+    return s;
+}
+
 /* Alloca is a caller-frame allocation expression, not an external
 ** function.  Introduce its real pointer/size prototype only for an
 ** undeclared direct call; explicitly defined user functions retain
@@ -3586,6 +3646,8 @@ primary(void)
 		        return gnu_prefetch_v59p();
 		    }
 		    s = gnu_builtin_memlib_v13(s);
+		    if (s->Sclass == SC_UNDEF)
+		        s = gnu_builtin_stdio_v65s(s);
 		    if (s->Sclass == SC_UNDEF)
 		        s = gnu_builtin_alloca_v31(s);
 		    if (s->Sclass == SC_UNDEF)

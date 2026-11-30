@@ -3673,6 +3673,14 @@ outmiref (SYMBOL *s)
             { outid("memset"); return; }
         if (!strcmp(s->Sname, "__builtin_strcmp"))
             { outid("strcmp"); return; }
+        if (!strcmp(s->Sname, "__builtin_printf") ||
+            !strcmp(s->Sname, "__builtin_fprintf") ||
+            !strcmp(s->Sname, "__builtin_puts") ||
+            !strcmp(s->Sname, "__builtin_putchar") ||
+            !strcmp(s->Sname, "__builtin_fputs") ||
+            !strcmp(s->Sname, "__builtin_fputc") ||
+            !strcmp(s->Sname, "__builtin_fwrite"))
+            { outid(s->Sname + 10); return; }
         }
 
     switch (s->Sclass)
