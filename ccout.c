@@ -3828,6 +3828,14 @@ outpnum (unsigned INT n)
     outrawnum (n);
 }
 
+/* Canonical unsigned spelling for the complete target word. The
+** KPCODE reader sign-extends transport words on hosted KOPT. */
+void
+outword36_v65h(INT n)
+{
+    outpnum((unsigned INT)n & (unsigned INT)0777777777777);
+}
+
 /* OUTSIX - Output SIXBIT word, ignoring trailing blanks
 */
 #if !HOST_DAIMOS

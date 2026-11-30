@@ -20,6 +20,8 @@
 
 /* Imported (external) functions used herein */
 extern NODE *labeldiff_v61o(NODE *);
+extern NODE *word36_init_v65h(NODE *, unsigned INT *);
+extern int adjboffset(INT, INT *, int);
 extern void ridlsym(SYMBOL *);
 extern void vlaclear_v12(void);				/* CCSYM */
 extern SYMBOL *newlabel(void);
@@ -777,6 +779,40 @@ gizconst(NODE *e)
             jerr("Cannot emit initializer scalar difference");
 #endif
         return CT_CON;
+    }
+
+    if (asmdialect == ASM_GAS) {
+        unsigned INT addend;
+        NODE *ptr = word36_init_v65h(e, &addend);
+        if (ptr) {
+            INT woff;
+            pv.pv_id = NULL;
+            pv.pv_off = pv.pv_bsize = 0;
+            if (!gizptr(ptr) || !pv.pv_id) {
+                jerr("Cannot resolve WORD36 initializer anchor");
+                return CT_CON;
+            }
+            woff = pv.pv_off;
+            if (pv.pv_bsize) {
+                int slot = adjboffset(pv.pv_off, &woff,
+                    TGSIZ_WORD / pv.pv_bsize);
+                unsigned INT lh = ((TGSIZ_WORD - (slot+1)*pv.pv_bsize)
+                    << 12) | (pv.pv_bsize << 6);
+                addend += lh << 18;
+            }
+            addend = (addend + (unsigned INT)woff)
+                & (unsigned INT)0777777777777;
+#if KCC_PHASE_GEN
+            {
+                extern void kpcode_word36_v65h(SYMBOL *, INT);
+                kpcode_word36_v65h(pv.pv_id, (INT)addend);
+            }
+#else
+            if (init_word36_v65h(pv.pv_id, (INT)addend)!=0)
+                jerr("Cannot emit WORD36 initializer");
+#endif
+            return CT_CON;
+        }
     }
 
     switch(e->Nop) {

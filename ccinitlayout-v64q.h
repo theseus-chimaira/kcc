@@ -238,6 +238,24 @@ init_pointer_v64w(SYMBOL *sym, int size, INT offset)
     return ferror(out) ? -1 : 0;
 }
 
+/* Complete raw pointer-as-integer word, with arbitrary carry/borrow. */
+static int
+init_word36_v65h(SYMBOL *sym, INT addend)
+{
+    extern void outword36_v65h(INT);
+
+    if (!sym || init_width_v64q || asmdialect != ASM_GAS)
+        return -1;
+    outstr("\t.word %WORD36(");
+    outmiref(sym);
+    outstr(",");
+    outword36_v65h(addend);
+    outstr(")");
+    outnl();
+    ++init_loc_v64q;
+    return ferror(out) ? -1 : 0;
+}
+
 /* Standalone label difference, including native byte slot alignment
 ** and the optional exact-width unsigned mask. Size is the C value
 ** width, not an assembler byte prefix or a pointer representation. */

@@ -23,7 +23,8 @@
 /* v19 streams initializer layout events instead of producer cursor state. */
 /* v20 bounds symbol identities to one external definition. */
 /* v21 emits complete pointer words and scalar initializer differences. */
-#define KPCODE_VERSION 21
+/* v22 adds a full-word symbolic initializer (symbol, modular addend). */
+#define KPCODE_VERSION 22
 #define KPCODE_INT_CHUNKS 4
 #define KPCODE_WORD_MASK ((unsigned INT)0777777777777)
 
@@ -54,7 +55,8 @@ enum kpcode_record_kind {
     KPCODE_REC_INITDIFF_V63C,
     KPCODE_REC_PACKED_V63D,
     KPCODE_REC_SWITCH_V63P,
-    KPCODE_REC_SYMSCOPE_V64S
+    KPCODE_REC_SYMSCOPE_V64S,
+    KPCODE_REC_WORD36_V65H
 };
 
 #define KPCODE_MAX_RECORD_WORDS 2048

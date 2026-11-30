@@ -44,6 +44,7 @@ extern void mapintsym(SYMBOL *);                /* CCSYM */
 extern int  mapextsym(SYMBOL *);                /* CCSYM */
 extern void freesym(SYMBOL *);  /* CCSYM */
 extern NODE *labeldiff_v61o(NODE *);
+extern NODE *word36_init_v65h(NODE *, unsigned INT *);
 extern NODE *evalexpr(NODE *);          /* CCEVAL */
 extern NODE *funstmt(void), *asgnexpr(void);    /* CCSTMT */
 extern NODE *exprconst(void);           /* CCSTMT */
@@ -5894,9 +5895,13 @@ chkarith(TYPE *t, NODE *e, int noptyp)
         e = (optpar || !izautof) /* and optimize result if */
                 ? evalexpr(n) : n;      /* want or need to. */
     if ((!izautof) && e->Nop != noptyp
-      && !(noptyp == N_ICONST && curfn && labeldiff_v61o(e)))
-        error("%s constant required as initializer",
-                (noptyp == N_ICONST ? "Integer" : "Floating-point"));
+      && !(noptyp == N_ICONST && curfn && labeldiff_v61o(e))) {
+        unsigned INT addend;
+        if (!(clevkcc && asmdialect == ASM_GAS && noptyp == N_ICONST
+              && word36_init_v65h(e, &addend)))
+            error("%s constant required as initializer",
+                    (noptyp == N_ICONST ? "Integer" : "Floating-point"));
+    }
     return e;
 }
 

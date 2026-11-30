@@ -350,6 +350,12 @@ replay(FILE *fp)
             if (n != 1U || (sym = getsym((unsigned INT)w[0])) == NULL) return -1;
             outmiref(sym);
             break;
+        case KPCODE_REC_WORD36_V65H:
+            if (n != 2U || w[0] <= 0 ||
+                (sym = getsym((unsigned INT)w[0])) == NULL ||
+                init_word36_v65h(sym,w[1]) != 0)
+                return -1;
+            break;
         case KPCODE_REC_OUTPTR:
             if (n != 3U) return -1;
             sym = w[0] != 0 ? getsym((unsigned INT)w[0]) : NULL;

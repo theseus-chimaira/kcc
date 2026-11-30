@@ -56,6 +56,71 @@ labeldiff_v61o(NODE *e)
     return NULL;
 }
 
+/* GNU full-word integer initializer: one static symbol address converted
+** to a word-sized integer, followed by word-sized +/- constant arithmetic.
+** Retain the original tree and use the same classifier in parser and
+** generator. No new AST node or KIR field is needed. */
+NODE *
+word36_init_v65h(NODE *e, unsigned INT *addend)
+{
+    unsigned INT a = 0;
+    NODE *p, *c;
+    int op;
+
+    while (e && tisinteg(e->Ntype) && !tisbool(e->Ntype)
+            && tbitsize(e->Ntype) == TGSIZ_WORD) {
+        op = e->Nop;
+        if (op == N_CAST) {
+            if (e->Ncast == CAST_PT_IT) {
+                p = e->Nleft;
+                if (p->Ntype->Tspec != TS_PTR)
+                    return NULL;
+                /* Only direct, statically allocated symbol addresses.
+                ** Do not mistake a pointer object's value for its address. */
+                if (p->Nop == N_ADDR && p->Nleft->Nop == Q_IDENT)
+                    c = p->Nleft;
+                else if (p->Nop == Q_IDENT &&
+                    (p->Nid->Stype->Tspec == TS_ARRAY ||
+                     p->Nid->Stype->Tspec == TS_FUNCT))
+                    c = p;
+                else
+                    return NULL;
+                switch (c->Nid->Sclass) {
+                case SC_XEXTREF: case SC_EXLINK:
+                case SC_EXTDEF: case SC_EXTREF:
+                case SC_INTDEF: case SC_INTREF:
+                case SC_INLINK: case SC_ISTATIC:
+                    *addend = a & (unsigned INT)0777777777777;
+                    return p;
+                default:
+                    return NULL;
+                }
+            }
+            if (e->Ncast != CAST_NONE && e->Ncast != CAST_IT_IT)
+                return NULL;
+            e = e->Nleft;
+            continue;
+        }
+        if (op != Q_PLUS && op != Q_MINUS)
+            return NULL;
+        p = e->Nleft;
+        c = e->Nright;
+        if (op == Q_PLUS && p->Nop == N_ICONST) {
+            c = p;
+            p = e->Nright;
+        }
+        if (c->Nop != N_ICONST || !tisinteg(c->Ntype) ||
+            tbitsize(c->Ntype) != TGSIZ_WORD)
+            return NULL;
+        if (op == Q_MINUS)
+            a -= (unsigned INT)c->Niconst;
+        else
+            a += (unsigned INT)c->Niconst;
+        e = p;
+    }
+    return NULL;
+}
+
 /* Internal functions */
 static NODE *nget(void);
 #if DEBUG_KCC		/* 5/91 KCC size */

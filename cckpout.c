@@ -317,6 +317,15 @@ outmiref(SYMBOL *s)
 }
 
 void
+kpcode_word36_v65h(SYMBOL *s, INT addend)
+{
+    INT rec[2];
+    rec[0] = (INT)emit_symbol(s);
+    rec[1] = addend;
+    write_words(KPCODE_REC_WORD36_V65H, rec, 2);
+}
+
+void
 outptr(SYMBOL *s, int bsize, INT offset)
 {
     INT rec[3];
