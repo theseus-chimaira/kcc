@@ -182,15 +182,16 @@ outdone(int mainf)
     nsymmap = capsymmap = 0;
 }
 
-/* Only explicit, finalized flushes enter the consumer's local pass.
-** Keep the producer within the independent wire-format slot bound. */
+/* A streaming begin stays open across capacity drains, but every
+** explicit producer flush closes it before any semantic barrier. */
 #if MAXCODE > KPCODE_MAX_FLUSH_SLOTS
 #error KGEN ring exceeds KPCODE flush slot limit
 #endif
 void
 kpcode_flush_v63h(int begin)
 {
-    write_words(begin ? KPCODE_REC_FLUSH_BEGIN : KPCODE_REC_FLUSH_END,
+    write_words(begin == 2 ? KPCODE_REC_STREAM_BEGIN_V65L :
+        (begin ? KPCODE_REC_FLUSH_BEGIN : KPCODE_REC_FLUSH_END),
         NULL, 0);
 }
 
@@ -199,6 +200,12 @@ realcode(PCODE *p)
 {
     unsigned int sid;
 
+    /* A deleted slot has no operand. Do not retain or dereference a
+    ** stale symbol pointer from the allocator's former instruction. */
+    if (p->Pop == P_NOP) {
+        static PCODE hole;
+        p = &hole;
+    }
     sid = KPCODE_HAS_SYMBOL(p) ? emit_symbol(p->Pptr) : 0U;
     if (kpcode_write_pcode(out, p, sid) != 0)
         jerr("Cannot write KPCODED pseudo instruction");

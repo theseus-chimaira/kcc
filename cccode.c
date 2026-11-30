@@ -12,6 +12,7 @@
 #include "ccgen.h"
 #if !KCC_PHASE_GEN
 #include "cclate-v63h.h"
+#define LATE_AT(b,i) (&(b)[i])
 #include "cclate-v63i.h"
 #else
 extern void kpcode_flush_v63h(int);
@@ -375,6 +376,27 @@ codefnreset(void)
 
 #define OVERINC	20		/* Number of ops to force out on overflow */
 
+#if KCC_PHASE_GEN
+/* One streaming region may span many allocator drains. */
+static int stream_open_v65l;
+#else
+/* Integrated/reference backend only. Native KGEN has no second array;
+** KOPT uses its existing record-storage union for the same window. */
+static PCODE final_code_v65l[KCC_FINAL_SLOTS_V65L];
+static int final_count_v65l;
+
+static void
+final_drain_v65l(void)
+{
+    int i;
+    late_block_v63i(final_code_v65l, 0, final_count_v65l,
+        LATE_ALL_LIVE_V63I);
+    for (i = 0; i < final_count_v65l; ++i)
+        realcode(&final_code_v65l[i]);
+    final_count_v65l = 0;
+}
+#endif
+
 /* Finish the oldest initialized slot while it still belongs to the
 ** allocator ring. Output writers must not inspect or mutate that ring.
 ** Keep the last emitted skip across deleted slots and partial drains. */
@@ -386,7 +408,14 @@ emit_first_v65k(void)
     if ((p->Pop & POF_OPCODE) != P_TRN || !foldtrna(p)) {
         if (p->Pop != P_NOP)
             prvskip = isskip(p->Pop) ? PTF_SKIPPED : 0;
-        realcode(p);
+#if !KCC_PHASE_GEN
+        if (optobj) {
+            if (final_count_v65l == KCC_FINAL_SLOTS_V65L)
+                final_drain_v65l();
+            final_code_v65l[final_count_v65l++] = *p;
+        } else
+#endif
+            realcode(p);
     }
     if (previous == p)
         previous = NULL;
@@ -402,9 +431,16 @@ newcode(int type, int op, int reg)
 
     /* Drain before publishing a new slot: foldtrna may inspect successors
     ** and must never see the uninitialized instruction being reserved. */
-    if (maxcode - mincode >= MAXCODE - 2)
+    if (maxcode - mincode >= MAXCODE - 2) {
+#if KCC_PHASE_GEN
+        if (optobj && !stream_open_v65l) {
+            kpcode_flush_v63h(2);
+            stream_open_v65l = 1;
+        }
+#endif
         for (i = 0; i < OVERINC && mincode < maxcode; ++i)
             emit_first_v65k();
+    }
 
     /* fixprev(); */		/* Don't need if all other code is careful */
     if (previous)
@@ -586,20 +622,16 @@ flushcode(void)
                     optjrst(q);
             }
 
-#if !KCC_PHASE_GEN
-        if (optobj)
-            late_block_v63i(codes, mincode, maxcode, LATE_ALL_LIVE_V63I);
-#else
-        if (optobj) kpcode_flush_v63h(1);
+#if KCC_PHASE_GEN
+        if (optobj && !stream_open_v65l) {
+            kpcode_flush_v63h(1);
+            stream_open_v65l = 1;
+        }
 #endif
 	do
 	    emit_first_v65k();
 	while (mincode < maxcode)
 	    ;
-
-#if KCC_PHASE_GEN
-        if (optobj) kpcode_flush_v63h(0);
-#endif
 
 #if DEBUG_KCC		/* 5/91 KCC size */
 	if (debpho)
@@ -609,6 +641,17 @@ flushcode(void)
 	    }
 #endif
 	}
+    /* A semantic flush is a barrier even if the allocator ring was
+    ** emptied by earlier optimization or an overflow drain. */
+#if KCC_PHASE_GEN
+    if (stream_open_v65l) {
+        kpcode_flush_v63h(0);
+        stream_open_v65l = 0;
+    }
+#else
+    if (final_count_v65l)
+        final_drain_v65l();
+#endif
     previous = NULL;
 }
 

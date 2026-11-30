@@ -1,4 +1,4 @@
-/* Finalized-block rewrites. The caller supplies all slots of one flush.
+/* Finalized-block rewrites. The caller supplies a bounded window.
 ** No allocator state or label manipulation is permitted here.
 **
 ** Liveness is deliberately conservative: all ACs are live on exit
@@ -11,8 +11,8 @@
 #define CCLATE_V63I_H
 
 #define LATE_ALL_LIVE_V63I 0177777U
-/* Integrated callers use the circular producer ring. A consumer of
-** finalized records can supply linear indexing instead. */
+/* Production consumers use linear indexing. Historical ring matcher
+** fixtures may use circular indexing. */
 #ifndef LATE_AT
 #define LATE_AT(b,i) (&(b)[(i) & (MAXCODE-1)])
 #endif

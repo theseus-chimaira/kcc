@@ -1,7 +1,7 @@
 /* Final local peepholes. No virtual registers, label reference counts,
 ** or cross-block state. Keep physical skip slots and NOP holes.
-** The producer supplies the exact flush boundaries; overflow output
-** and fixed expansion records do not enter this pass.
+** The producer supplies semantic flush boundaries. Capacity drains may
+** join the same bounded window; fixed expansions remain outside it.
 */
 #ifndef CCLATE_V63H_H
 #define CCLATE_V63H_H

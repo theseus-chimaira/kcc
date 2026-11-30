@@ -153,6 +153,7 @@ enum systype {
  #define MAXCODE (1<<8)	/*	(256) Must be a power of 2! */
 #endif
 #endif
+#define KCC_FINAL_SLOTS_V65L 256 /* Independent finalized PCODE window. */
 #ifndef ERRLSIZE        /* CCERR: Size of error context line */
  #define ERRLSIZE 256
 #endif

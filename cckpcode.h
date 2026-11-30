@@ -24,7 +24,8 @@
 /* v20 bounds symbol identities to one external definition. */
 /* v21 emits complete pointer words and scalar initializer differences. */
 /* v22 adds a full-word symbolic initializer (symbol, modular addend). */
-#define KPCODE_VERSION 22
+/* v23 adds streaming finalized blocks across capacity-only drains. */
+#define KPCODE_VERSION 23
 #define KPCODE_INT_CHUNKS 4
 #define KPCODE_WORD_MASK ((unsigned INT)0777777777777)
 
@@ -56,7 +57,8 @@ enum kpcode_record_kind {
     KPCODE_REC_PACKED_V63D,
     KPCODE_REC_SWITCH_V63P,
     KPCODE_REC_SYMSCOPE_V64S,
-    KPCODE_REC_WORD36_V65H
+    KPCODE_REC_WORD36_V65H,
+    KPCODE_REC_STREAM_BEGIN_V65L
 };
 
 #define KPCODE_MAX_RECORD_WORDS 2048
@@ -64,7 +66,7 @@ enum kpcode_record_kind {
 /* Finalized flush records are a wire contract, not the allocator's
 ** ring layout. Accept the largest existing producer (256 slots),
 ** even when the consumer is built with a smaller MAXCODE. */
-#define KPCODE_MAX_FLUSH_SLOTS 256
+#define KPCODE_MAX_FLUSH_SLOTS KCC_FINAL_SLOTS_V65L
 
 /* Only these addressing modes use Pptr.  The peephole buffer may retain
 ** inactive fields from earlier instructions and already-freed graphs. */

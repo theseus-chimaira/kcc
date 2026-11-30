@@ -235,6 +235,11 @@ replay(FILE *fp)
             kind != KPCODE_REC_FLUSH_END)
             return -1;
         switch (kind) {
+        case KPCODE_REC_STREAM_BEGIN_V65L:
+            if (n || active || !optobj) return -1;
+            active = 2;
+            count = 0;
+            break;
         case KPCODE_REC_FLUSH_BEGIN:
             if (n || active || !optobj) return -1;
             active = 1;
@@ -290,7 +295,14 @@ replay(FILE *fp)
             if (w[KPCODE_PCODE_SYMID] != 0 && sym == NULL) return -1;
             if (kpcode_decode_pcode(w, n, &p, sym) != 0) return -1;
             if (active) {
-                if (count >= KPCODE_MAX_FLUSH_SLOTS) return -1;
+                if (count >= KPCODE_MAX_FLUSH_SLOTS) {
+                    if (active != 2) return -1;
+                    late_block_v63i(storage.block.code, 0, count,
+                        LATE_ALL_LIVE_V63I);
+                    for (i = 0; i < count; ++i)
+                        realcode(&storage.block.code[i]);
+                    count = 0;
+                }
                 storage.block.code[count++] = p;
             } else realcode(&p);
             break;
