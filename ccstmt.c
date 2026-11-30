@@ -4095,71 +4095,169 @@ bin_muuo(void)
 #undef param4
 #endif /* SYS_CSI */
 
-/* _KCC_offsetof - handle built-in for "offsetof"
-**
-**	<offset-expr> ::= "_KCC_offsetof" '(' <structtype> ',' <memb> ')'
-**
-** This implements the built-in that the "offsetof" macro uses.
-** This can only happen if the symbol was initialized as a
-** keyword by CCSYM on startup.
-*/
+/* Accumulate a C-byte offset without first multiplying a large
+** word offset by 36. On native KCC INT is only one 36-bit word.
+** The standard result has size_t (unsigned 36-bit) type. */
+static int
+offset_add_v66c(unsigned INT *off, unsigned INT delta)
+{
+    if (delta > (unsigned INT)0777777777777 - *off) {
+        error("Member offset exceeds size_t");
+        return 0;
+    }
+    *off += delta;
+    return 1;
+}
+
+/* Exact element stride in C bytes for an offsetof array designator.
+** Do not round a char/short array up to a word boundary. */
+static unsigned INT
+offset_stride_v66c(TYPE *t)
+{
+    unsigned INT count = 1, bytes;
+    const unsigned INT max = (unsigned INT)0777777777777;
+
+    while (t->Tspec == TS_ARRAY) {
+        if (!t->Tsize || count > max / t->Tsize)
+            return 0;
+        count *= t->Tsize;
+        t = t->Tsubt;
+    }
+    if (tispacked(t))
+        bytes = t->Tbytes;
+    else if (!tisbyte(t)) {
+        bytes = (unsigned INT)sizetype(t);
+        if (bytes > max / (TGSIZ_WORD / TGSIZ_CHAR))
+            return 0;
+        bytes *= TGSIZ_WORD / TGSIZ_CHAR;
+    } else {
+        /* Reject non-C-byte-sized extension array strides. */
+        bytes = tbitsize(t);
+        if (!bytes || bytes % TGSIZ_CHAR)
+            return 0;
+        bytes /= TGSIZ_CHAR;
+    }
+    if (!bytes || count > max / bytes)
+        return 0;
+    return count * bytes;
+}
+
+/* _KCC_offsetof: parse a member designator, not a null-based pointer.
+** Nested . members and constant array indices accumulate exact
+** layout offsets. Packed aggregates can start at sub-byte positions;
+** only the final addressable member must be on a C-byte boundary. */
 static NODE *
- bin_offsetof(void)
+bin_offsetof(void)
 {
     SYMBOL *s;
-    NODE *n;
+    NODE *n, *idx;
     TYPE *t;
-    INT off = 0;
+    unsigned INT off = 0, delta, stride, index;
+    INT bit, hi, lo;
+    int phase = 0;
 
-    if (nextoken() != T_LPAREN)
-	{
-	error("Bad syntax for \"_KCC_offsetof\"");
-	return primary();		/* Try again on this token */
-	}
-
-    /* Gather args and check syntax.
-    ** The first arg must be a structure type name.
-    */
-    nextoken();			/* Set up for typename parsing */
-    t = typename();		/* Will complain if bad syntax */
-    if (t->Tspec != TS_STRUCT)
-	{
-	error("Structure type expected");
-	t = NULL;
-	}
-    if (token != T_COMMA || nextoken() != Q_IDENT)
-	{
-	error("Bad syntax for \"_KCC_offsetof\"");
-	}
-    else
-	{
-	s = t ? symfmember(csymbol, t->Tsmtag) : NULL;
-	if (s == NULL)				/* Not a known member? */
-	    error("Unknown structure component %S", csymbol);
-	else
-	    {
-	    s->Srefs--;			/* Not really a ref */
-	    if (tisbitf(s->Stype))
-		error("Cannot use bitfield member in _KCC_offsetof");
-	    else
-		{
-		off = s->Ssmoff;
-		if (off >= 0)
-		    off *= (TGSIZ_WORD/TGSIZ_CHAR);
-		else	/* Byte offset in PDP10 word is (36-(P+S))/4 */
-		    off = ((-off)>>12) * (TGSIZ_WORD/TGSIZ_CHAR)
-			+ (TGSIZ_WORD - ((((-off)>>6)&077)+((-off)&077)))
-				/ TGSIZ_CHAR;
-		}
-	    }
-	if (csymbol->Sclass == SC_UNDEF)
-	    freesym(csymbol);
-	nextoken();		/* Done with ident, go past it */
-	}
+    if (nextoken() != T_LPAREN) {
+        error("Bad syntax for _KCC_offsetof");
+        return primary();
+    }
+    nextoken();
+    t = typename();
+    if (token != T_COMMA) {
+        error("Comma expected in _KCC_offsetof");
+        goto done;
+    }
+    nextoken();
+    for (;;) {
+        if (token != Q_IDENT) {
+            error("Member designator expected in _KCC_offsetof");
+            break;
+        }
+        if (!t || (t->Tspec != TS_STRUCT && t->Tspec != TS_UNION)
+          || t->Tsmtag->Sclass != SC_TAG) {
+            error("Complete structure or union expected in _KCC_offsetof");
+            break;
+        }
+        s = symfmember(csymbol, t->Tsmtag);
+        if (csymbol->Sclass == SC_UNDEF)
+            freesym(csymbol);
+        nextoken();
+        if (!s) {
+            error("Unknown member in _KCC_offsetof");
+            break;
+        }
+        s->Srefs--;
+        t = s->Stype;
+        if (tisbitf(t)) {
+            error("Cannot use bitfield member in _KCC_offsetof");
+            break;
+        }
+        bit = s->Ssmoff;
+        if (bit >= 0) {
+            delta = (unsigned INT)bit;
+            if (delta > (unsigned INT)0777777777777 /
+                       (TGSIZ_WORD / TGSIZ_CHAR)) {
+                error("Member offset exceeds size_t");
+                break;
+            }
+            delta *= TGSIZ_WORD / TGSIZ_CHAR;
+        } else {
+            bit = stmtpackedbit(bit);
+            delta = (unsigned INT)bit / TGSIZ_CHAR;
+            phase += (int)((unsigned INT)bit % TGSIZ_CHAR);
+            delta += phase / TGSIZ_CHAR;
+            phase %= TGSIZ_CHAR;
+        }
+        if (!offset_add_v66c(&off, delta))
+            break;
+        while (token == T_LBRACK) {
+            nextoken();
+            idx = exprconst();
+            expect(T_RBRACK);
+            if (!t || t->Tspec != TS_ARRAY) {
+                error("Array member expected in _KCC_offsetof");
+                goto done;
+            }
+            if (!idx || idx->Nop != N_ICONST || !tisinteg(idx->Ntype)) {
+                error("Constant integer array index expected in _KCC_offsetof");
+                goto done;
+            }
+            if (tisdimode(idx->Ntype)) {
+                dimode_iconst_words(idx, &hi, &lo);
+                if ((unsigned INT)hi > 1) {
+                    error("Array index exceeds size_t in _KCC_offsetof");
+                    goto done;
+                }
+                index = ((unsigned INT)hi << 35) | (unsigned INT)lo;
+            } else {
+                if (tissigned(idx->Ntype) && idx->Niconst < 0) {
+                    error("Negative array index in _KCC_offsetof");
+                    goto done;
+                }
+                index = (unsigned INT)idx->Niconst;
+            }
+            if (t->Tsize && index >= (unsigned INT)t->Tsize) {
+                error("Array index outside member in _KCC_offsetof");
+                goto done;
+            }
+            t = t->Tsubt;
+            stride = offset_stride_v66c(t);
+            if (!stride || index > (unsigned INT)0777777777777 / stride) {
+                error("Invalid array member stride or offset in _KCC_offsetof");
+                goto done;
+            }
+            if (!offset_add_v66c(&off, index * stride))
+                goto done;
+        }
+        if (token != Q_DOT)
+            break;
+        nextoken();
+    }
+    if (phase)
+        error("Member is not on a C-byte boundary in _KCC_offsetof");
+done:
     expect(T_RPAREN);
-
-    n = ndeft(N_ICONST, siztype);	/* Make constant of proper type */
-    n->Niconst = off;
+    n = ndeft(N_ICONST, siztype);
+    n->Niconst = (INT)off;
     return n;
 }
 
