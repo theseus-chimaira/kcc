@@ -6580,11 +6580,13 @@ gcall (NODE* n)
     int directargs;
     int directstackwords;
     int indirect_target_saved;
+    int indirect_target_reg;
 
     calladdr = NULL;
     directargs = 0;
     directstackwords = 0;
     indirect_target_saved = 0;
+    indirect_target_reg = 0;
 
     if (n->Nleft != NULL && n->Nleft->Nop == Q_IDENT
       && (n->Nleft->Nid->Sflags & SF_ALLOCA)
@@ -6762,15 +6764,28 @@ gcall (NODE* n)
     */
     if (!(fnflags & (TF_BLISS | TF_FORTRAN | TF_INTERRUPT))
       && n->Nleft->Nop != Q_IDENT) {
-        calladdr = gaddress(n->Nleft);
-        /* The function designator is evaluated exactly once.  Its stack
-        ** slot is below the outgoing argument area. */
-        code00(P_PUSH, R_SP, vrtoreal(calladdr));
-        flushcode();
-        ++stackoffset;
-        indirect_target_saved = 1;
-        vrfree(calladdr);
-        calladdr = NULL;
+        /* A nonvolatile register variable in a preserved AC remains
+        ** reserved throughout argument generation. With side-effect-free
+        ** arguments its value cannot change. Load AC16 at the final call
+        ** edge, not before pseudo-ops which may clobber AC16.
+        ** Retain the snapshot for other designators or effectful args. */
+        if (n->Nleft->Nop == N_PTR &&
+            Register_Id(n->Nleft->Nleft) &&
+            Register_Preserve(n->Nleft->Nleft->Nid->Sreg) &&
+            !tisanyvolat(n->Nleft->Nleft->Ntype) &&
+            !sideffp(n->Nright))
+            indirect_target_reg = n->Nleft->Nleft->Nid->Sreg;
+        else {
+            calladdr = gaddress(n->Nleft);
+            /* The function designator is evaluated exactly once. Its
+            ** stack slot is below the outgoing argument area. */
+            code00(P_PUSH, R_SP, vrtoreal(calladdr));
+            flushcode();
+            ++stackoffset;
+            indirect_target_saved = 1;
+            vrfree(calladdr);
+            calladdr = NULL;
+        }
     }
 
     /*
@@ -6875,6 +6890,8 @@ gcall (NODE* n)
     else {
         if (indirect_target_saved)
             codemdx(P_MOVE, R_SCRREG, (SYMBOL *)NULL, narg, R_SP);
+        else if (indirect_target_reg)
+            code00(P_MOVE, R_SCRREG, indirect_target_reg);
         codemdx(P_PUSHJ, R_SP, (SYMBOL *)NULL, 0, R_SCRREG);
     }
 
