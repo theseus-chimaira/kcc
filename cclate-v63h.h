@@ -5,6 +5,26 @@
 */
 #ifndef CCLATE_V63H_H
 #define CCLATE_V63H_H
+#define CCLATE_PAIR_EA_V66D 1
+/* Native double transfers read the pair and compute the EA before
+** updating it. Sequential scalar transfers need not do so. An
+** arbitrary index can reach AC memory, where the first transfer can
+** change a later source or the second effective address.
+** Direct object symbols and valid SP-relative stack slots refer to
+** ordinary storage by the producer ABI. An absolute pair must not
+** wrap at the end of the local address space. */
+static int
+late_pair_mem_v66d(PCODE *p)
+{
+    if (p->Pindex == R_SP && !p->Pptr)
+        return p->Poffset >= -0400000L && p->Poffset < 0377777L;
+    if (p->Pindex)
+        return 0;
+    if (p->Pptr)
+        return 1;
+    return p->Poffset >= NREGS && p->Poffset < 0777777L;
+}
+
 /* Return 1 when both slots are final. Otherwise the second slot
 ** remains the first candidate for the next pair. */
 static int
@@ -59,7 +79,7 @@ late_pair_v63h(PCODE *p, PCODE *q)
           && p->Preg == q->Preg + 1 && p->Pptr == q->Pptr
           && p->Pindex == q->Pindex && p->Poffset == q->Poffset + 1
           && q->Pindex != q->Preg && q->Pindex != p->Preg
-          && (q->Pptr || q->Pindex || q->Poffset >= NREGS)) {
+          && late_pair_mem_v66d(q)) {
             q->Pop = P_DMOVE;
             p->Pop = P_NOP;
             return 1;
@@ -75,7 +95,8 @@ late_pair_v63h(PCODE *p, PCODE *q)
 		  && q->Preg == p->Preg + 1 && p->Pptr == q->Pptr
 		  && p->Pindex == q->Pindex && q->Poffset == p->Poffset + 1
           && (p->Pop == P_MOVEM || p->Pindex != p->Preg)
-          && (p->Pptr || p->Pindex || p->Poffset >= NREGS))
+          && (p->Pptr || p->Pindex || p->Poffset >= NREGS)
+          && (!tgmachuse.dmovx || late_pair_mem_v66d(p)))
 		    {
 		    p->Pop = (p->Pop == P_MOVE) ? P_DMOVE : P_DMOVEM;
 		    q->Pop = P_NOP;
