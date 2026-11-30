@@ -671,6 +671,18 @@ codek0(int op, struct vreg * r1, struct vreg * r2)
     code00(P_SETM, s, vrreal(r2));	/* Use this to avoid losing r2 */
     code00(op, r, s);
 }
+static void code00_flags_v65i(int, int, int, int);
+
+void
+code0ea_v65i(int op, VREG *r1, VREG *r2)
+{
+    int s = vrstoreal(r2, r1);
+    if (r1 != r2)
+        vrfree(r2);
+    code00_flags_v65i(op, vrreal(r1), s,
+        tgcpu < TGCPU_KLX ? PTF_EA_SAFE : 0);
+}
+
 void
 code0(int op, struct vreg * r1, struct vreg * r2)
 {
@@ -888,6 +900,12 @@ foldhalfstore(void)
 void
 code00(int op, int r, int s)
 {
+    code00_flags_v65i(op, r, s, 0);
+}
+
+static void
+code00_flags_v65i(int op, int r, int s, int flags)
+{
     PCODE *p, *prev;
 
 #if DEBUG_KCC		/* 5/91 KCC size */
@@ -942,7 +960,7 @@ code00(int op, int r, int s)
 
     /* Now just add the instruction. */
     prev = previous;			/* Remember previous, if any */
-    p = newcode(PTA_REGIS, op, r);
+    p = newcode(PTA_REGIS | flags, op, r);
     p->Pr2 = s;
 
     /* Fold a value move followed by self negation.
@@ -1034,6 +1052,9 @@ code00(int op, int r, int s)
 		    break;
 		}
 
+    /* The proof is consumed by the immediate fold, never retained
+    ** on finalized PCODE. */
+    p->Ptype &= ~PTF_EA_SAFE;
     foldshiftmask();
 
 #if DEBUG_KCC		/* 5/91 KCC size */
@@ -2950,6 +2971,9 @@ rrpre3(struct pcode * p, struct pcode * np, int op)
       || (!isskip(np->Pop)		/* Otherwise must not be skip */
 	 && !chkref(p, q, np->Preg)))	/* and "..." must not reference R. */
 	{
+        p->Ptype = (p->Ptype & ~PTF_EA_SAFE) |
+            (np->Ptype & PTF_EA_SAFE);
+        np->Ptype &= ~PTF_EA_SAFE;
 	p->Pop = op;			/* Win!!  fold: MOVE S,X */
 	p->Preg = np->Preg;		/* to OP R,X */
 	dropinstr(np);			/* Flush new instr */
@@ -2966,7 +2990,9 @@ rrpre3(struct pcode * p, struct pcode * np, int op)
 	{
 	/* WON!  Zap the MOVE and turn new op into OP R,X */
 	int r = np->Preg;	/* Save R */
-	*np = *p;		/* Copy MOVE into added instr */
+        int ea = np->Ptype & PTF_EA_SAFE;
+	*np = *p;
+        np->Ptype = (np->Ptype & ~PTF_EA_SAFE) | ea;		/* Copy MOVE into added instr */
 	p->Pop = P_NOP;		/* Then zap the MOVE */
 	np->Pop = op;		/* fold: MOVE S,X */
 	np->Preg = r;		/* to OP R,X */
@@ -3166,7 +3192,9 @@ static void
 rrpopt(struct pcode * p)
 {
     PCODE *q;
-    int op;
+    int op, ea = p->Ptype & PTF_EA_SAFE;
+
+    p->Ptype &= ~PTF_EA_SAFE;
 
     if (Register_Preserve(p->Pr2))    /* Avoids faulty optimizations  */
 	return;
@@ -3288,7 +3316,8 @@ rrpopt(struct pcode * p)
 	    if (p->Ptype == PTV_IMMED
 	      && q != NULL
 	      && q->Preg == p->Preg
-	      && (q->Ptype == PTV_IMMED || q->Ptype == PTV_IINDEXED))
+	      && (q->Ptype == PTV_IMMED ||
+          (ea && q->Ptype == PTV_IINDEXED && q->Pop == P_MOVE)))
 		switch (q->Pop)	/* check safe then switch */
 		    {
 		    case P_MOVE:
@@ -3308,6 +3337,7 @@ rrpopt(struct pcode * p)
 
 	/* FALLTHROUGH */
 	case P_ADD:
+        p->Ptype |= ea;
 	    foldplus(p);		/* do general optimization on add */
 	    if (p != previous)		/* Take care of possible ADDI+ADDI */
 		foldplus(previous);	/* that sometimes results */
@@ -3342,6 +3372,8 @@ rrpopt(struct pcode * p)
 static void
 rrpop2(struct pcode * p)
 {
+    int ea = p->Ptype & PTF_EA_SAFE;
+    p->Ptype &= ~PTF_EA_SAFE;
     if (Register_Preserve(p->Pr2))    /* Avoids faulty optimizations  */
 	return;
 
@@ -3369,6 +3401,7 @@ rrpop2(struct pcode * p)
 
 	case P_ADD:
 	    findconst(p);		/* See if can make operand immediate */
+	    p->Ptype |= ea;
 	    foldplus(p);		/* maybe addition can be fixed now */
 	    break;
 

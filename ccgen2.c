@@ -3869,7 +3869,7 @@ gptrop(int op, struct vreg * r1, struct vreg * r2, struct type * lt, struct type
 		code0(P_ADJBP, r2, r1);	/* Adjust char pointer */
 		return r2;
 		}
-	    code0(P_SUB, r1, r2);		/* Adjust word pointer */
+	    code0ea_v65i(P_SUB, r1, r2);		/* Adjust word pointer */
 	    break;
 
 	case Q_ASPLUS:
@@ -3885,7 +3885,7 @@ gptrop(int op, struct vreg * r1, struct vreg * r2, struct type * lt, struct type
 		code0(P_ADJBP, r2, r1);	/* Adjust char pointer */
 		return r2;
 		}
-	    code0(P_ADD, r2, r1);		/* Adjust word pointer */
+	    code0ea_v65i(P_ADD, r2, r1);		/* Adjust word pointer */
 	    return r2;
 
 	default:

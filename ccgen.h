@@ -168,6 +168,10 @@ GEXT int maxcode, mincode;	/* top and bottom indices into codes */
 #define PTF_IMM		020	/* Flag to append "I" to op name */
 #define PTF_IND		040	/* Flag to use indirect addressing */
 #define PTF_SKIPPED	0100	/* Set if op before this can skip */
+/* Transient proof on an ADD/SUB: defined local word-pointer arithmetic
+** produces a representable address. Consume before general peepholes
+** or output; never infer this proof from an integer's operand shape. */
+#define PTF_EA_SAFE 0200
 
 /* Values for PTF_ADRMODE field */
 #define PTA_ONEREG	01	/* no address, just register */
@@ -380,6 +384,7 @@ extern void fixprev(void), flushcode(void), codefnreset(void),
     dropinstr(PCODE *), swappseudo(PCODE *, PCODE *);
 extern int codcreg(VREG *, VREG *), immedop(int);
 extern void code0(int, VREG *, VREG *), coderetmove(VREG *);
+extern void code0ea_v65i(int, VREG *, VREG *);
 extern void codek0(int, VREG *, VREG *), code00(int, int, int);
 extern void code1(int, VREG *, INT), code3(int, VREG *, SYMBOL *);
 extern void code4(int, VREG *, VREG *), code40(int, int, int, INT);

@@ -713,7 +713,10 @@ void
 foldplus(struct pcode * p)
 {
     PCODE *q, *b;
-    int r;
+    int r, ea = p->Ptype & PTF_EA_SAFE;
+
+    /* Only the current typed operation carries the proof. */
+    p->Ptype &= ~PTF_EA_SAFE;
 
     /* Preserved registers hold C variables, not disposable temporaries.
     ** Never propagate an arithmetic operation backward into one.
@@ -836,6 +839,9 @@ foldplus(struct pcode * p)
 			    switch (q->Ptype)
 				{
 				case PTV_IINDEXED:
+                                    if (!ea || q->Pop != P_MOVE)
+                                        break;
+                                    /* FALLTHROUGH */
 				case PTV_IMMED:
 
 		    /*
@@ -901,7 +907,8 @@ foldplus(struct pcode * p)
 		    */
 
 		    /* 8/91  ensure addr+c is a legal offset */
-				    if((p->Poffset +  q->Poffset) < (1 << 18))
+				    if(ea && q->Pop == P_MOVE &&
+                                        (p->Poffset + q->Poffset) < (1 << 18))
 					{
 					p->Pop = q->Pop;
 					q->Pop = P_NOP;
@@ -949,7 +956,8 @@ foldplus(struct pcode * p)
 			    continue;		/* fall through goes back */
 
 			case PTA_REGIS:
-			    if (q->Ptype == PTV_IINDEXED && q->Pindex == 0)
+			    if (ea && q->Pop == P_MOVE &&
+                                q->Ptype == PTV_IINDEXED && q->Pindex == 0)
 				{
 
 		    /*
@@ -966,7 +974,7 @@ foldplus(struct pcode * p)
 			    if ((q->Ptype & PTF_ADRMODE) == PTA_MINDEXED
 			      && q->Pindex == r)
 				{
-				if (!(q->Ptype & PTF_IMM) || q->Pop != P_MOVE)
+				if (!ea || !(q->Ptype & PTF_IMM) || q->Pop != P_MOVE)
 				    break;
 
 		    /*
@@ -1116,7 +1124,7 @@ foldplus(struct pcode * p)
 	    break;
 
 	case PTV_IINDEXED:
-	    if (p->Pop == P_ADD && p->Pindex == 0)
+	    if (ea && p->Pop == P_ADD && p->Pindex == 0)
 		{
 
 	    /*
