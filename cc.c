@@ -607,6 +607,16 @@ cswitch (char *s, int *aac, char ***aav)
     ** Keep these as a thin interface layer; they map onto existing KCC
     ** semantics and do not imply GCC language or optimizer behavior.
     */
+    if (!strcmp(s, "-finstrument-functions") ||
+        !strcmp(s, "-FINSTRUMENT-FUNCTIONS")) {
+        optinstrument_v66f = 1;
+        return 1;
+    }
+    if (!strcmp(s, "-fno-instrument-functions") ||
+        !strcmp(s, "-FNO-INSTRUMENT-FUNCTIONS")) {
+        optinstrument_v66f = 0;
+        return 1;
+    }
     if (!strncmp(s, "-std=", 5)) {
 	cportlev(s + 5);
 	return 1;
@@ -1592,7 +1602,7 @@ module_loop:
 
     if (kir_read_header(in) != 0)
 	{
-	jerr("Invalid KIR8 input stream");
+	jerr("Invalid KIR9 input stream");
 	fclose(in);
 	fclose(out);
 	return asmdflg;
@@ -1600,7 +1610,7 @@ module_loop:
     outinit();
     for (;;) {
 	if (kir_read_next(in, &kind, &n) != 0) {
-	    jerr("Invalid or truncated KIR8 input stream");
+	    jerr("Invalid or truncated KIR9 input stream");
 	    break;
 	}
 	if (kind == KIR_REC_EXTDEF) {
@@ -1621,7 +1631,7 @@ module_loop:
 	    outdone(mainflg);
 	    break;
 	}
-	jerr("Unexpected KIR8 record kind %d", kind);
+	jerr("Unexpected KIR9 record kind %d", kind);
 	break;
     }
     kir_free_module();
@@ -1713,7 +1723,7 @@ module_loop:
 	extern void bindopt(NODE *);
 	if (kir_write_header(out) != 0)
 	    {
-	    jerr("Could not write KIR8 header");
+	    jerr("Could not write KIR9 header");
 	    fclose(in);
 	    fclose(out);
 	    return asmdflg;
@@ -1737,7 +1747,7 @@ module_loop:
 		bindopt(n);
 	    if (kir_write_extdef(out, n) != 0)
 		{
-		jerr("Could not write KIR8 external definition");
+		jerr("Could not write KIR9 external definition");
 		break;
 		}
             /* Serialization ends the function's ownership of local
@@ -1761,7 +1771,7 @@ module_loop:
 	    {
 	    if (kir_write_tentative(out, n) != 0)
 		{
-		jerr("Could not write KIR8 tentative definition");
+		jerr("Could not write KIR9 tentative definition");
 		break;
 		}
 	    nodeinit();
@@ -1770,9 +1780,9 @@ module_loop:
 	mainflg = mainsymp();
 	if (kir_write_globals(out, symbol) != 0
 	  || kir_write_module_end(out, mainflg) != 0)
-	    jerr("Could not finish KIR8 module");
+	    jerr("Could not finish KIR9 module");
 	if (fclose(out) == EOF)
-	    jerr("Could not flush KIR8 output");
+	    jerr("Could not flush KIR9 output");
 #if HOST_DAIMOS
 	if (daimos_chain_kp1 != NULL && daimos_chain_out != NULL &&
 	    savofnam != NULL) {

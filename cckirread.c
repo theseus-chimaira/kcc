@@ -1,4 +1,4 @@
-/* CCKIRREAD.C - KIR8 typed graph reader. */
+/* CCKIRREAD.C - KIR9 typed graph reader. */
 
 #include "cckir.h"
 #include "ccvla.h"
@@ -280,6 +280,8 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
         if (w[j]<=0 || w[j]>=NTOKDEFS) goto bad;
         p->Nop=(unsigned char)w[j++];
         if ((p->Nflag & NF_FOR_ENTRY_V64H) && p->Nop!=Q_FOR) goto bad;
+        if ((p->Nflag & NF_INSTRUMENT_V66F) && p->Nop != N_FUNCTION)
+            goto bad;
         if ((p->Nflag & NF_NORETURN_V65V) && p->Nop != N_FNCALL)
             goto bad;
         if (p->Nflag & NF_END_V64I) {

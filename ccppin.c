@@ -185,7 +185,7 @@ nextpp(void)
 
         if (tag==KPT_ATTR_EVENT_V63T) {
             unsigned int e=(unsigned char)tokbuf[0], v;
-            if (!n || e>ATTR_LEX_WIDE_OVERFLOW_V65T)
+            if (!n || e>ATTR_NOINSTR_V66F)
                 jerr("Corrupt attribute event");
             if (e==ATTR_ALIGN_V63T || e==ATTR_WIDTH_V63T) {
                 v=(unsigned char)tokbuf[1];
@@ -194,7 +194,7 @@ nextpp(void)
                     (v!=6 && v!=7 && v!=8 && v!=9 && v!=16 &&
                      v!=18 && v!=32 && v!=36)))
                     jerr("Corrupt attribute event operand");
-            } else if (e>=ATTR_UNKNOWN_V63T) {
+            } else if (e>=ATTR_UNKNOWN_V63T && e<=ATTR_LEX_WIDE_OVERFLOW_V65T) {
                 if (n<2 || strlen(tokbuf+1)!=n-1)
                     jerr("Corrupt attribute event name");
             } else if (n!=1) jerr("Corrupt attribute event length");

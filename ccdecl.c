@@ -2211,6 +2211,13 @@ funcdef(SYMBOL *b, SYMBOL *d, SYMBOL *syment)
     /* Return completed parse tree */
     nreg = ndeflr(N_FUNCTION, header, nnode);
     nreg->Nreg = _reg_count;
+    if (optinstrument_v66f && !(syment->Sflags & SF_NOINSTR_V66F)) {
+        if (asmdialect != ASM_GAS ||
+            (syment->Sflags & (TF_BLISS | TF_FORTRAN | TF_INTERRUPT)))
+            error("Function instrumentation requires the normal C GAS ABI");
+        else
+            nreg->Nflag |= NF_INSTRUMENT_V66F;
+    }
     if (fnvla_v11)
         nreg->Nflag |= NF_VLA;
 
@@ -2416,7 +2423,7 @@ funchk(int def, int baseclass, SYMBOL *d, SYMBOL *s)
             s = uniqsym(s);     /* No, ensure local if needed */
         s->Sclass = d->Sclass;          /* Copy the parsed class */
         s->Stype = d->Stype;            /* and the type specification */
-        s->Sflags |= d->Sflags & (SF_NORETURN | SF_NOINLINE | SF_INLINE);
+        s->Sflags |= d->Sflags & (SF_NORETURN | SF_NOINLINE | SF_INLINE | SF_NOINSTR_V66F);
         if (blockstatic)
             s->Sflags |= SF_BLOCKSTATIC_V65U;
         s->Sflags |= d->Sflags & SF_EXIT_BIND_V65V;
@@ -2546,7 +2553,7 @@ funchk(int def, int baseclass, SYMBOL *d, SYMBOL *s)
         binding->Stype = d->Stype;
     else
         s->Stype = d->Stype;    /* Force the type specification */
-    s->Sflags |= d->Sflags & (SF_NORETURN | SF_NOINLINE | SF_INLINE);
+    s->Sflags |= d->Sflags & (SF_NORETURN | SF_NOINLINE | SF_INLINE | SF_NOINSTR_V66F);
     if (!blockstatic)
         s->Sflags &= ~SF_BLOCKSTATIC_V65U;
     /* Ordinary explicit external declarations end provisional status.

@@ -1624,6 +1624,8 @@ genretepilog(int i)
 	}
 
     code8 (P_ADJSP, VR_SP, -stackoffset); /* flush local vars from stk */
+    if (fninstrument_v66f)
+        profilecall_v66f(0);
 
 #if !HOST_DAIMOS
     if (profbliss)

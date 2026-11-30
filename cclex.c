@@ -520,6 +520,7 @@ skipgnuattr(void)
 	    inaligned = 0;
             switch (attrclass_v63r(name,strlen(name))) {
             case KPT_ATTR_NORETURN: gnuattr_pending |= SF_NORETURN; break;
+            case KPT_ATTR_NOINSTR_V66F: gnuattr_pending |= SF_NOINSTR_V66F; break;
             case KPT_ATTR_NOINLINE: gnuattr_pending |= SF_NOINLINE; break;
             case KPT_ATTR_PACKED: gnuattr_pending |= SF_PACKED; break;
             case KPT_ATTR_SIZE: insize = 1; break;
@@ -565,6 +566,7 @@ attr_apply_v63t(void)
     switch ((unsigned char)curval.cp[0]) {
     case ATTR_BARRIER_V63T: break;
     case ATTR_NORETURN_V63T: gnuattr_pending |= SF_NORETURN; break;
+    case ATTR_NOINSTR_V66F: gnuattr_pending |= SF_NOINSTR_V66F; break;
     case ATTR_NOINLINE_V63T: gnuattr_pending |= SF_NOINLINE; break;
     case ATTR_PACKED_V63T: gnuattr_pending |= SF_PACKED; break;
     case ATTR_ALIGN_V63T:

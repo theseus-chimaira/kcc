@@ -28,6 +28,8 @@ extern unsigned INT host_pdp10_float_word_v1(double);
 extern void host_pdp10_double_words(double, unsigned INT *, unsigned INT *);
 #endif
 
+GEXT int fninstrument_v66f;
+extern void profilecall_v66f(int);
 extern char fnargregs;	/* GCC-ABI arg words shimmed for current fn */
 
 extern SYMBOL *newlabel(void);	/* get new internal label */

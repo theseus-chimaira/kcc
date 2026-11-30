@@ -6601,7 +6601,7 @@ gcall (NODE* n)
 
     /* Check to see if OK to try for tail recursion */
 
-    if (!optgen				/* Not optimizing? */
+    if (!optgen || fninstrument_v66f	/* No tail transfer across exit hook */
 	|| stkgoto			/* Function contains a setjmp call? */
 	|| stackrefs)			/* Fn makes addr refs to stack? */
 	n->Nflag &=~ NF_RETEXPR;	/* If any of the above, forget it. */

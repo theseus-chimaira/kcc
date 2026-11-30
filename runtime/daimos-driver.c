@@ -149,7 +149,7 @@ compile_one(char *source, char *output, int optimize,
     /* Only these preprocessor switches also affect the typed parser.
      * Reserve argv space before touching any scratch files. */
     for (i=0;i<cpp_option_count;++i)
-        if (strchr("PxXmM",cpp_options[i][1])) ++shared;
+        if (strchr("PxXmMfF",cpp_options[i][1])) ++shared;
     if (cpp_option_count+4U>KDRV_ARG_MAX ||
         shared+6U+(optimize ? 0U : 1U)>KDRV_ARG_MAX)
         return 2;
@@ -191,7 +191,7 @@ compile_one(char *source, char *output, int optimize,
     for (i=0;i<cpp_option_count;++i) {
         char *p=cpp_options[i];
         if (p[1]=='x' || p[1]=='X') p[1]='T';
-        if (strchr("PTmM",p[1])) av[n++]=p;
+        if (strchr("PTmMfF",p[1])) av[n++]=p;
     }
     if (!optimize) av[n++]="-Z";
     av[n++]=kpt;
@@ -243,7 +243,11 @@ main(int argc, char **argv)
             !strncmp(argv[i], "-x", 2) ||
             !strncmp(argv[i], "-X", 2) ||
             !strncmp(argv[i], "-m", 2) ||
-            !strncmp(argv[i], "-M", 2)) {
+            !strncmp(argv[i], "-M", 2) ||
+            !strcmp(argv[i], "-finstrument-functions") ||
+            !strcmp(argv[i], "-fno-instrument-functions") ||
+            !strcmp(argv[i], "-FINSTRUMENT-FUNCTIONS") ||
+            !strcmp(argv[i], "-FNO-INSTRUMENT-FUNCTIONS")) {
             if (cpp_option_count >= KDRV_ARG_MAX - 3U) {
                 fprintf(stderr, "kcc: too many preprocessor options\n");
                 return 2;

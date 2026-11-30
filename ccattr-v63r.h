@@ -27,6 +27,7 @@ attrclass_v63r(const char *s, unsigned int n)
         {"hot", KPT_ATTR_IGNORED},
         {"malloc", KPT_ATTR_IGNORED},
         {"mode", KPT_ATTR_UNSUPPORTED},
+        {"no_instrument_function", KPT_ATTR_NOINSTR_V66F},
         {"nocommon", KPT_ATTR_UNSUPPORTED},
         {"noinline", KPT_ATTR_NOINLINE},
         {"noreturn", KPT_ATTR_NORETURN},
@@ -48,7 +49,7 @@ attrclass_v63r(const char *s, unsigned int n)
         s += 2;
         n -= 4;
     }
-    if (!n || n > sizeof("warn_unused_result")-1)
+    if (!n || n > sizeof("no_instrument_function")-1)
         return KPT_ATTR_UNKNOWN;
     while (lo < hi) {
         mid = lo + (hi-lo)/2;

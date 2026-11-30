@@ -212,6 +212,7 @@ extern char *ihfsypaths[];	/*	Pointers to default -h paths */
 extern char *libpath;		/* -Lpath  for -l library files */
 
 /* General "extended syntax" switches */
+EXT int optinstrument_v66f; /* Parser-owned opt-in GNU instrumentation */
 EXT int
 				/* -O or -O=all	All optimizer flags */
     optpar,			/* -O=parse	Parse tree optimizations */

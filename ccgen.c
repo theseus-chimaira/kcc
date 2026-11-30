@@ -109,6 +109,27 @@ static INT bytend();
 /* Static layout is a streaming consumer operation. */
 static void init_event_v64q(int, int, INT);
 
+/* The return PC is at 0(SP) before the private argument shim on entry,
+** and after fixed-frame teardown on exit. The GCC local instruction
+** pointer representation of the caller uses LH 01100. Preserve the four ABI argument
+** or result words across the ordinary two-argument profiling call.
+** Raw physical instructions form a closed, balanced boundary; they do
+** not alter the allocator's stackoffset or its register ownership. */
+void
+profilecall_v66f(int entering)
+{
+    extern SYMBOL *symfind(char *, int);
+    SYMBOL *hook;
+    flushcode();
+    hook = symfind(entering ? "__cpfn" : "__cpfx", SYM_GENREF);
+    outstr("\tPUSH 17,1\n\tPUSH 17,2\n\tPUSH 17,3\n\tPUSH 17,4\n"
+           "\tMOVEI 1,");
+    outmiref(curfn);
+    outstr("\n\tHRRZ 2,-4(17)\n\tHRLI 2,01100\n\tPUSHJ 17,");
+    outmiref(hook);
+    outstr("\n\tPOP 17,4\n\tPOP 17,3\n\tPOP 17,2\n\tPOP 17,1\n");
+}
+
 /* Number of incoming GCC-ABI argument words reconstructed below the
 ** return PC for the current KCC-generated function.  The epilogue removes
 ** exactly these shim words before returning to the caller.
@@ -417,6 +438,7 @@ genfunct (NODE* n)
 
 
     isr = 0;
+    fninstrument_v66f = (n->Nflag & NF_INSTRUMENT_V66F) != 0;
     fnvla_v11 = (n->Nflag & NF_VLA) != 0;
 #if !KCC_PHASE_GEN
     {
@@ -463,6 +485,8 @@ genfunct (NODE* n)
     if (curfn != n->Nleft->Nleft->Nid)
 	int_error("Bad funct Nid \"%S\"", n->Nleft->Nleft->Nid);
 
+    if (fninstrument_v66f)
+        profilecall_v66f(1);
     fnargregs = 0;
     bltsave = 0;
 #if SYS_CSI

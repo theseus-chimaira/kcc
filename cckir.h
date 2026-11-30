@@ -3,10 +3,10 @@
 
 #include "cc.h"
 
-/* KIR8 - pointer-free typed parse-tree stream between KPARSE and KGEN. */
-#define KIR_MAGIC "KIR8"
+/* KIR9 - pointer-free typed parse-tree stream between KPARSE and KGEN. */
+#define KIR_MAGIC "KIR9"
 #define KIR_MAGIC_BYTES 4
-#define KIR_VERSION 8 /* Late static library binding and noreturn call facts */
+#define KIR_VERSION 9 /* Function instrumentation eligibility */
 #define KIR_INT_CHUNKS 4
 #define KIR_MAX_RECORD_WORDS 512
 /* Largest non-string record is the fixed symbol record. String payloads

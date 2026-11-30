@@ -1,4 +1,4 @@
-/* CCKIRWRITE.C - KIR8 typed graph writer. */
+/* CCKIRWRITE.C - KIR9 typed graph writer. */
 
 #include "cckir.h"
 #include "ccvla.h"

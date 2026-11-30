@@ -260,6 +260,7 @@ attr_scan_v63t(FILE *fp,struct attrscan_v63t *s,int t,int keyword)
         k=attrclass_v63r(curval.cp,strlen(curval.cp));
         switch (k) {
         case KPT_ATTR_NORETURN: a=ATTR_NORETURN_V63T; break;
+        case KPT_ATTR_NOINSTR_V66F: a=ATTR_NOINSTR_V66F; break;
         case KPT_ATTR_NOINLINE: a=ATTR_NOINLINE_V63T; break;
         case KPT_ATTR_PACKED: a=ATTR_PACKED_V63T; break;
         case KPT_ATTR_SIZE: s->size=1; return 1;

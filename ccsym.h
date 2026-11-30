@@ -387,6 +387,7 @@ enum symbolspec {
 				** same identifier).
 				*/
 #define SF_MACRO	040	/* SC_MACRO only: overloading class flag */
+#define SF_NOINSTR_V66F 0400 /* GNU no_instrument_function */
 #define SF_MEMBER	01000	/* SC_MEMBER only: overloading class flag */
 #define SF_TAG		02000	/* SC_TAG/SC_UTAG only: ditto */
 #define SF_LABEL	04000	/* SC_LABEL/SC_ULABEL only: ditto */
