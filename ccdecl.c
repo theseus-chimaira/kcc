@@ -2104,6 +2104,8 @@ funcdef(SYMBOL *b, SYMBOL *d, SYMBOL *syment)
 
     curfnloc = curfnnew;
                 /* Remember context for error messages */
+    if (!b->Stype)
+        d->Sflags |= SF_DEFAULTINT_V65U;
     curfn = syment = funchk(1, b->Sclass, d, syment);   /* Do funct decl */
                                 /* which may update symbol and may also */
                                 /* do old-style <decl-list> parse! */
@@ -2273,6 +2275,7 @@ funchk(int def, int baseclass, SYMBOL *d, SYMBOL *s)
 {
     SYMBOL *binding = NULL;
     TYPE *prior, *requested = d->Stype;
+    int blockstatic = clevkcc && !def && lsymhead && baseclass == SC_INTREF;
 
     /* Check out storage class.
     ** Parsing should have resulted in only one of the following three
@@ -2366,6 +2369,8 @@ funchk(int def, int baseclass, SYMBOL *d, SYMBOL *s)
         s->Sclass = d->Sclass;          /* Copy the parsed class */
         s->Stype = d->Stype;            /* and the type specification */
         s->Sflags |= d->Sflags & (SF_NORETURN | SF_NOINLINE | SF_INLINE);
+        if (blockstatic)
+            s->Sflags |= SF_BLOCKSTATIC_V65U;
         s->Srefs = 0;                   /* and reset usage cnt in case a ref */
         if (s->Sclass == SC_INTDEF || s->Sclass == SC_INTREF)
             mapintsym(s);               /* Set Smaplab (internal unique) */
@@ -2404,8 +2409,24 @@ funchk(int def, int baseclass, SYMBOL *d, SYMBOL *s)
     if (prior->Tspec != TS_FUNCT
       || !cmptype(d->Stype->Tsubt, prior->Tsubt))
         {
-        /* Earlier ref/def conflicts with current one, smash to current. */
-        errtwotyp(d, s);                /* Complain */
+        /* Historical GNU accepted block-scope static function
+        ** declarations as external declarations. Only the expired,
+        ** exclusively legacy declaration of a void(void) function can
+        ** be superseded by an implicit-int, parameterless definition:
+        ** callers see void, so they cannot consume its return value;
+        ** argument passing and the already emitted linkage agree.
+        ** Explicit return types or ordinary extern declarations still
+        ** require compatibility. */
+        if (clevkcc && def && s->Sclass == SC_XEXTREF &&
+            (s->Sflags & SF_BLOCKSTATIC_V65U) &&
+            (d->Sflags & SF_DEFAULTINT_V65U) &&
+            prior->Tspec == TS_FUNCT && prior->Tsubt == voidtype &&
+            prior->Tproto && prior->Tproto->Tspec == TS_PARVOID &&
+            d->Stype->Tsubt == inttype && !d->Stype->Tproto &&
+            !d->Spmnext)
+            warn("Implicit int definition of %S follows legacy block static void declaration", s);
+        else
+            errtwotyp(d, s);
         prior = d->Stype;            /* Skip prototype testing */
         }
 
@@ -2477,6 +2498,8 @@ funchk(int def, int baseclass, SYMBOL *d, SYMBOL *s)
     else
         s->Stype = d->Stype;    /* Force the type specification */
     s->Sflags |= d->Sflags & (SF_NORETURN | SF_NOINLINE | SF_INLINE);
+    if (!blockstatic)
+        s->Sflags &= ~SF_BLOCKSTATIC_V65U;
     if (!def)                   /* If this decl was just a ref, */
         --(s->Srefs);           /* then usage count to undo lookup bump */
     if (s->Sclass != SC_EXTDEF && s->Sclass != SC_INTDEF

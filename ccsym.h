@@ -407,6 +407,10 @@ enum symbolspec {
 #define SF_ALLOCA	01000000000	/* Compiler-owned caller-frame alloca builtin */
 #define SF_ASMREF	02000000000	/* V32: actually emitted symbol reference */
 #define SF_ENUMUNSIGNED 04000000000L /* Enum tag: all enumerators nonnegative */
+/* Parser-only provenance for the diagnosed legacy block-static
+** function extension. These bits do not change assembler linkage. */
+#define SF_BLOCKSTATIC_V65U ((INT)1 << 31)
+#define SF_DEFAULTINT_V65U ((INT)1 << 32)
 #define SF_SCOPEALIAS ((INT)1 << 33) /* Parser-only local linkage binding */
 /* SC_EXTREF with SF_SCOPEALIAS uses Ssym for its linkage symbol. */
 /* Backend runtime references are assembler linkage names, not C declarations. */
