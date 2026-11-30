@@ -201,13 +201,11 @@ static void gdimove(VREG *, VREG *);
 static VREG *gdimode_from_int(VREG *, TYPE *, TYPE *, NODE *);
 static VREG *gfp_intcast_call(VREG *, TYPE *, TYPE *, int);
 static void gretmove(TYPE *, VREG *, VREG *);
-static VREG *gdimodeadd(VREG *, VREG *);
-static VREG *gdimodesub(VREG *, VREG *);
+static VREG *gdimodealu_v65p(int, VREG *, VREG *);
 static VREG *gdimodemul(VREG *, VREG *);
 static VREG *gdimodedivmod(VREG *, VREG *, int, int);
 static VREG *gdimodehelper(VREG *, VREG *, int, int);
 static void gdimodeneg(VREG *);
-static VREG *gdimodebitwise(int, VREG *, VREG *);
 static void gdimodecompl(VREG *);
 static int gdimodezero(NODE *, int, int);
 static int dimode_power2_exp(INT, INT);
@@ -1055,7 +1053,7 @@ widecode_v63a(int kind, int flags, int op, int lab,
 ** KCC's DImode value is carried as a signed high word plus a masked low
 ** word.  Signed ordering therefore compares the high word first, and only
 ** compares the low word when the high words are equal.  The low word is
-** kept below 2^32, so a signed subtract is safe for the equality case on
+** kept below 2^35, so a signed subtract is safe for the equality case on
 ** the PDP-6/KA10 baseline.  The generated JUMPN skips the following JRST
 ** emitted by gboolean() when the relation is true. */
 
@@ -1129,16 +1127,16 @@ gdimode_relop_skip_v65o(VREG *r1, VREG *r2, int op, int unsig)
     return;
 }
 
-/* 71-bit DImode add/sub in one codestr (refs adddi_reg_reg / subdi_reg). */
+/* Add, subtract and logical operations share exactly the same pair
+** materialization. Keep the resident fast path and spill order unchanged.
+** The low 35-bit halves of add/sub carry through the sign bit. */
 static VREG *
-gdimode_addsub(VREG *r1, VREG *r2, int is_sub)
+gdimodealu_v65p(int op, VREG *r1, VREG *r2)
 {
+    static int labno[2];
     int r1hi, r1lo, r2hi, r2lo;
+    int mn, sub, lab;
 
-    /* The low halves are canonical unsigned 35-bit values.  Their sign bit
-    ** after ADD/SUB is therefore exactly the carry/borrow bit; apply it
-    ** directly to the high result instead of allocating a scratch AC or
-    ** spilling all live registers under pressure. */
     if (!(r1->Vrflags & VRF_SPILLED)
       && !(VR2(r1)->Vrflags & VRF_SPILLED)
       && !(r2->Vrflags & VRF_SPILLED)
@@ -1167,36 +1165,26 @@ gdimode_addsub(VREG *r1, VREG *r2, int is_sub)
         r2lo = vrreal(VR2(r2));
         }
 
-    if (is_sub)
-        {
-        static int sublab;
-        int lab = sublab++;
-        widecode_v63a(WIDE_ADD_SUB_V63A, 1, 0, lab,
+    switch (op) {
+    case Q_PLUS: case Q_ASPLUS:
+    case Q_MINUS: case Q_ASMINUS:
+        sub = op == Q_MINUS || op == Q_ASMINUS;
+        lab = labno[sub]++;
+        widecode_v63a(WIDE_ADD_SUB_V63A, sub, 0, lab,
             r1hi, r1lo, r2hi, r2lo, 0);
-        }
-    else
-        {
-        static int addlab;
-        int lab = addlab++;
-        widecode_v63a(WIDE_ADD_SUB_V63A, 0, 0, lab,
-            r1hi, r1lo, r2hi, r2lo, 0);
-        }
+        vrfree(r2);
+        return r1;
+    case Q_ANDT: case Q_ASAND: mn = 0; break;
+    case Q_OR: case Q_ASOR: mn = 1; break;
+    case Q_XORT: case Q_ASXOR: mn = 2; break;
+    default:
+        int_error("gdimodealu: bad op %d", op);
+        mn = 0;
+    }
+    asmcode_v63b(ASM_BITWISE_V63B, 5,
+        (INT)mn, (INT)r1hi, (INT)r2hi, (INT)r1lo, (INT)r2lo);
     vrfree(r2);
     return r1;
-}
-
-/* 71-bit DImode add: r1 += r2, release r2. */
-static VREG *
-gdimodeadd(VREG *r1, VREG *r2)
-{
-    return gdimode_addsub(r1, r2, 0);
-}
-
-/* 71-bit DImode subtract: r1 -= r2, release r2. */
-static VREG *
-gdimodesub(VREG *r1, VREG *r2)
-{
-    return gdimode_addsub(r1, r2, 1);
 }
 
 /* 71-bit DImode multiply: r1 *= r2, release r2.
@@ -1501,72 +1489,6 @@ gdimodeneg(VREG *r)
     ** negated low word supplies modulo-2^35 reduction without a scratch AC. */
     asmcode_v63b(ASM_NEG_V63B, 2,
         (INT)hi, (INT)lo);
-}
-
-/* 71-bit DImode bitwise and/or/xor: independent ops on both words (anddi_reg_reg). */
-static VREG *
-gdimodebitwise(int op, VREG *r1, VREG *r2)
-{
-    int r1hi, r1lo, r2hi, r2lo;
-    int mn;
-
-    /* Bitwise DImode operations need no scratch AC.  Preserve already
-    ** resident, non-overlapping pairs instead of spilling every live value.
-    ** Fall back to the historical path when either pair is spilled or the
-    ** physical pairs overlap. */
-    if (!(r1->Vrflags & VRF_SPILLED)
-      && !(VR2(r1)->Vrflags & VRF_SPILLED)
-      && !(r2->Vrflags & VRF_SPILLED)
-      && !(VR2(r2)->Vrflags & VRF_SPILLED))
-        {
-        r1hi = vrreal(r1);
-        r1lo = vrreal(VR2(r1));
-        r2hi = vrreal(r2);
-        r2lo = vrreal(VR2(r2));
-        if (r1hi == r2hi || r1hi == r2lo
-          || r1lo == r2hi || r1lo == r2lo)
-            r1hi = 0;
-        }
-    else
-        r1hi = 0;
-
-    if (r1hi == 0)
-        {
-        vrallspill();
-        (void) vrstoreal(r1, VR2(r1));
-        (void) vrstoreal(r2, VR2(r2));
-        (void) vrstoreal(r2, r1);
-
-        r1hi = vrreal(r1);
-        r1lo = vrreal(VR2(r1));
-        r2hi = vrreal(r2);
-        r2lo = vrreal(VR2(r2));
-        }
-
-    switch (op)
-	{
-	case Q_ANDT:
-	case Q_ASAND:
-	    mn = 0;
-	    break;
-	case Q_OR:
-	case Q_ASOR:
-	    mn = 1;
-	    break;
-	case Q_XORT:
-	case Q_ASXOR:
-	    mn = 2;
-	    break;
-	default:
-	    int_error("gdimodebitwise: bad op %d", op);
-	    mn = 0;
-	}
-
-    asmcode_v63b(ASM_BITWISE_V63B, 5,
-        (INT)mn, (INT)r1hi, (INT)r2hi, (INT)r1lo, (INT)r2lo);
-
-    vrfree(r2);
-    return r1;
 }
 
 /* 71-bit DImode ones-complement (~) on both words (onecmpldi_reg). */
@@ -3453,14 +3375,12 @@ garithop(int op, VREG *r1, VREG *r2, int ts)
     }
     if (ts == TS_LONGLONG || ts == TS_ULONGLONG) {
         switch (kind) {
-        case AR_ADD: return gdimodeadd(r1, r2);
-        case AR_SUB: return gdimodesub(r1, r2);
         case AR_MUL: return gdimodemul(r1, r2);
         case AR_DIV: case AR_MOD:
             return gdimodedivmod(r1, r2, ts, kind == AR_MOD);
         case AR_LSH: case AR_RSH:
             return gdimodeshift(op, r1, r2, ts);
-        default: return gdimodebitwise(op, r1, r2);
+        default: return gdimodealu_v65p(op, r1, r2);
         }
     }
 
