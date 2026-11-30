@@ -1051,7 +1051,7 @@ widecode_v63a(int kind, int flags, int op, int lab,
 #endif
 }
 
-/* Emit a final true-jump for signed DImode relational comparisons.
+/* Emit a final true-jump for signed or unsigned DImode comparisons.
 ** KCC's DImode value is carried as a signed high word plus a masked low
 ** word.  Signed ordering therefore compares the high word first, and only
 ** compares the low word when the high words are equal.  The low word is
@@ -1059,28 +1059,17 @@ widecode_v63a(int kind, int flags, int op, int lab,
 ** the PDP-6/KA10 baseline.  The generated JUMPN skips the following JRST
 ** emitted by gboolean() when the relation is true. */
 
-static int
-gdimode_signed_relop_skip(VREG *r1, VREG *r2, int op)
+static void
+gdimode_relop_skip_v65o(VREG *r1, VREG *r2, int op, int unsig)
 {
-    static int labno = 0;
+    static int labno[2];
+    int flags = unsig ? WIDE_UNSIGNED_V63A : 0;
     int rhi, rlo;
     int th, tl, flag;
     int avoid[5], navoid;
     int lab;
 
-    switch (op)
-	{
-	case P_CAM+POF_ISSKIP+POS_SKPL:
-	    break;
-	case P_CAM+POF_ISSKIP+POS_SKPLE:
-	    break;
-	case P_CAM+POF_ISSKIP+POS_SKPG:
-	    break;
-	case P_CAM+POF_ISSKIP+POS_SKPGE:
-	    break;
-	default:
-	    return 0;
-	}
+    /* The caller has already selected one of the four relational ops. */
 
     /* Fast path: compare two resident, non-overlapping pairs directly.
     ** Only one flag AC is needed; both operands die after the comparison. */
@@ -1101,12 +1090,12 @@ gdimode_signed_relop_skip(VREG *r1, VREG *r2, int op)
 	    a[na++] = h2; a[na++] = l2;
 	    if ((f = gdimode_try_ac(a, na)) != 0)
 		{
-		lab = labno++;
-		widecode_v63a(WIDE_COMPARE_V63A, 0, op, lab,
+		lab = labno[!!unsig]++;
+		widecode_v63a(WIDE_COMPARE_V63A, flags, op, lab,
 		    h1, l1, h2, l2, f);
 		vrfree(r1);
 		vrfree(r2);
-		return 1;
+		return;
 		}
 	    }
 	}
@@ -1130,100 +1119,14 @@ gdimode_signed_relop_skip(VREG *r1, VREG *r2, int op)
     tl = gdimode_pick_ac(avoid, navoid);
     avoid[navoid++] = tl;
     flag = gdimode_pick_ac(avoid, navoid);
-    lab = labno++;
-    widecode_v63a(WIDE_COMPARE_V63A, WIDE_STACK_V63A,
+    lab = labno[!!unsig]++;
+    widecode_v63a(WIDE_COMPARE_V63A, flags | WIDE_STACK_V63A,
         op, lab, th, tl, rhi, rlo, flag);
     stackoffset -= 2;
     vrfree(r1);
     vrfree(r2);
     vrunspillall();
-    return 1;
-}
-
-/* Emit a final true-jump for unsigned DImode relational comparisons.
-** Both halves are compared in unsigned order by toggling the 36-bit sign
-** bit before using the machine's signed CAM skip instructions.  The final
-** JUMPN has the same "skip if true" contract as gdimode_signed_relop_skip(). */
-static int
-gdimode_unsigned_relop_skip(VREG *r1, VREG *r2, int op)
-{
-    static int labno = 0;
-    int rhi, rlo;
-    int th, tl, flag;
-    int avoid[5], navoid;
-    int lab;
-
-    switch (op)
-	{
-	case P_CAM+POF_ISSKIP+POS_SKPL:
-	    break;
-	case P_CAM+POF_ISSKIP+POS_SKPLE:
-	    break;
-	case P_CAM+POF_ISSKIP+POS_SKPG:
-	    break;
-	case P_CAM+POF_ISSKIP+POS_SKPGE:
-	    break;
-	default:
-	    return 0;
-	}
-
-    /* Fast path: compare resident pairs directly.  Unsigned high-word
-    ** ordering is obtained by toggling the sign bit in place; low words
-    ** are already masked to 35 bits and therefore compare as nonnegative. */
-    if (!(r1->Vrflags & VRF_SPILLED)
-      && !(VR2(r1)->Vrflags & VRF_SPILLED)
-      && !(r2->Vrflags & VRF_SPILLED)
-      && !(VR2(r2)->Vrflags & VRF_SPILLED))
-	{
-	int a[5], na, f;
-	int h1 = vrreal(r1), l1 = vrreal(VR2(r1));
-	int h2 = vrreal(r2), l2 = vrreal(VR2(r2));
-
-	if (h1 != l1 && h1 != h2 && h1 != l2
-	  && l1 != h2 && l1 != l2 && h2 != l2)
-	    {
-	    na = 0;
-	    a[na++] = h1; a[na++] = l1;
-	    a[na++] = h2; a[na++] = l2;
-	    if ((f = gdimode_try_ac(a, na)) != 0)
-		{
-		lab = labno++;
-		widecode_v63a(WIDE_COMPARE_V63A, WIDE_UNSIGNED_V63A, op, lab,
-		    h1, l1, h2, l2, f);
-		vrfree(r1);
-		vrfree(r2);
-		return 1;
-		}
-	    }
-	}
-
-    (void) vrstoreal(r1, VR2(r1));
-    flushcode();
-    asmcode_v63b(ASM_COMPARE_PUSH_V63B, 2,
-        (INT)(vrreal(r1)), (INT)(vrreal(VR2(r1))));
-    stackoffset += 2;
-
-    (void) vrstoreal(r2, VR2(r2));
-    flushcode();
-    rhi = vrreal(r2);
-    rlo = vrreal(VR2(r2));
-
-    navoid = 0;
-    avoid[navoid++] = rhi;
-    avoid[navoid++] = rlo;
-    th = gdimode_pick_ac(avoid, navoid);
-    avoid[navoid++] = th;
-    tl = gdimode_pick_ac(avoid, navoid);
-    avoid[navoid++] = tl;
-    flag = gdimode_pick_ac(avoid, navoid);
-    lab = labno++;
-    widecode_v63a(WIDE_COMPARE_V63A, WIDE_UNSIGNED_V63A | WIDE_STACK_V63A,
-        op, lab, th, tl, rhi, rlo, flag);
-    stackoffset -= 2;
-    vrfree(r1);
-    vrfree(r2);
-    vrunspillall();
-    return 1;
+    return;
 }
 
 /* 71-bit DImode add/sub in one codestr (refs adddi_reg_reg / subdi_reg). */
@@ -2199,23 +2102,6 @@ gboolop(NODE *n, int reverse)
 	switch (op)
 	    {
 	    case P_CAM+POF_ISSKIP+POS_SKPE:
-		{
-		int lhi, llo, rhi, rlo;
-
-		(void) vrstoreal(r1, VR2(r1));
-		(void) vrstoreal(r2, VR2(r2));
-		flushcode();
-		lhi = vrreal(r1);
-		llo = vrreal(VR2(r1));
-		rhi = vrreal(r2);
-		rlo = vrreal(VR2(r2));
-		code00(P_CAM+POF_ISSKIP+POS_SKPN, llo, rlo);
-		code00(P_CAM+POF_ISSKIP+POS_SKPE, lhi, rhi);
-		vrfree(r1);
-		vrfree(r2);
-		vrunspillall();
-		return;
-		}
 	    case P_CAM+POF_ISSKIP+POS_SKPN:
 		{
 		int lhi, llo, rhi, rlo;
@@ -2229,8 +2115,10 @@ gboolop(NODE *n, int reverse)
 		rlo = vrreal(VR2(r2));
 		code00(P_CAM+POF_ISSKIP+POS_SKPN, llo, rlo);
 		code00(P_CAM+POF_ISSKIP+POS_SKPE, lhi, rhi);
-		flushcode();
-		codestr("\tTRNA\n", 6);
+		if (op == P_CAM+POF_ISSKIP+POS_SKPN) {
+		    flushcode();
+		    codestr("\tTRNA\n", 6);
+		}
 		vrfree(r1);
 		vrfree(r2);
 		vrunspillall();
@@ -2240,123 +2128,7 @@ gboolop(NODE *n, int reverse)
 	    case P_CAM+POF_ISSKIP+POS_SKPLE:
 	    case P_CAM+POF_ISSKIP+POS_SKPG:
 	    case P_CAM+POF_ISSKIP+POS_SKPGE:
-		if (!unsig && gdimode_signed_relop_skip(r1, r2, op))
-		    return;
-		if (unsig && gdimode_unsigned_relop_skip(r1, r2, op))
-		    return;
-		{
-		int llo, rlo, t1, t2, th1, th2;
-		int avoid[8], navoid;
-		int lcmp, hcmp, h2cmp;
-		int savehi, needstk, usestk;
-		int lhi;
-
-		savehi = (!unsig
-		    && (op == (P_CAM+POF_ISSKIP+POS_SKPG)
-		     || op == (P_CAM+POF_ISSKIP+POS_SKPGE)));
-
-		(void) vrstoreal(r1, VR2(r1));
-		flushcode();
-		llo = vrreal(VR2(r1));
-		lhi = vrreal(r1);
-		navoid = 0;
-		avoid[navoid++] = lhi;
-		avoid[navoid++] = llo;
-		t1 = gdimode_pick_ac(avoid, navoid);
-		asmcode_v63b(ASM_COMPARE_BIAS_V63B, 2,
-		    (INT)t1, (INT)llo);
-
-		(void) vrstoreal(r2, VR2(r2));
-		flushcode();
-		rlo = vrreal(VR2(r2));
-		needstk = (vrreal(VR2(r1)) != llo) || (vrreal(r1) != lhi);
-		usestk = needstk;
-		navoid = 0;
-		avoid[navoid++] = vrreal(r1);
-		avoid[navoid++] = vrreal(r2);
-		avoid[navoid++] = t1;
-		avoid[navoid++] = rlo;
-		if (usestk)
-		    {
-		    avoid[navoid++] = vrreal(VR2(r1));
-		    avoid[navoid++] = vrreal(VR2(r2));
-		    th1 = gdimode_pick_ac(avoid, navoid);
-		    avoid[navoid++] = th1;
-		    th2 = gdimode_pick_ac(avoid, navoid);
-		    avoid[navoid++] = th2;
-		    }
-		t2 = gdimode_pick_ac(avoid, navoid);
-		asmcode_v63b(ASM_COMPARE_BIAS_V63B, 2,
-		    (INT)t2, (INT)rlo);
-
-		if (usestk)
-		    {
-		    asmcode_v63b(ASM_COMPARE_RELOAD_V63B, 2,
-		        (INT)th1, (INT)th2);
-		    }
-
-		switch (op)
-		    {
-		    case P_CAM+POF_ISSKIP+POS_SKPL:
-			hcmp = unsig ? P_CAM+POF_ISSKIP+POS_SKPL
-				     : P_CAM+POF_ISSKIP+POS_SKPLE;
-			lcmp = P_CAM+POF_ISSKIP+POS_SKPG;
-			h2cmp = P_CAM+POF_ISSKIP+POS_SKPN;
-			break;
-		    case P_CAM+POF_ISSKIP+POS_SKPLE:
-			hcmp = P_CAM+POF_ISSKIP+POS_SKPL;
-			lcmp = P_CAM+POF_ISSKIP+POS_SKPG;
-			h2cmp = P_CAM+POF_ISSKIP+POS_SKPLE;
-			break;
-		    case P_CAM+POF_ISSKIP+POS_SKPG:
-			hcmp = P_CAM+POF_ISSKIP+POS_SKPG;
-			lcmp = P_CAM+POF_ISSKIP+POS_SKPLE;
-			h2cmp = P_CAM+POF_ISSKIP+POS_SKPGE;
-			break;
-		    default:
-			hcmp = P_CAM+POF_ISSKIP+POS_SKPG;
-			lcmp = P_CAM+POF_ISSKIP+POS_SKPL;
-			h2cmp = P_CAM+POF_ISSKIP+POS_SKPGE;
-			break;
-		    }
-
-		if (savehi && op == (P_CAM+POF_ISSKIP+POS_SKPGE))
-		    {
-		    if (needstk)
-			code00(P_CAM+POF_ISSKIP+POS_SKPLE, th2, th1);
-		    else
-			code00(P_CAM+POF_ISSKIP+POS_SKPLE,
-			    vrreal(r2), vrreal(r1));
-		    }
-		else if (savehi && op == (P_CAM+POF_ISSKIP+POS_SKPG))
-		    {
-		    if (needstk)
-			code00(P_CAM+POF_ISSKIP+POS_SKPG, th1, th2);
-		    else
-			code0(P_CAM+POF_ISSKIP+POS_SKPG, r1, r2);
-		    }
-		else if (!unsig && hcmp == (P_CAM+POF_ISSKIP+POS_SKPLE))
-		    code00(hcmp, vrreal(r2), vrreal(r1));
-		else if (!unsig && hcmp == (P_CAM+POF_ISSKIP+POS_SKPG) && needstk)
-		    code00(hcmp, th2, th1);
-		else if (!unsig && hcmp == (P_CAM+POF_ISSKIP+POS_SKPG))
-		    code0(hcmp, r1, r2);
-		else
-		    code0(hcmp, r1, r2);
-		if (!unsig && op == (P_CAM+POF_ISSKIP+POS_SKPL))
-		    code00(P_CAM+POF_ISSKIP+POS_SKPN, vrreal(r2), vrreal(r1));
-		code00(lcmp, t1, t2);
-		if (savehi && needstk)
-		    {
-		    code00(P_CAM+POF_ISSKIP+POS_SKPN, th1, th2);
-		    code00(h2cmp, th1, th2);
-		    }
-		else
-		    code0(h2cmp, r1, r2);
-		}
-		vrfree(r1);
-		vrfree(r2);
-		vrunspillall();
+		gdimode_relop_skip_v65o(r1, r2, op, unsig);
 		return;
 	    }
 	(void) vrstoreal(r1, VR2(r1));
