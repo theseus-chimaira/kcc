@@ -134,6 +134,13 @@ kpcode_decode_pcode(const INT *words, unsigned int nwords, PCODE *p,
     p->p_reg2 = (short)words[KPCODE_PCODE_REG2];
     p->Pptr = sym;
     p->p_off = kpcode_unpack_int(&words[KPCODE_PCODE_OFFSET0]);
+    /* Generic POPJ carries zero; only an ordinary C stack return may
+    ** advertise a bounded result register set. */
+    if (p->Pop == P_POPJ &&
+        (p->Pvalue < 0 || p->Pvalue > GCCABI_RET_REGS ||
+         (p->Pvalue && (p->Preg != R_SP ||
+          (p->Ptype & ~PTF_SKIPPED) != PTA_ONEREG))))
+        return -1;
 #ifdef __COMPILER_KCC__
     p->p_u.p_di[0] = kpcode_unpack_int(&words[KPCODE_PCODE_AUX00]);
     p->p_u.p_di[1] = kpcode_unpack_int(&words[KPCODE_PCODE_AUX10]);

@@ -112,6 +112,21 @@ late_trna_v65m(PCODE *buf, int first, int end)
     }
 }
 
+/* A normal C return observes the declared result ACs, all preserved
+** ACs, AC0 (conservatively), and SP. Never infer this from bare POPJ,
+** an indirect return or an interrupt exit. A skipped return also has
+** a fall-through edge, so it cannot establish a dead value. */
+static int
+late_return_dead_v65q(PCODE *p, int reg)
+{
+    return p->Pop == P_POPJ && p->Ptype == PTA_ONEREG &&
+        p->Preg == R_SP && p->Pvalue >= 1 &&
+        p->Pvalue <= GCCABI_RET_REGS && reg > p->Pvalue &&
+        reg <= R_MAX_NOPRESERVE;
+}
+
+#include "cclate-return-v65q.h"
+
 /* Recognize only operations whose AC effects are independent of target
 ** expansion. An unconditional overwrite proves death; a skip, call,
 ** jump, unknown operation or indirect address never proves it. */
@@ -136,6 +151,8 @@ late_dead_v63i(PCODE *buf, int first, int end, int reg, unsigned liveout)
             return 0;
         conditional = skipped || prevskips(p);
         skipped = isskip(p->Pop);
+        if (p->Pop == P_POPJ)
+            return !conditional && late_return_dead_v65q(p, reg);
         mode = p->Ptype & ~PTF_SKIPPED;
         kill = 0;
         switch (op) {
@@ -164,13 +181,15 @@ late_dead_v63i(PCODE *buf, int first, int end, int reg, unsigned liveout)
             ** shift and test immediates do not reference memory. */
             if (op != P_LSH && op != P_ASH && op != P_TLZ &&
                 op != P_TRZ && op != P_TLO && op != P_TRO &&
-                p->Pvalue == reg)
+                (p->Pvalue == reg || p->Pvalue < 0 ||
+                 p->Pvalue > 0777777L))
                 return 0;
             break;
         case PTA_MINDEXED:
             if (p->Pindex == reg ||
                 (p->Pindex && p->Pindex != R_SP) ||
-                (!p->Pptr && !p->Pindex && p->Poffset < NREGS))
+                (!p->Pptr && !p->Pindex &&
+                 (p->Poffset < NREGS || p->Poffset > 0777777L)))
                 return 0;
             break;
         default:
@@ -322,6 +341,7 @@ late_block_v63i(PCODE *buf, int first, int end, unsigned liveout)
 
     late_cleanup_v65n(buf, first, end);
     late_trna_v65m(buf, first, end);
+    late_returns_v65q(buf, first, end);
     for (i = first; i+1 < end; ) {
         n = late_local_v63i(buf, i, end, liveout);
         if (!n)

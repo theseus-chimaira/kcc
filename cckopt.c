@@ -10,6 +10,7 @@
 /* Finalized wire slots are stored in order, never in the KGEN ring. */
 #define LATE_AT(b,i) (&(b)[i])
 #include "cclate-v63i.h"
+#include "cclate-window-v65q.h"
 #include <stdlib.h>
 #include <limits.h>
 #include <string.h>
@@ -297,11 +298,7 @@ replay(FILE *fp)
             if (active) {
                 if (count >= KPCODE_MAX_FLUSH_SLOTS) {
                     if (active != 2) return -1;
-                    late_block_v63i(storage.block.code, 0, count,
-                        LATE_ALL_LIVE_V63I);
-                    for (i = 0; i < count; ++i)
-                        realcode(&storage.block.code[i]);
-                    count = 0;
+                    count = late_capacity_v65q(storage.block.code, count);
                 }
                 storage.block.code[count++] = p;
             } else realcode(&p);

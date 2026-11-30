@@ -122,7 +122,9 @@ GEXT int maxcode, mincode;	/* top and bottom indices into codes */
 #define Poffset p_off	 	/* offset to add to ident */
 
 /* Pvalue - full word constant value
-**	Used by PTA_RCONST only.
+**	Used by PTA_RCONST; on PTA_ONEREG POPJ, zero means unknown ABI,
+**	or 1..GCCABI_RET_REGS is a normal C result-register count (v65q).
+**	This count is metadata, never an effective address.
 */
 #define Pvalue p_off		/* immediate value */
 
@@ -390,6 +392,7 @@ extern void code1(int, VREG *, INT), code3(int, VREG *, SYMBOL *);
 extern void code4(int, VREG *, VREG *), code40(int, int, int, INT);
 extern void code4s(int, VREG *, VREG *, int, INT);
 extern void code5(int, VREG *), code6(int, VREG *, SYMBOL *);
+extern void codereturn_v65q(INT);
 extern void code8(int, VREG *, INT), code9(int, VREG *, double, int);
 extern void code9words(int, VREG *, const INT *, int);
 extern void code10(int, VREG *, SYMBOL *, INT, INT);

@@ -1652,6 +1652,8 @@ genretepilog(int i)
 	flushcode();
 	codemdx(P_JRST, 0, (SYMBOL *)NULL, 0, R_ABITMP);
 	}
+    else if (curfn && !(curfn->Sflags & (TF_BLISS | TF_FORTRAN | TF_INTERRUPT)))
+        codereturn_v65q(sizetype(curfn->Stype->Tsubt));
     else
-	code5 (P_POPJ, VR_SP);		/* emit the return */
+        code5(P_POPJ, VR_SP);
     }

@@ -15,6 +15,7 @@
 #include "cclate-v63h.h"
 #define LATE_AT(b,i) (&(b)[i])
 #include "cclate-v63i.h"
+#include "cclate-window-v65q.h"
 #else
 extern void kpcode_flush_v63h(int);
 #endif
@@ -410,7 +411,8 @@ emit_first_v65k(void)
 #if !KCC_PHASE_GEN
     if (optobj) {
         if (final_count_v65l == KCC_FINAL_SLOTS_V65L)
-            final_drain_v65l();
+            final_count_v65l = late_capacity_v65q(final_code_v65l,
+                final_count_v65l);
         final_code_v65l[final_count_v65l++] = *p;
     } else
 #endif
@@ -1577,131 +1579,6 @@ code40(int op, int r, int s, INT bsiz)
 #endif
 }
 
-/* FOLDRETPOPJ - Retarget a terminal return producer into AC1.
-**
-**     op    T,x
-**     MOVE  1,T
-**     POPJ  17,
-**
-** becomes:
-**
-**     op    1,x
-**     POPJ  17,
-**
-** Only pure value producers are accepted.  Arithmetic operations such as
-** ADD/SUB are excluded because their result depends on the old destination.
-*/
-static void
-foldretpopj(struct pcode * p)
-{
-    PCODE *m, *q;
-    int src, op;
-
-    if (p == NULL || p->Pop != P_POPJ
-      || (m = before(p)) == NULL || m->Pop != P_MOVE
-      || m->Ptype != PTA_REGIS || m->Preg != R_RETVAL
-      || prevskips(m))
-	return;
-
-    src = m->Pr2;
-    if (src == R_RETVAL || (q = before(m)) == NULL || q->Preg != src
-      || prevskips(q) || (q->Pop & POF_BOTH))
-	return;
-
-    op = q->Pop & POF_OPCODE;
-    switch (op)
-	{
-	case P_MOVE:
-	case P_MOVN:
-	case P_SETZ:
-	case P_SETO:
-	case P_HLRZ:
-	case P_HRRZ:
-	    break;
-	default:
-	    return;
-	}
-
-    q->Preg = R_RETVAL;
-    dropinstr(m);
-}
-
-/* FOLDRETCHAIN - Retarget a short terminal value chain into AC1.
-**
-**     setop T,x
-**     modop T,y
-**     MOVE  1,T
-**     POPJ  17,
-**
-** becomes:
-**
-**     setop 1,x
-**     modop 1,y
-**     POPJ  17,
-**
-** The first op must completely define T.  The modifying op may read T, but
-** must not otherwise reference AC1; otherwise retargeting the first op could
-** destroy a value used by the modifier.
-*/
-static void
-foldretchain(struct pcode * p)
-{
-    PCODE *m, *q, *d;
-    int src, op;
-
-    if (p == NULL || p->Pop != P_POPJ
-      || (m = before(p)) == NULL || m->Pop != P_MOVE
-      || m->Ptype != PTA_REGIS || m->Preg != R_RETVAL
-      || prevskips(m))
-	return;
-
-    src = m->Pr2;
-    if (src == R_RETVAL || (q = before(m)) == NULL || q->Preg != src
-      || prevskips(q) || (q->Pop & POF_BOTH) || rincode(q, R_RETVAL))
-	return;
-
-    op = q->Pop & POF_OPCODE;
-    switch (op)
-	{
-	case P_ADD:
-	case P_SUB:
-	case P_AND:
-	case P_IOR:
-	case P_XOR:
-	case P_TLC:
-	case P_TLO:
-	case P_TLZ:
-	case P_TRC:
-	case P_TRO:
-	case P_TRZ:
-	    break;
-	default:
-	    return;
-	}
-
-    if ((d = before(q)) == NULL || d->Preg != src || prevskips(d)
-      || (d->Pop & POF_BOTH))
-	return;
-
-    op = d->Pop & POF_OPCODE;
-    switch (op)
-	{
-	case P_MOVE:
-	case P_MOVN:
-	case P_SETZ:
-	case P_SETO:
-	case P_HLRZ:
-	case P_HRRZ:
-	    break;
-	default:
-	    return;
-	}
-
-    d->Preg = R_RETVAL;
-    q->Preg = R_RETVAL;
-    dropinstr(m);
-}
-
 /* CODE5 - Generate op using only a single register operand.
 **	OP reg,
 **
@@ -1725,11 +1602,10 @@ code5(int op, struct vreg * reg)
 
     p = newcode(PTA_ONEREG, op, r);		/* Add the instruction */
 
-    if (optobj && op == P_POPJ)
-	{
-	    foldretpopj(p);
-	    foldretchain(p);
-	}
+    /* The unused one-register offset is initialized even for generic
+    ** POPJ. Only the normal C epilogue may attach a return proof. */
+    if (op == P_POPJ)
+        p->Pvalue = 0;
 
     if (optobj && (op == P_SETZ || op == P_SETO))
 	{
@@ -1754,6 +1630,17 @@ code5(int op, struct vreg * reg)
     if (debpho)
 	shocum();
 #endif
+}
+
+/* Normal C return: attach the number of observable ABI result ACs.
+** Unknown, void and indirect aggregate results retain AC1..AC4.
+** The proof is stored in the otherwise unused one-register offset. */
+void
+codereturn_v65q(INT words)
+{
+    code5(P_POPJ, VR_SP);
+    previous->Pvalue = words >= 1 && words <= GCCABI_RET_REGS
+        ? words : GCCABI_RET_REGS;
 }
 
 #if SYS_CSI
