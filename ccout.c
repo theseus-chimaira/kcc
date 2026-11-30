@@ -70,7 +70,6 @@ extern void kcc_inline_ref_v32(SYMBOL *);
 extern char *estrcpy (char *, char *),
 	*fstrcpy (char *, char *, char *);	/* CCASMB */
 extern SYMBOL *symfidstr (char *);		/* CCSYM */
-extern int foldtrna (PCODE *);			/* CCJSKP */
 extern void errfopen (char *, char *);
 extern void dmpmlbuf (void);
 
@@ -1207,11 +1206,6 @@ realcode (PCODE *p)
     ** impossible instructions.
     */
 	case P_TRN:
-#if !KCC_PHASE_OPT
-	    if (foldtrna (p))
-		return;
-#endif
-	/* FALLTHROUGH */
 	case P_TRC:
 	case P_TRZ:
 	case P_TRO:

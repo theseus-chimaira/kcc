@@ -7,8 +7,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern int foldtrna(PCODE *);
-
 /* IDs are the one-based indices in this graph-local pointer vector. */
 static SYMBOL **symmap;
 static unsigned int nsymmap;
@@ -201,8 +199,6 @@ realcode(PCODE *p)
 {
     unsigned int sid;
 
-    if ((p->Pop & POF_OPCODE) == P_TRN && foldtrna(p))
-        return;
     sid = KPCODE_HAS_SYMBOL(p) ? emit_symbol(p->Pptr) : 0U;
     if (kpcode_write_pcode(out, p, sid) != 0)
         jerr("Cannot write KPCODED pseudo instruction");

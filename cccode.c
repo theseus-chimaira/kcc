@@ -39,6 +39,7 @@ extern void foldidx(PCODE *);				/* CCCSE */
 extern void foldskip(PCODE *, int),
 	foldjump(PCODE *, SYMBOL *), optlab(SYMBOL *),
 	inskip(PCODE *);				/* CCJSKP */
+extern int foldtrna(PCODE *);
 extern VREG *vrget(void);
 extern void vrfree (VREG *);
 extern int vrreal (VREG *);
@@ -374,12 +375,36 @@ codefnreset(void)
 
 #define OVERINC	20		/* Number of ops to force out on overflow */
 
+/* Finish the oldest initialized slot while it still belongs to the
+** allocator ring. Output writers must not inspect or mutate that ring.
+** Keep the last emitted skip across deleted slots and partial drains. */
+static void
+emit_first_v65k(void)
+{
+    PCODE *p = &codes[mincode & (MAXCODE-1)];
+
+    if ((p->Pop & POF_OPCODE) != P_TRN || !foldtrna(p)) {
+        if (p->Pop != P_NOP)
+            prvskip = isskip(p->Pop) ? PTF_SKIPPED : 0;
+        realcode(p);
+    }
+    if (previous == p)
+        previous = NULL;
+    ++mincode;
+}
+
 static PCODE *
 newcode(int type, int op, int reg)
 {
     PCODE *p;
     int i;
     int skipped;
+
+    /* Drain before publishing a new slot: foldtrna may inspect successors
+    ** and must never see the uninitialized instruction being reserved. */
+    if (maxcode - mincode >= MAXCODE - 2)
+        for (i = 0; i < OVERINC && mincode < maxcode; ++i)
+            emit_first_v65k();
 
     /* fixprev(); */		/* Don't need if all other code is careful */
     if (previous)
@@ -389,9 +414,6 @@ newcode(int type, int op, int reg)
 	skipped = prvskip;			/* No prev, ask flushcode */
 
     p = &codes[maxcode++ & (MAXCODE - 1)];	/* Get ptr to new instr */
-    if (maxcode >= mincode + MAXCODE - 1)	/* Overflow?  If so, */
-	for (i = 0; i < OVERINC; i++)		/* force some instrs out */
-	    realcode(&codes[(mincode++)&(MAXCODE-1)]);
 
     p->Ptype = type | skipped;
     p->Pop = op;
@@ -570,11 +592,8 @@ flushcode(void)
 #else
         if (optobj) kpcode_flush_v63h(1);
 #endif
-	prvskip = (previous && isskip(previous->Pop))	/* If prev was skip, */
-			? PTF_SKIPPED : 0;	/* remember fact for newcode */
-
 	do
-	    realcode(&codes[(mincode++)&(MAXCODE-1)]);
+	    emit_first_v65k();
 	while (mincode < maxcode)
 	    ;
 

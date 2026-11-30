@@ -1077,7 +1077,7 @@ unjump(label lab)
 /* FOLDTRNA(p) - Attempt to get rid of a P_TRNA.
 **
 ** Folds it into instructions ahead of it in the buffer.
-** This is called late, by realcode(), to avoid confusion
+** This is called late, by the producer's finalization step, to avoid confusion
 ** in earlier parts of the peepholer.
 */
 
@@ -1087,6 +1087,7 @@ foldtrna(PCODE *p)
     PCODE *q, *a, *b;
 
     if (p == NULL
+      || prevskips(p)
       || p->Pop != P_TRN+POF_ISSKIP+POS_SKPA
       || (q = after(p)) == NULL
       || (q->Pop != P_JRST
