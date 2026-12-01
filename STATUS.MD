@@ -1,3 +1,22 @@
+## v66q installed toolchain checkpoint (2026-12-01)
+
+Compiler implementation 8c89974 and DAS/DAS2 0be5de8 installed in
+$PDP10_PREFIX (/home/theseus/cross). All 81 staged entries match;
+10 updated or new, 71 unchanged. Prior files backed up. Installed
+KCC SHA256 ed128436933facc4a2826a4ff9146832670cf867baa6cf2257662b193395e42d.
+Installed shared C99 replay 1276/1364, exact match to staged results;
+88 known compile failures, no additional failures. Installed DAS
+long-name/phase/link gate, KCC diagnostic gate 60/60, identifier
+multi-unit 22/22 and policy 282/282 with 673 rejected controls pass.
+No GCC binary or source modifications. Native installation/execution
+and peak RAM not established by this host installation.
+Current selected matrix 44894 KCC cells; 1630 unsupported across 85
+sources. Complete matrix replay, historical test oracle retirement and
+stale-test purge remain open. Next compiler work: macro argument count,
+conditional nesting, UCN identifiers and narrow literals. Remaining
+restrict type compatibility and broader C99 conformance review open.
+Evidence and backup: /home/theseus/tmp/kcc-das-install-v66q-20261201-v1.MFvl6L.
+
 ## v66q strict C99 constraints (2026-12-01)
 
 Reject VLA (including nested dimensions and typedefs), void and function
