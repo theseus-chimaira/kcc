@@ -4482,8 +4482,13 @@ sdeclaration(SYMBOL *tag, SYMBOL *prevsmem, INT *offset, int *boffset,
 
                 nextoken();                     /* move over colon */
                 bsiz = bitfieldwidth(pconst(), 1, tempsym.Stype);
+                /* Preserve the historical KCC/GNU wider Boolean field
+                ** extension within the declared storage width. Strict C
+                ** modes retain the one-bit Boolean field constraint.
+                ** TF_BOOL below still normalizes every stored value. */
                 if (tisinteg(tempsym.Stype)
-                  && bsiz > (tisbool(tempsym.Stype) ? 1 : tbitsize(tempsym.Stype)))
+                  && bsiz > (tisbool(tempsym.Stype) && !clevkcc
+                            ? 1 : tbitsize(tempsym.Stype)))
                     {
                     error("Bit-field width exceeds declared type");
                     bsiz = 1;
