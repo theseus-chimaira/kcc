@@ -38,3 +38,12 @@
 
 /build/
 /build-native/
+
+# Additional generated build/test output (v1)
+/build-*/
+__pycache__/
+*.pyc
+*.dobj
+*.dxr
+*.rim
+*.map
