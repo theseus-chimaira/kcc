@@ -1,3 +1,30 @@
+## v66t UCN identifier identity (2026-12-01)
+
+Recognize UCNs in raw identifier and pp-number tokens, preserving raw
+spelling for preprocessing, stringizing and paste. Validate ISO C99
+Annex D ranges and noninitial digit rule. Canonical lowercase BMP
+encoding is $$U with $hhhh escapes; short/long spellings share identity.
+Names beyond the assembler key width use sparse full-name interning and
+unique $$J module-local keys, with ordinary symbol size unchanged. No
+hash identity or truncation. External names beyond assembler capacity
+are rejected; extended internal names use existing static serial mapping.
+__func__ uses the original decoded name with target execution conversion.
+KIR long versions 13/14 and KPCODED29 carry the new key interpretation;
+old ASCII streams remain readable; falsely downgraded UCN streams reject.
+C-SIX representation and nine-bit ABI unchanged.
+
+Shared KCC 1628/1628, no failures. Focused KCC 132/132, GCC 132/220
+(44 original UCN compile failures, 44 new identity fixture ICEs).
+New multi-unit KCC 22/22, GCC 0/44 compile_fail, hosted split 24/24,
+2/2 downgrade rejections. Guard 1630/1630, policy 282/282 with 673
+controls; 130 phase comparisons and prior linkage/diagnostic gates pass.
+C-SIX identity and text preprocessing round-trip execute correctly.
+Native image+BSS KCC/KCPP 37228 (+1027), KPARSE 65220 (+1080),
+KGEN 61278 (+18), KOPT 30090 (+74). Five DXRs validate; only 316
+words nominal KPARSE headroom, actual native execution/peak RAM open.
+All registered shared C99 KCC tests pass; wider conformance review and
+full matrix, historical oracle cleanup and native memory remain open.
+
 ## v66s UCN literal conversion (2026-12-01)
 
 Shared UCN decoder for lexer and #if checks exact hexadecimal length,

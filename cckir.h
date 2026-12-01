@@ -21,6 +21,9 @@
 #define KIR_LONG_VERSION_V66N 11
 #define KIR_LONG_INLINE_MAGIC_V66N "KIRM"
 #define KIR_LONG_INLINE_VERSION_V66N 12
+/* UCN keys add a sparse internal-name interpretation to symbol records. */
+#define KIR_UCN_VERSION_V66T 13
+#define KIR_UCN_INLINE_VERSION_V66T 14
 #define KIR_LOCAL_ID_FLAG ((unsigned INT)020000000000)
 #define KIR_LOCAL_ID_MASK ((unsigned INT)017777777777)
 

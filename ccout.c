@@ -9,6 +9,7 @@
 */
 
 #include "cc.h"
+#include "ccucnid-v66t.h"
 #if KCC_PHASE_CPP
 
 /*
@@ -3706,7 +3707,7 @@ outmiref (SYMBOL *s)
 	case SC_INTDEF:
 	case SC_INLINK:
             if (GAS_DIALECT && longidents &&
-                strlen(s->Sname) == IDENTSIZE-1) {
+                UCN_MAPPED_INTERNAL_V66T(s->Sname)) {
                 /* '$$I' cannot be formed by prefixing a C identifier.
                 ** Unlike a truncated spelling, this ID is collision-free
                 ** within the module, including separate output phases. */

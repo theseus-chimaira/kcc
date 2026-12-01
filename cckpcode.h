@@ -30,7 +30,8 @@
 /* v26 adds a normal-C POPJ result-AC proof in its unused offset. */
 /* v27 carries the stable late-static library binding flag. */
 /* v28 preserves module-local aliases for 63-character static names. */
-#define KPCODE_VERSION 28
+/* v29 also carries the module-local mapping for sparse UCN keys. */
+#define KPCODE_VERSION 29
 #define KPCODE_INT_CHUNKS 4
 #define KPCODE_WORD_MASK ((unsigned INT)0777777777777)
 

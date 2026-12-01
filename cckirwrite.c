@@ -487,7 +487,7 @@ kir_write_header(FILE *fp)
          *p != '\0'; ++p)
         if (putc((unsigned char)*p, fp) == EOF) return -1;
     return put36(fp, cstdmode >= CSTD_C99 ?
-                 KIR_LONG_INLINE_VERSION_V66N : KIR_LONG_VERSION_V66N);
+                 KIR_UCN_INLINE_VERSION_V66T : KIR_UCN_VERSION_V66T);
 }
 
 static int

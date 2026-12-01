@@ -13,6 +13,112 @@
 #include "ccchar.h"
 #include <stdlib.h>	/* calloc, realloc, free */
 #include <string.h>
+#include "ccucnid-v66t.h"
+
+#if !KCC_PHASE_GEN && !KCC_PHASE_OPT
+#include "ccescape-v64e.h"
+#include "ccucn-ranges-v66t.h"
+
+/* Extended names alone have auxiliary storage. Full canonical keys are
+** interned, not hashed into an identity. The serial is local to this
+** translation and is never permitted to escape as external linkage. */
+struct ucn_name_v66t {
+    struct ucn_name_v66t *next;
+    char key[16];
+    char full[1];
+};
+static struct ucn_name_v66t *ucn_names_v66t;
+static unsigned int ucn_serial_v66t;
+
+int
+ucn_ident_allowed_v66t(unsigned INT v, int initial)
+{
+    int lo = 0, hi = sizeof(ucn_ranges_v66t)/sizeof(ucn_ranges_v66t[0]);
+    unsigned long r;
+    while (lo < hi) {
+        int mid = lo + (hi-lo)/2;
+        r = ucn_ranges_v66t[mid];
+        if (v < ((r >> 16) & 0xffffUL)) hi = mid;
+        else if (v > (r & 0xffffUL)) lo = mid+1;
+        else return !initial || !(r & 0x100000000UL);
+    }
+    return 0;
+}
+
+static void
+ucn_reset_v66t(void)
+{
+    while (ucn_names_v66t) {
+        struct ucn_name_v66t *n = ucn_names_v66t;
+        ucn_names_v66t = n->next;
+        free(n);
+    }
+    ucn_serial_v66t = 0;
+}
+
+static char *
+ucn_intern_v66t(char *raw)
+{
+    char full[3+5*(IDENTSIZE-1)+1], *out = full+3;
+    static const char hex[] = "0123456789abcdef";
+    struct ucn_name_v66t *n;
+    int count = 0, shift;
+    unsigned INT v;
+    unsigned int serial;
+    strcpy(full, "$$U");
+    while (*raw) {
+        if (++count >= IDENTSIZE)
+            efatal("Identifier exceeds 63 characters");
+        if (*raw != '\\') *out++ = *raw++;
+        else {
+            ++raw;
+            if ((*raw!='u' && *raw!='U') || !ucn_decode_v66s(&raw,&v) ||
+                !ucn_ident_allowed_v66t(v,count==1))
+                efatal("Invalid universal character name in identifier");
+            *out++ = '$';
+            for (shift=12; shift>=0; shift-=4) *out++ = hex[(v>>shift)&15];
+        }
+    }
+    *out = 0;
+    for (n=ucn_names_v66t; n; n=n->next)
+        if (!strcmp(n->full,full)) return n->key[0] ? n->key : n->full;
+    n = calloc(1,sizeof(*n)+(out-full));
+    if (!n) efatal("Out of memory for UCN identifier");
+    strcpy(n->full,full);
+    if (out-full >= IDENTSIZE) {
+        /* 36-bit serial fits 9 hex digits plus prefix and NUL. */
+        serial = ++ucn_serial_v66t;
+        if (!serial) efatal("UCN identifier serial overflow");
+        strcpy(n->key,"$$J");
+        for (shift=0; shift<9; ++shift) {
+            n->key[11-shift] = hex[serial & 15];
+            serial >>= 4;
+        }
+        n->key[12]=0;
+    }
+    n->next=ucn_names_v66t;
+    ucn_names_v66t=n;
+    return n->key[0] ? n->key : n->full;
+}
+
+char *
+ucn_key_v66t(char *name)
+{
+    if (*name!=SPC_IDQUOT && strchr(name,'\\')) return ucn_intern_v66t(name);
+    return name;
+}
+
+char *
+ucn_fullname_v66t(char *name)
+{
+    struct ucn_name_v66t *n;
+    if (!UCN_INTERNAL_V66T(name)) return name;
+    for (n=ucn_names_v66t; n; n=n->next)
+        if (!strcmp(name,n->key)) return n->full;
+    efatal("Missing UCN identifier spelling");
+    return name;
+}
+#endif
 
 #if KCC_PHASE_CPP
 
@@ -36,6 +142,7 @@ pp_idcpy(SYMBOL *s, char *cp)
     char *to = s->Sname;
     unsigned int h = 0;
 
+    cp = ucn_key_v66t(cp);
     if ((h = (unsigned char)(*to = *cp)) != 0) {
 	--left;
 	while ((*++to = *++cp) != '\0') {
@@ -143,6 +250,7 @@ syminit(void)
     SYMBOL *next;
     int i;
 
+    ucn_reset_v66t();
     if (symbol == NULL) {
 	if ((symbol = (SYMBOL *)calloc(1, sizeof(SYMBOL))) == NULL)
 	    efatal("No memory for preprocessor symbols");
@@ -534,6 +642,10 @@ syminit(void)
     mask;
 #if !KCC_PHASE_CPP && !KCC_PHASE_CORELIKE
     SYMBOL *s;
+#endif
+
+#if !KCC_PHASE_GEN && !KCC_PHASE_OPT
+    ucn_reset_v66t();
 #endif
 
     /* Initialize char mask table used by identifier handling stuff */
@@ -1313,6 +1425,9 @@ idcpy(struct symbol * s, char * cp)
     register int i = IDENTSIZE;
     register char *to = s->Sname;
     register unsigned int hash;
+#if !KCC_PHASE_GEN && !KCC_PHASE_OPT
+    cp = ucn_key_v66t(cp);
+#endif
 
     if ((hash = *to = *cp) != 0)
 	{
@@ -1612,7 +1727,10 @@ ridlsym(struct symbol * prevptr)
 int
 mapextsym(SYMBOL *s)
 {
-    (void)s;
+    if (UCN_INTERNAL_V66T(s->Sname)) {
+        error("UCN external identifier exceeds assembler name limit");
+        return 0;
+    }
     return 1;
 }
 
@@ -1621,7 +1739,7 @@ mapintsym(SYMBOL *s)
 {
     /* The ordinary '$' prefix would exceed the 63-byte DOBJ limit.
     ** Allocate a stable module-local ID; KIR carries Smaplab to KGEN. */
-    if (strlen(s->Sname) == IDENTSIZE-1)
+    if (UCN_MAPPED_INTERNAL_V66T(s->Sname))
         s->Smaplab = ++longstatic_serial_v66n;
 }
 
@@ -1725,6 +1843,11 @@ mapextsym (SYMBOL* s)
 
 
     str = s->Sname;
+    if (UCN_INTERNAL_V66T(str) || (UCN_EXTERNAL_V66T(str) &&
+        (!longidents || asmdialect != ASM_GAS))) {
+        error("UCN external identifier requires long GAS name within assembler limit");
+        return 0;
+    }
 
     if (*str != SPC_IDQUOT)
 	--str;				/* Skip 1st char if backquoted. */
@@ -1794,7 +1917,7 @@ mapintsym (SYMBOL* s)
     char*	sp = s->Sname;
 
     if (longidents && asmdialect == ASM_GAS &&
-        strlen(s->Sname) == IDENTSIZE-1) {
+        UCN_MAPPED_INTERNAL_V66T(s->Sname)) {
         s->Smaplab = ++longstatic_serial_v66n;
         return;
     }

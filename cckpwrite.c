@@ -1,6 +1,7 @@
 /* CCKPWRITE.C - bounded KPCODED stream writer */
 
 #include "cckpcode.h"
+#include "ccucnid-v66t.h"
 #include <string.h>
 
 static int
@@ -104,7 +105,7 @@ kpcode_write_symbol(FILE *fp, unsigned int id, const SYMBOL *s)
         words[8 + i/4] = (INT)packed;
     }
     i = 8 + (n + 3)/4;
-    if (n == IDENTSIZE-1 && (s->Sclass == SC_INTREF ||
+    if (UCN_MAPPED_INTERNAL_V66T(s->Sname) && (s->Sclass == SC_INTREF ||
         s->Sclass == SC_INTDEF || s->Sclass == SC_INLINK))
         words[i++] = s->Smaplab;
     return kpcode_write_record(fp, KPCODE_REC_SYMBOL, words, i);

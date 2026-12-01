@@ -13,6 +13,7 @@
 #include "ccchar.h"
 #include "ccescape-v64b.h"
 #include "ccescape-v64e.h"
+#include "ccucnid-v66t.h"
 #include "cclex.h"
 #include "ccphase.h"
 #include <time.h>	/* Needed for __DATE__ and __TIME__ */
@@ -943,7 +944,7 @@ passthru (FILE* fp)
 		continue;
 
 	    default:
-		if (iscsymf (ch))
+		if (iscsymf (ch) || (ch=='\\' && CSTD_HAS(CSTD_C99)))
 		    {
 		    /* start of ident, check for macro */
 
@@ -1015,6 +1016,49 @@ passthru (FILE* fp)
  *	Returns with current char the 1st thing after ident (or expansion).
  */
 
+/* Keep original UCN spelling in preprocessing tokens. Only symbol
+** identity is canonicalized, so stringizing/pasting retain source text. */
+static int
+ppucn_v66t(int initial)
+{
+    int n, d;
+    unsigned INT v = 0;
+    ppcput(ch);                 /* backslash */
+    if (nextch()!='u' && ch!='U') goto invalid;
+    n = ch=='u' ? 4 : 8;
+    ppcput(ch);
+    while (n--) {
+        if (nextch()==EOF || !isascii(ch) || (d=toint(ch))<0 || d>15)
+            goto invalid;
+        v = (v<<4)+d;
+        ppcput(ch);
+    }
+    nextch();
+    if (ucn_ident_allowed_v66t(v,initial)) return 1;
+invalid:
+    error("Invalid universal character name in identifier");
+    return 0;
+}
+
+static int
+ppident_v66t(int initial)
+{
+    int valid=1;
+    do {
+        if (ch=='\\') {
+            if (!ppucn_v66t(initial)) valid=0;
+        } else { ppcput(ch); nextch(); }
+        initial=0;
+    } while (iscsym(ch) || (ch=='\\' && CSTD_HAS(CSTD_C99)));
+    return valid;
+}
+
+static int
+ppid_equal_v66t(char *a, char *b)
+{
+    return !strcmp(ucn_key_v66t(a),ucn_key_v66t(b));
+}
+
 static
 void
 pass_ident (FILE* fp)
@@ -1029,9 +1073,12 @@ pass_ident (FILE* fp)
 
     off = ppcbegoff ();
 
-    do
-	ppcput (ch);		/* Gobble up ident starting with current ch */
-    while (iscsym (nextch ()));
+    if (!ppident_v66t(1)) {
+        (void)ppcend();
+        fputs(ppcatoff(off),fp);
+        ppcreset();
+        return;
+    }
 
     (void) ppcend ();		/* Tie off so can look it up */
     cp = ppcatoff (off);
@@ -1089,37 +1136,11 @@ static
 void
 pass_num (void)
 {
-    register
-    int		i;
+    ppnconst(0);
+    fputs(rawval.cp, passfp);
+    ppcreset();
+}
 
-
-    for ( ; ; )
-	{
-	i = ch;
-	putc (i, passfp);	/* Pass char, remember it */
-
-	switch (nextch ())
-	    {
-	    case '+' :
-	    case '-' :		/* Sign chars are part of number, */
-
-		if (toupper ((char) i) != 'E')	/* if prev char was E */ // FW KCC-NT
-		    return;		/* Oops, gotta stop */
-
-	    case '.' :
-	    case '\'' :
-
-		break;
-
-	    default :
-
-		if (!iscsym (ch))
-		    return;
-
-		break;
-	    }
-	}
-    }
 
 /*
  * PASS_STR - auxiliary for PASSTHRU () to parse a string-type literal
@@ -2251,7 +2272,7 @@ nextrawpp (void)
 
 	default:
 
-	    if (!iscsymf(ch))	/* Can char be start of identifier? */
+	    if (!iscsymf(ch) && !(ch=='\\' && CSTD_HAS(CSTD_C99)))
 		{
 		ppunknwn();
 		retflag = 1;
@@ -2284,7 +2305,7 @@ nextrawpp (void)
 
 		ppcput('L');	/* Not a wide char, recover from peekahead */
 
-		if (!iscsym(ch))	/* Was it just "L"?  Barf, barf */
+		if (!iscsym(ch) && !(ch=='\\' && CSTD_HAS(CSTD_C99)))
 		    {
 		    rawpplen = ppcend();
 		    rawval.cp = ppcatoff(rawoff);
@@ -2294,15 +2315,10 @@ nextrawpp (void)
 		    }
 		}
 
-	    do
-		{
-		ppcput(ch);	/* Gobble up identifier */
-		}
-	    while (iscsym(nextch()));
+	    rawpp = ppident_v66t(ppclen()==0) ? T_IDENT : T_UNKNWN;
 
 	    rawpplen = ppcend();
 	    rawval.cp = ppcatoff(rawoff);
-	    rawpp = T_IDENT;
 	    retflag = 1;
 	    break;
 	}				/* End of switch(ch) */
@@ -2464,8 +2480,15 @@ ppnconst(int ch1)
 
     for (;; ppcput(ch))
 	{
-	switch (nextch())
+	nextch();
+examine_number:
+	switch (ch)
 	    {
+            case '\\':
+                if (!CSTD_HAS(CSTD_C99)) break;
+                if (!ppucn_v66t(0)) { rawpp=T_UNKNWN; break; }
+                if (ch=='+' || ch=='-') break;
+                goto examine_number;
 	    case 'x':
 	    case 'X':		/* Remember if hex constant */
 		if (ppclen() == 1 && ppclast() == '0')
@@ -4527,7 +4550,7 @@ d_define (void)
 
 		for (i = 0; i < m.mf_nargs; i++)	/* Scan to find dups */
 		    {
-		    if (!strcmp(m.mf_parcp[i], rawval.cp))
+		    if (ppid_equal_v66t(m.mf_parcp[i], rawval.cp))
 			{
 			error ("Duplicate formal parameter in macro def; \"%s\"",
 			       rawval.cp);
@@ -4701,7 +4724,7 @@ mdefinp(struct macframe
 		        }
 		    }
 		for (i = 0; i < mf->mf_nargs; i++)	/* Scan to see if a param */
-		    if (!strcmp(mf->mf_parcp[i], rawval.cp))
+		    if (ppid_equal_v66t(mf->mf_parcp[i], rawval.cp))
 			break;
 		if (i >= mf->mf_nargs && !strcmp(rawval.cp, "__VA_ARGS__"))
 		    error("__VA_ARGS__ may only appear in a variadic macro");
@@ -4745,7 +4768,7 @@ break;
 	    continue;	/* Sigh, skip the # */
 	    }
 	for (i = 0; i < mf->mf_nargs; i++)	/* Scan to see if param */
-	    if (!strcmp(mf->mf_parcp[i], rawval.cp))
+	    if (ppid_equal_v66t(mf->mf_parcp[i], rawval.cp))
 		break;
 	if (i >= mf->mf_nargs)	 /* Check again */
 	    {

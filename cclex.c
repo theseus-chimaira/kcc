@@ -12,6 +12,7 @@
 #include "ccchar.h"
 #include "ccescape-v64b.h"
 #include "ccescape-v64e.h"
+#include "ccucnid-v66t.h"
 #include "ccphase.h"
 #if !KCC_PHASE_CORELIKE
 #include "ccfloatlit-v63k.h"
@@ -682,24 +683,6 @@ slcshare(char *start)
     return start;
 }
 
-static int
-strctok(char * s)
-{
-    if (savelits++ == 0)
-	slcreset();
-    constant.ctype = strcontype;
-    constant.cwide = 0;
-    constant.csptr = slcbeg();
-    while (*s)
-	(void)slcput(*s++);
-    if ((constant.cslen = slcend()) < 0)
-	{
-	error("Too many string literal chars, internal overflow");
-	return szerotok();
-	}
-    constant.csptr = slcshare(constant.csptr);
-    return token = T_SCONST;
-}
 
 static int
 dzerotok(void)
@@ -842,6 +825,58 @@ slcpromote(char *start, int count, int oldstride, int stride)
     slcptr += extra;
     slcleft -= extra;
     return 1;
+}
+
+static int
+strctok(char * s)
+{
+    if (UCN_NAME_V66T(s)) {
+        char *start;
+        int count=0, stride=1, n;
+        unsigned INT value;
+        s=ucn_fullname_v66t(s)+3;
+        if (savelits++ == 0) slcreset();
+        start=slcbeg();
+        do {
+            if (*s=='$') {
+                ++s;
+                value=0;
+                for (n=0;n<4;++n) value=(value<<4)+toint(*s++);
+                value=ucn_exec_v66s(value,0);
+            } else value=(unsigned char)*s++;
+            if (stride==1 && value>0377) {
+                if (!slcpromote(start,count,1,2)) goto overflow;
+                stride=2;
+            }
+            if (stride>=slcleft) goto overflow;
+            slcencode(slcptr+1,stride,value);
+            slcptr+=stride;
+            slcleft-=stride;
+            ++count;
+        } while (value);
+        constant.ctype=strcontype;
+        constant.cwide=stride==2 ? NF_STR9 : 0;
+        constant.cslen=count;
+        constant.csptr=slcshare(start);
+        return token=T_SCONST;
+    }
+    if (savelits++ == 0)
+	slcreset();
+    constant.ctype = strcontype;
+    constant.cwide = 0;
+    constant.csptr = slcbeg();
+    while (*s)
+	(void)slcput(*s++);
+    if ((constant.cslen = slcend()) < 0)
+	{
+	error("Too many string literal chars, internal overflow");
+	return szerotok();
+	}
+    constant.csptr = slcshare(constant.csptr);
+    return token = T_SCONST;
+overflow:
+    error("Too many string literal chars, internal overflow");
+    return szerotok();
 }
 
 static int

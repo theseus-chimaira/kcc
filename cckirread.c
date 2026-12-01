@@ -1,6 +1,7 @@
 /* CCKIRREAD.C - KIR9 typed graph reader. */
 
 #include "cckir.h"
+#include "ccucnid-v66t.h"
 #include "ccvla.h"
 #define FNSUM_CONSTANTS_ONLY_V63Q
 #include "ccfnsummary-v63q.h"
@@ -183,6 +184,8 @@ ensuresym(unsigned id)
     return s;
 }
 
+static int ucn_protocol_v66t;
+
 static int
 read_preamble_v66m(FILE *fp)
 {
@@ -190,10 +193,15 @@ read_preamble_v66m(FILE *fp)
     if (fread(m,1,KIR_MAGIC_BYTES,fp)!=KIR_MAGIC_BYTES || get36(fp,&v))
         return -1;
     long_protocol_v66n = 0;
+    ucn_protocol_v66t = 0;
     if (!memcmp(m,KIR_MAGIC,KIR_MAGIC_BYTES) && v==KIR_VERSION) return 0;
     if (!memcmp(m,KIR_INLINE_MAGIC_V66M,KIR_MAGIC_BYTES) &&
         v==KIR_INLINE_VERSION_V66M) return 1;
     long_protocol_v66n = 1;
+    if (!memcmp(m,KIR_LONG_MAGIC_V66N,KIR_MAGIC_BYTES) &&
+        v==KIR_UCN_VERSION_V66T) { ucn_protocol_v66t=1; return 0; }
+    if (!memcmp(m,KIR_LONG_INLINE_MAGIC_V66N,KIR_MAGIC_BYTES) &&
+        v==KIR_UCN_INLINE_VERSION_V66T) { ucn_protocol_v66t=1; return 1; }
     if (!memcmp(m,KIR_LONG_MAGIC_V66N,KIR_MAGIC_BYTES) &&
         v==KIR_LONG_VERSION_V66N) return 0;
     if (!memcmp(m,KIR_LONG_INLINE_MAGIC_V66N,KIR_MAGIC_BYTES) &&
@@ -221,6 +229,7 @@ kir_read_name_v66n(SYMBOL *s, const INT *w, unsigned width)
         s->Sname[i] = (char)w[i];
     if (i == width) return -1;
     while (i < IDENTSIZE) s->Sname[i++] = '\0';
+    if (!ucn_protocol_v66t && UCN_NAME_V66T(s->Sname)) return -1;
     return 0;
 }
 
