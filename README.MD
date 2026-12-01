@@ -291,3 +291,18 @@ DAIMOS SIMH has passed native `MAKE -Q` (default and ALL), first-object
 `MAKE -N`, and `MAKE CLEAN`. A real CC-CPP.S build was attempted but timed
 out after reaching KCC and emitting `KCC000006`; native compilation and
 incremental rebuild of actual outputs remain pending acceptance gates.
+
+## Common freestanding library installation (v3)
+
+`runtime/libc` owns the shared KCC/GCC freestanding implementation.
+`make install-freestanding-libc` rebuilds and installs the common
+core and heap into both existing compiler views of the destination
+prefix. The common core uses KCC and DAS/DARC; the smaller common heap
+uses GCC -Os. Math and formatted I/O retain compiler-specific binaries
+from the same source. `make freestanding-libc` and
+`make freestanding-heap` can build the two common parts independently.
+For initial bootstrap, build the host KCC first (`make cross`), then
+build/install GCC with `P10_CORE_KCC` pointing to that host compiler,
+then complete KCC installation. The compiler source checkout location
+is configurable in GCC with `P10_FREESTANDING_KCC_ROOT`.
+See pdp10-doc/TOOLCHAIN/PDP10-COMMON-FREESTANDING-LIBC-20261201-V3.MD.

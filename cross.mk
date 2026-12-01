@@ -44,27 +44,15 @@ install: cross
 # Keep these separately selectable so linkers do not pull unwanted routines
 # into memory-constrained programs.
 FREESTANDING_LIBC_DIR = $(KCCLIBDIR)/freestanding
-FREESTANDING_LIBC_STRING = $(HOST_BUILD_DIR)/kcc-libc-string-v1.s
 PDP10_DARC ?= $(PDP10_PREFIX)/bin/darc
-FREESTANDING_LIBC_SOURCES = runtime/libc/kcc-libc-memcpy-v1.s \
-	runtime/libc/kcc-libc-memmove-v1.s \
-	runtime/libc/kcc-libc-memset-v1.s \
-	runtime/libc/kcc-libc-memcmp-v2.s \
-	runtime/libc/kcc-libc-strlen-v1.s \
-	runtime/libc/kcc-libc-strcmp-v1.s \
-	runtime/libc/kcc-libc-strncmp-v1.s \
-	runtime/libc/kcc-libc-strstr-v1.s \
-	runtime/libc/kcc-libc-strpbrk-v1.s \
-	runtime/libc/kcc-libc-strspn-v1.s \
-	runtime/libc/kcc-libc-dimode-float-pdp6-v1.s \
-	runtime/libc/p10bytes-v2.s
-FREESTANDING_LIBC_ARCHIVE = $(HOST_BUILD_DIR)/libp10c-v2.a
-FREESTANDING_CTYPE_SOURCE = runtime/libc/kcc-libc-ctype-c-locale-v1.s
-FREESTANDING_CTYPE_ARCHIVE = $(HOST_BUILD_DIR)/libp10ctype-c-locale-v1.a
-FREESTANDING_FP36_SOURCE = runtime/libc/kcc-libc-fp36-pdp6-v1.s
-FREESTANDING_FP36_ARCHIVE = $(HOST_BUILD_DIR)/libp10fp36-pdp6-v1.a
-FREESTANDING_SIGNED_DF_SOURCE = runtime/libc/kcc-libc-fp36-signed-df-pdp6-v1.s
-FREESTANDING_SIGNED_DF_ARCHIVE = $(HOST_BUILD_DIR)/libp10fp36-signed-df-pdp6-v1.a
+P10_CORE_GCC ?= $(PDP10_PREFIX)/bin/pdp10-dec-none-gcc
+FREESTANDING_CORE_DIR = $(HOST_BUILD_DIR)
+FREESTANDING_CTYPE_SOURCE = $(FREESTANDING_CORE_DIR)/kcc-libc-ctype-c-locale-v1.s
+FREESTANDING_CTYPE_ARCHIVE = $(FREESTANDING_CORE_DIR)/libp10ctype-c-locale-v1.a
+FREESTANDING_FP36_SOURCE = $(FREESTANDING_CORE_DIR)/kcc-libc-fp36-pdp6-v1.s
+FREESTANDING_FP36_ARCHIVE = $(FREESTANDING_CORE_DIR)/libp10fp36-pdp6-v1.a
+FREESTANDING_SIGNED_DF_SOURCE = $(FREESTANDING_CORE_DIR)/kcc-libc-fp36-signed-df-pdp6-v1.s
+FREESTANDING_SIGNED_DF_ARCHIVE = $(FREESTANDING_CORE_DIR)/libp10fp36-signed-df-pdp6-v1.a
 # Same portable source as GCC, separately compiled for KCC's va_list ABI.
 FREESTANDING_STDIO_SOURCE = runtime/libc/p10stdio-format-v2.c
 FREESTANDING_STDIO_ASM = $(HOST_BUILD_DIR)/p10stdio-format-v2.s
@@ -72,57 +60,20 @@ FREESTANDING_STDIO_ARCHIVE = $(HOST_BUILD_DIR)/libp10stdio-v2.a
 FREESTANDING_STDIO_V3_SOURCE = runtime/libc/p10stdio-format-v3.c
 FREESTANDING_STDIO_V3_ASM = $(HOST_BUILD_DIR)/p10stdio-format-v3.s
 FREESTANDING_STDIO_V3_ARCHIVE = $(HOST_BUILD_DIR)/libp10stdio-v3.a
-# Explicitly initialized arena backend; never part of the default libc.
-FREESTANDING_HEAP_SOURCE = runtime/libc/p10heap-arena-v1.c
-FREESTANDING_HEAP_ASM = $(HOST_BUILD_DIR)/p10heap-arena-v1.s
-FREESTANDING_HEAP_ARCHIVE = $(HOST_BUILD_DIR)/libp10heap-arena-v1.a
 GCC_FREESTANDING_CTYPE_DIR = $(PDP10_PREFIX)/lib/gcc-lib/pdp10-dec-none/3.2/freestanding
 
-$(FREESTANDING_LIBC_STRING): runtime/libc/kcc-libc-string-v1.c $(KCC)
-	$(INSTALL) -d $(HOST_BUILD_DIR)
-	$(KCC) -S -v=nostats -x=pdp6 -Iself/include/ -o $@ $<
+# One canonical build for all common archive members, including heap.
+# Rebuild on every requested installation to avoid stale compiler output.
+.PHONY: freestanding-core freestanding-libc freestanding-ctype freestanding-fp36 freestanding-signed-df freestanding-heap
+freestanding-core: $(KCC)
+	PDP10_PREFIX="$(PDP10_PREFIX)" P10_CORE_KCC="$(KCC)" P10_CORE_GCC="$(P10_CORE_GCC)" PDP10_DAS="$(PDP10_DAS)" PDP10_DARC="$(PDP10_DARC)" \
+	    sh runtime/libc/build-core-v3.sh "$(FREESTANDING_CORE_DIR)" core
 
-$(FREESTANDING_LIBC_ARCHIVE): $(FREESTANDING_LIBC_SOURCES) $(FREESTANDING_LIBC_STRING)
-	@mkdir -p $(HOST_BUILD_DIR)/libp10c-v2
-	@set -e; set --; \
-	for source in $(FREESTANDING_LIBC_SOURCES) $(FREESTANDING_LIBC_STRING); do \
-	    stem=$${source##*/}; stem=$${stem%.s}; \
-	    obj="$(HOST_BUILD_DIR)/libp10c-v2/$$stem.dobj"; \
-	    $(PDP10_DAS) -F -C -O "$$obj" "$$source"; \
-	    set -- "$$@" "$$obj"; \
-	done; \
-	$(PDP10_DARC) -o "$@" "$$@"
+freestanding-libc freestanding-ctype freestanding-fp36 freestanding-signed-df: freestanding-core
 
-freestanding-libc: $(FREESTANDING_LIBC_ARCHIVE)
-
-# C-locale ctype is an independently selectable compiler library.  Keep
-# libp10c-v2.a unchanged so its established source/ABI fingerprint and
-# historical regression evidence are not invalidated by new services.
-$(FREESTANDING_CTYPE_ARCHIVE): $(FREESTANDING_CTYPE_SOURCE)
-	@mkdir -p $(HOST_BUILD_DIR)/libp10ctype-c-locale-v1
-	$(PDP10_DAS) -F -C -O $(HOST_BUILD_DIR)/libp10ctype-c-locale-v1/kcc-libc-ctype-c-locale-v1.dobj $(FREESTANDING_CTYPE_SOURCE)
-	$(PDP10_DARC) -o $@ $(HOST_BUILD_DIR)/libp10ctype-c-locale-v1/kcc-libc-ctype-c-locale-v1.dobj
-
-freestanding-ctype: $(FREESTANDING_CTYPE_ARCHIVE)
-
-# Separate compiler-owned conversion archive.  Do not change the
-# already SHA-frozen core libp10c-v2.a or add compiler test stubs.
-$(FREESTANDING_FP36_ARCHIVE): $(FREESTANDING_FP36_SOURCE)
-	@mkdir -p $(HOST_BUILD_DIR)/libp10fp36-pdp6-v1
-	$(PDP10_DAS) -F -C -O $(HOST_BUILD_DIR)/libp10fp36-pdp6-v1/kcc-libc-fp36-pdp6-v1.dobj $(FREESTANDING_FP36_SOURCE)
-	$(PDP10_DARC) -o $@ $(HOST_BUILD_DIR)/libp10fp36-pdp6-v1/kcc-libc-fp36-pdp6-v1.dobj
-
-freestanding-fp36: $(FREESTANDING_FP36_ARCHIVE)
-
-# Dedicated signed D-format conversion member.  Keep the earlier FP36
-# archive byte-identical to its verified v1 evidence.  These two
-# directions share the exact unsigned D-format helpers in that archive.
-$(FREESTANDING_SIGNED_DF_ARCHIVE): $(FREESTANDING_SIGNED_DF_SOURCE)
-	@mkdir -p $(HOST_BUILD_DIR)/libp10fp36-signed-df-pdp6-v1
-	$(PDP10_DAS) -F -C -O $(HOST_BUILD_DIR)/libp10fp36-signed-df-pdp6-v1/kcc-libc-fp36-signed-df-pdp6-v1.dobj $(FREESTANDING_SIGNED_DF_SOURCE)
-	$(PDP10_DARC) -o $@ $(HOST_BUILD_DIR)/libp10fp36-signed-df-pdp6-v1/kcc-libc-fp36-signed-df-pdp6-v1.dobj
-
-freestanding-signed-df: $(FREESTANDING_SIGNED_DF_ARCHIVE)
+freestanding-heap:
+	PDP10_PREFIX="$(PDP10_PREFIX)" P10_CORE_GCC="$(P10_CORE_GCC)" PDP10_DAS="$(PDP10_DAS)" PDP10_DARC="$(PDP10_DARC)" \
+	    sh runtime/libc/build-core-v3.sh "$(FREESTANDING_CORE_DIR)" heap
 
 $(FREESTANDING_STDIO_ASM): $(FREESTANDING_STDIO_SOURCE) $(KCC) self/include/stdarg.h self/include/stddef.h self/include/limits.h
 	$(KCC) -S -v=nostats -x=pdp6 -m=gas -Iself/include/ -o $@ $<
@@ -141,15 +92,6 @@ $(FREESTANDING_STDIO_V3_ARCHIVE): $(FREESTANDING_STDIO_V3_ASM)
 	$(PDP10_DARC) -o $@ $(HOST_BUILD_DIR)/p10stdio-format-v3.dobj
 
 freestanding-stdio-v3: $(FREESTANDING_STDIO_V3_ARCHIVE)
-
-$(FREESTANDING_HEAP_ASM): $(FREESTANDING_HEAP_SOURCE) $(KCC) self/include/stddef.h
-	$(KCC) -S -v=nostats -x=pdp6 -m=gas -Iself/include/ -o $@ $<
-
-$(FREESTANDING_HEAP_ARCHIVE): $(FREESTANDING_HEAP_ASM)
-	$(PDP10_DAS) -F -C -O $(HOST_BUILD_DIR)/p10heap-arena-v1.dobj $(FREESTANDING_HEAP_ASM)
-	$(PDP10_DARC) -o $@ $(HOST_BUILD_DIR)/p10heap-arena-v1.dobj
-
-freestanding-heap: $(FREESTANDING_HEAP_ARCHIVE)
 
 # Finite D-format math uses the portable GCC-side algorithms compiled
 # with KCC's own ABI. Separate archive members avoid unused code/data.
@@ -176,17 +118,15 @@ $(FREESTANDING_MATH_ARCHIVE): $(FREESTANDING_MATH_ASM)
 
 freestanding-math: $(FREESTANDING_MATH_ARCHIVE)
 
-install-freestanding-libc: freestanding-libc freestanding-ctype freestanding-fp36 freestanding-signed-df freestanding-stdio freestanding-stdio-v3 freestanding-heap freestanding-math
-	$(INSTALL) -d $(DESTDIR)$(FREESTANDING_LIBC_DIR)
-	$(INSTALL) -m 644 runtime/libc/kcc-libc-*.s runtime/libc/p10bytes-v2.s \
-		$(FREESTANDING_LIBC_STRING) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/
-	$(INSTALL) -m 644 $(FREESTANDING_LIBC_ARCHIVE) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/
-	$(INSTALL) -m 644 $(FREESTANDING_CTYPE_SOURCE) $(FREESTANDING_CTYPE_ARCHIVE) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/
-	$(INSTALL) -m 644 $(FREESTANDING_FP36_SOURCE) $(FREESTANDING_FP36_ARCHIVE) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/
-	$(INSTALL) -m 644 $(FREESTANDING_SIGNED_DF_SOURCE) $(FREESTANDING_SIGNED_DF_ARCHIVE) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/
+# Common core and heap are installed in both existing compiler views.
+# Math and formatters retain the relevant compiler helper/varargs ABI.
+install-freestanding-libc: freestanding-core freestanding-heap freestanding-stdio freestanding-stdio-v3 freestanding-math
+	@set -e; set -- "$(DESTDIR)$(FREESTANDING_LIBC_DIR)"; \
+	peer="$(DESTDIR)$(LIBDIR)/gcc-lib/pdp10-dec-none/3.2/freestanding"; \
+	if [ -d "$$peer" ]; then set -- "$$@" "$$peer"; fi; \
+	sh runtime/libc/install-core-v3.sh "$(FREESTANDING_CORE_DIR)" "$$@"
 
 	$(INSTALL) -m 644 $(FREESTANDING_STDIO_ASM) $(FREESTANDING_STDIO_ARCHIVE) $(FREESTANDING_STDIO_V3_ASM) $(FREESTANDING_STDIO_V3_ARCHIVE) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/
-	$(INSTALL) -m 644 $(FREESTANDING_HEAP_ASM) $(FREESTANDING_HEAP_ARCHIVE) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/
 	$(INSTALL) -m 644 $(FREESTANDING_MATH_ASM) $(FREESTANDING_MATH_ARCHIVE) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/
 
 # GCC and KCC use the same PDP-10 C ABI for these two freestanding
