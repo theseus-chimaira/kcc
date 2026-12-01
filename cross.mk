@@ -33,11 +33,17 @@ runtime: $(RUNTIME)
 
 # Host installation is independent of the cross-toolchain search prefix.
 install: cross
+	$(MAKE) freestanding-core freestanding-heap freestanding-stdio freestanding-stdio-v3 freestanding-math
+	$(MAKE) install-built-v1
+
+.PHONY: install-built-v1 install-host-built-v1 install-runtime-built-v1 install-freestanding-built-v1
+install-built-v1: install-host-built-v1 install-freestanding-built-v1
+
+install-host-built-v1:
 	$(INSTALL) -d $(DESTDIR)$(BINDIR)
 	$(INSTALL) -m 755 $(KCC) $(DESTDIR)$(BINDIR)/kcc
-	$(MAKE) install-runtime
+	$(MAKE) install-runtime-built-v1
 	$(MAKE) install-headers
-	$(MAKE) install-freestanding-libc
 
 # Freestanding C library primitives use only the common PDP-6 instruction
 # subset and the DAIMOS/KCC C ABI. No SYS calls or kernel state are needed.
@@ -121,6 +127,9 @@ freestanding-math: $(FREESTANDING_MATH_ARCHIVE)
 # Common core and heap are installed in both existing compiler views.
 # Math and formatters retain the relevant compiler helper/varargs ABI.
 install-freestanding-libc: freestanding-core freestanding-heap freestanding-stdio freestanding-stdio-v3 freestanding-math
+	$(MAKE) install-freestanding-built-v1
+
+install-freestanding-built-v1:
 	@set -e; set -- "$(DESTDIR)$(FREESTANDING_LIBC_DIR)"; \
 	peer="$(DESTDIR)$(LIBDIR)/gcc-lib/pdp10-dec-none/3.2/freestanding"; \
 	if [ -d "$$peer" ]; then set -- "$$@" "$$peer"; fi; \
@@ -149,6 +158,9 @@ install-kcc-freestanding-signed-df: freestanding-signed-df
 	$(INSTALL) -m 644 $(FREESTANDING_SIGNED_DF_SOURCE) $(FREESTANDING_SIGNED_DF_ARCHIVE) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/
 
 install-runtime: runtime
+	$(MAKE) install-runtime-built-v1
+
+install-runtime-built-v1:
 	$(INSTALL) -d $(DESTDIR)$(KCCLIBDIR)
 	$(INSTALL) -m 644 $(RUNTIME) $(DESTDIR)$(KCCLIBDIR)/
 
