@@ -1,3 +1,22 @@
+## v66l C99 qualified/static array parameters (2026-12-01)
+
+Adjust bracket const/volatile qualifiers onto the parameter pointer;
+accept static minimum extents and restrict without assuming new
+optimization promises. Prototype-only VLA extents have a distinct
+canonical type flag, not a fabricated runtime bound. Normalize
+function signatures independently of definition parameter objects;
+retain actual VLA bound evaluation and runtime stride. Diagnose
+misplaced qualifiers/static and explicit [*] in definitions.
+Three new 22-cell KCC fixtures, guard 552/552, policy 282/282 with
+673 rejected controls, 92/92 phase cases, 11 accepted forms and 15
+negative dialect/constraint probes. Inventory and ownership clean.
+Native KPARSE 63479 words (+393), KGEN 60788 (+24), KCC/KCPP 35895,
+KOPT 29881 unchanged. No BSS increase; all DXRs validate, 15 existing
+warnings. KPARSE nominal 64K headroom only 2057 words before runtime
+storage. 73 staged files match tested prefix. No shared install or
+native guest peak RAM claim. ISO inline linkage design discussed,
+not implemented. See the freestanding C99 roadmap.
+
 ## v66k C99 _Pragma and shared pragma repairs (2026-12-01)
 
 Execute the parenthesized-string operator after final macro rescan,

@@ -778,6 +778,7 @@ enum typespecs {
 #define TF_BITPTR	02000000000L /* S=1 pointer to exact packed bit position */
 #define TF_MAYBITPTR	04000000000L /* runtime S selects exact-width ptr form */
 #define TF_VLA          020000000000L /* runtime-sized array type */
+#define TF_VLA_STAR     040000000000L /* prototype VLA, unspecified extent */
 
 /* Combos */
 #define TF_QUALS (TF_CONST|TF_VOLATILE)	/* Type qualifiers */

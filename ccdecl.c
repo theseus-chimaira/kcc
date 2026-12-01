@@ -101,7 +101,7 @@ static void plcmpare(TYPE *, TYPE *, int),
 static NODE *dodecl(int, SYMBOL *, SYMBOL *);
 static SYMBOL *declarator(SYMBOL *);
 static TYPE *addpp(TYPE *, TYPE *), *pushsztype(int, INT, INT, TYPE *),
-            *vlamake_v11(NODE *, TYPE *), *vlaclone_v11(TYPE *, TYPE *),
+            *vlamake_v11(NODE *, TYPE *, INT), *vlaclone_v11(TYPE *, TYPE *),
             *fnmaybitptrtype(TYPE *), *storagemaybitptrtype_v18(TYPE *),
             *tagspec(int);
 static int fnmaybitptrtarget(TYPE *);
@@ -147,7 +147,7 @@ struct vlainfo_v11 {
 static unsigned int vlacounter_v11;
 
 static TYPE *
-vlamake_v11(NODE *bound, TYPE *subt)
+vlamake_v11(NODE *bound, TYPE *subt, INT flags)
 {
     TYPE *t;
 
@@ -155,7 +155,7 @@ vlamake_v11(NODE *bound, TYPE *subt)
     ** Evaluate the original integer expression at its original precision,
     ** then convert its resulting extent once, before capture or reuse. */
     bound = convcast(inttype, bound);
-    t = newvlatype_v11(typbsiztab[TS_ARRAY], subt);
+    t = newvlatype_v11(typbsiztab[TS_ARRAY] | flags, subt);
     if (vlainfoadd_v12(t, bound, NULL, 0) != 0)
         jerr("Out of memory for VLA metadata\n");
     return t;
@@ -170,7 +170,30 @@ vlaclone_v11(TYPE *old, TYPE *subt)
         int_error("vlaclone_v11: missing metadata");
         return findctype(TS_ARRAY, 0, 0, subt);
     }
-    return vlamake_v11(bound, subt);
+    return vlamake_v11(bound, subt, old->Tflag & TF_QUALS);
+}
+
+/* Only prototype types carry unspecified VLA extents. A definition's
+** parameter objects retain their own bound expressions for entry code. */
+static TYPE *
+param_signature_v66l(TYPE *t)
+{
+    TYPE *sub;
+    INT flags;
+    if (!t || (t->Tspec != TS_PTR && t->Tspec != TS_ARRAY)) return t;
+    sub = param_signature_v66l(t->Tsubt);
+    flags = t->Tflag;
+    if (tisvla(t)) flags = (flags & ~TF_VLA) | TF_VLA_STAR;
+    if (sub == t->Tsubt && flags == t->Tflag) return t;
+    return findctype(t->Tspec, flags, t->Tsize, sub);
+}
+
+static int
+param_star_v66l(TYPE *t)
+{
+    for (; t && (t->Tspec == TS_ARRAY || t->Tspec == TS_PTR); t = t->Tsubt)
+        if (t->Tspec == TS_ARRAY && (t->Tflag & TF_VLA_STAR)) return 1;
+    return 0;
 }
 
 static int
@@ -330,6 +353,10 @@ vlaparamdata_v11(SYMBOL *args)
     for (s = args; s != NULL; s = s->Spmnext) {
         outer = s->Shproto;
         s->Shproto = NULL; /* temporary parameter declarator metadata */
+        if (param_star_v66l(outer) || param_star_v66l(s->Stype)) {
+            error("[*] is permitted only in function prototype scope");
+            continue;
+        }
         if (outer != NULL) {
             *tail = ndefl(N_STATEMENT, vlaboundexpr_v11(outer));
             tail = &(*tail)->Nright;
@@ -2796,7 +2823,8 @@ pdecllist(void)
                 s1->Stype = stemp.Stype;
                 if (s1->Stype->Tspec == TS_ARRAY) {
                     if (tisvla(s1->Stype)) s1->Shproto = s1->Stype;
-                    s1->Stype = findtype(TS_PTR, s1->Stype->Tsubt);
+                    s1->Stype = pushsztype(TS_PTR, s1->Stype->Tflag & TF_QUALS,
+                                           typsiztab[TS_PTR], s1->Stype->Tsubt);
                 } else if (s1->Stype->Tspec == TS_FUNCT)
                     s1->Stype = findtype(TS_PTR, s1->Stype);
                 /* A promoted argument will become a local object at entry. */
@@ -2826,7 +2854,7 @@ mkproto(SYMBOL *s)
 static TYPE *
 mkprox(SYMBOL *s)
 {
-    return s ? findptype(TS_PARAM, mkprox(s->Spmnext), convfparam(s->Stype)) : NULL;
+    return s ? findptype(TS_PARAM, mkprox(s->Spmnext), param_signature_v66l(convfparam(s->Stype))) : NULL;
 }
 
 /* DATADEF - Parse top-level declaration that isn't a function definition.
@@ -4874,15 +4902,43 @@ declarator(SYMBOL *d)
                     }
                 break;
 
-            case T_LBRACK:              /* Array of something */
+            case T_LBRACK: {            /* Array of something */
+                INT quals = 0;
+                int stat = 0, qualified = 0, star = 0;
 
                 if( d->Sflags & TF_FORTRAN )
                     warn("FORTRAN arrays not supported: will be C array");
 
                 nextoken();
-
+                /* Bracket qualifiers qualify the adjusted pointer, not
+                ** its element. Static is a caller contract, not storage. */
+                while (token == T_CONST || token == T_VOLATILE ||
+                       token == T_RESTRICT || token == T_RESTRICT2 ||
+                       token == T_RESTRICT3 || token == T_STATIC) {
+                    qualified = 1;
+                    if (token == T_CONST) quals |= TF_CONST;
+                    else if (token == T_VOLATILE) quals |= TF_VOLATILE;
+                    else if (token == T_STATIC && stat++)
+                        error("Duplicate static in array parameter");
+                    nextoken();
+                }
+                if (qualified && (!CSTD_HAS(CSTD_C99) || pp != NULL ||
+                    (d->Sclass != SC_ARG && d->Sclass != SC_RARG))) {
+                    error("Array qualifiers/static require outermost parameter array");
+                    quals = 0;
+                }
+                /* Distinguish the prototype [*] from a dereferenced bound. */
+                if (token == Q_MPLY && CSTD_HAS(CSTD_C99)) {
+                    if (nextoken() == T_RBRACK) star = 1;
+                    else tokpush(Q_MPLY, (SYMBOL *)NULL);
+                }
                 dimension = 0;
-                if (token != T_RBRACK)
+                if (star) {
+                    if (!inproto || stat)
+                        error("[*] requires prototype scope and no static");
+                    pp = addpp(pp, pushsztype(TS_ARRAY, quals | TF_VLA_STAR,
+                                             0, (TYPE *)NULL));
+                } else if (token != T_RBRACK)
                     {
                     NODE *bnd = asgnexpr();
                     bnd = evalexpr(bnd);
@@ -4891,7 +4947,7 @@ declarator(SYMBOL *d)
                         dimension = bnd->Niconst;
                         if (dimension <= 0)
                             error("array dimension const must be > zero");
-                        pp = addpp(pp, pushsztype(TS_ARRAY, 0, dimension,
+                        pp = addpp(pp, pushsztype(TS_ARRAY, quals, dimension,
                                                  (TYPE *)NULL));
                         }
                     else
@@ -4899,7 +4955,7 @@ declarator(SYMBOL *d)
                         if (!inproto && (lsymhead == NULL || curfn == NULL))
                             {
                             error("Variable length array requires block scope");
-                            pp = addpp(pp, pushsztype(TS_ARRAY, 0, 1,
+                            pp = addpp(pp, pushsztype(TS_ARRAY, quals, 1,
                                                      (TYPE *)NULL));
                             }
                         else if (bnd == NULL || bnd->Nop == N_UNDEF
@@ -4907,21 +4963,24 @@ declarator(SYMBOL *d)
                               || !tisinteg(bnd->Ntype))
                             {
                             error("Variable length array bound must have integer type");
-                            pp = addpp(pp, pushsztype(TS_ARRAY, 0, 1,
+                            pp = addpp(pp, pushsztype(TS_ARRAY, quals, 1,
                                                      (TYPE *)NULL));
                             }
                         else
                             {
                             if (!inproto)
                                 vlamarkfn_v11();
-                            pp = addpp(pp, vlamake_v11(bnd, (TYPE *)NULL));
+                            pp = addpp(pp, vlamake_v11(bnd, (TYPE *)NULL, quals));
                             }
                         }
                     }
-                else
-                    pp = addpp(pp, pushsztype(TS_ARRAY, 0, 0, (TYPE *)NULL));
+                else {
+                    if (stat) error("static array parameter requires a bound");
+                    pp = addpp(pp, pushsztype(TS_ARRAY, quals, 0, (TYPE *)NULL));
+                }
                 expect(T_RBRACK);
                 break;
+            }
                                 /* fall through */
             default:            /* Not array or function, we're done */
             /* Add base type to built-up derived type, return the result */
@@ -5144,7 +5203,8 @@ paramlist(struct protostate
             t = findtype(TS_PTR, t);    /* pointer to function of T */
             break;
         case TS_ARRAY:                  /* Array of T becomes */
-            t = findtype(TS_PTR, t->Tsubt);     /* pointer to T */
+            t = pushsztype(TS_PTR, t->Tflag & TF_QUALS,
+                           typsiztab[TS_PTR], t->Tsubt);
             break;
         default:
             ;   /* do nothing */
@@ -5175,7 +5235,9 @@ paramlist(struct protostate
             ps->stail->Spmnext = s;     /* or in last param so far */
         ps->stail = s;                  /* Move on to end of chain */
         s->Spmnext = NULL;              /* This one is now the last */
-        if (tisvla(ps->decl.Stype))
+        if (tisvla(ps->decl.Stype) ||
+            (ps->decl.Stype->Tspec == TS_ARRAY &&
+             (ps->decl.Stype->Tflag & TF_VLA_STAR)))
             s->Shproto = ps->decl.Stype;
         s->Stype = t;                   /* Set type, and */
         s->Sclass = ps->decl.Sclass;    /* say it's a function parameter */
@@ -5185,7 +5247,7 @@ paramlist(struct protostate
     ps->nparams++;
     return findptype(TS_PARAM,
         ((token == T_COMMA) ? (nextoken(), paramlist(ps)) : NULL),
-        t);
+        param_signature_v66l(t));
 }
 
 /* Exact-width sub-word integer pointers can originate inside a packed
@@ -5311,7 +5373,8 @@ pushsztype(int typ, INT flags, INT siz, TYPE *ptr)
                         break;
                     case TS_ARRAY:              /* Array of arrays OK if size given */
                                         /* array[][x] ok, array[x][] bad */
-                        if (ptr->Tsize == 0 && !tisvla(ptr))
+                        if (ptr->Tsize == 0 && !tisvla(ptr) &&
+                            !(ptr->Tflag & TF_VLA_STAR))
                             {
                             error("Illegal type - array of unknown-sized array");
                             /* Preserve the derived-array chain while

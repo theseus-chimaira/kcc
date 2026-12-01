@@ -9,6 +9,7 @@
 */
 
 #include "cc.h"
+#include "ccvla.h"
 #include "ccchar.h"
 #include <stdlib.h>	/* calloc, realloc, free */
 #include <string.h>
@@ -2515,8 +2516,10 @@ taglayout_v61j(TYPE *t)
             p->Tbytes = t->Tbytes;
         }
 }
+#endif
 
 
+#if !KCC_GEN_HELPERS_V65A
 /* NEWVLATYPE_V11 - Create a non-interned variable-length array type.
 **
 ** Runtime array bounds are declaration-specific and therefore must not be
@@ -2580,7 +2583,9 @@ int
 cmptype(TYPE *a, TYPE *b)
 {
     while (a != b) {
-        if (!a || !b || a->Tspec != b->Tspec || a->Tflag != b->Tflag)
+        if (!a || !b || a->Tspec != b->Tspec ||
+            ((a->Tflag ^ b->Tflag) &
+             ~(a->Tspec == TS_ARRAY ? (TF_VLA | TF_VLA_STAR) : 0L)))
             return 0;
         switch (a->Tspec) {
         case TS_ARRAY:
@@ -2630,8 +2635,8 @@ cmputype(struct type * t, struct type * u)
     if (t == u)
 	return 1;
     if (t->Tspec == u->Tspec
-      && (t->Tflag&(~(TF_QUALS | TF_MAYBITPTR)))
-          == (u->Tflag&(~(TF_QUALS | TF_MAYBITPTR))))
+      && !((t->Tflag ^ u->Tflag) & ~(TF_QUALS | TF_MAYBITPTR |
+          (t->Tspec == TS_ARRAY ? (TF_VLA | TF_VLA_STAR) : 0L))))
 	{
 	switch (t->Tspec)
 	    {
@@ -2672,7 +2677,8 @@ tcomposite(struct type * t1, struct type * t2)
 
     if (t1 == t2)
 	return t1;		/* Quick check */
-    if (t1->Tflag != t2->Tflag		/* Must have same qualifiers */
+    if (((t1->Tflag ^ t2->Tflag) &
+         ~(t1->Tspec == TS_ARRAY ? (TF_VLA | TF_VLA_STAR) : 0L))
       || t1->Tspec != t2->Tspec)	/* and same top-level type */
 	return NULL;
 
@@ -2682,20 +2688,26 @@ tcomposite(struct type * t1, struct type * t2)
     switch (t1->Tspec)
 	{
 
-	case TS_ARRAY:		/* For array types, */
-	/* If both arrays have sizes, the size must be identical.
-	** The element types must always be compatible.
-	*/
-	    if (t1->Tsize && t2->Tsize && t1->Tsize != t2->Tsize)
-		break;			/* Different sizes, fail */
-	    if (t1->Tsubt != t2->Tsubt)	/* must have same element types */
-		{
-		if ((t = tcomposite(t1->Tsubt, t2->Tsubt)) != NULL)
-		    return findctype(TS_ARRAY, t1->Tflag,
-			    (t1->Tsize ? t1->Tsize : t2->Tsize), t);
-		break;
-		}
-	    return (t1->Tsize ? t1 : t2);	/* Won!  Return whichever has size */
+    case TS_ARRAY:
+        if (t1->Tsize && t2->Tsize && t1->Tsize != t2->Tsize)
+            break;
+        t = tcomposite(t1->Tsubt, t2->Tsubt);
+        if (!t) break;
+        /* A constant extent wins; otherwise keep an actual runtime
+        ** extent in preference to prototype-only or incomplete types. */
+        if (t2->Tsize || (!t1->Tsize && !tisvla(t1) &&
+            (tisvla(t2) || (t2->Tflag & TF_VLA_STAR))))
+            t1 = t2;
+        if (t1->Tsubt == t) return t1;
+        if (tisvla(t1)) {
+            TYPE *v = newvlatype_v11(t1->Tflag, t);
+            if (vlainfoadd_v12(v, vlaboundexpr_v11(t1),
+                              vlaboundsym_v11(t1),
+                              vlaboundcaptured_v12(t1)) != 0)
+                jerr("Out of memory for composite VLA type");
+            return v;
+        }
+        return findctype(TS_ARRAY, t1->Tflag, t1->Tsize, t);
 
 	case TS_PTR:		/* For pointer, subtypes must be compatible */
 	    if ((t = tcomposite(t1->Tsubt, t2->Tsubt)) != NULL)
