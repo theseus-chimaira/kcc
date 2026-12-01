@@ -385,6 +385,21 @@ static int paramok;     /* True if OK to parse parameter list for a function
 static int inproto;     /* True when parsing a function prototype list.
                         ** This is bumped to indicate level.
                         */
+/* References in a definition's declarator (including VLA bounds) occur
+** before curfn is installed. Discard these observations for declarations
+** that turn out not to be function definitions. */
+static int inline_declarator_ref_v66m;
+
+void
+inline_internal_ref_v66m(SYMBOL *s)
+{
+    if (cstdmode < CSTD_C99 || (s->Sclass != SC_INTDEF &&
+        s->Sclass != SC_INTREF && s->Sclass != SC_INLINK)) return;
+    if (!curfn) inline_declarator_ref_v66m = 1;
+    else if (ISO_INLINE_CANDIDATE_V66M(curfn))
+        curfn->Sflags |= SF_INLINE_INTERNAL_V66M;
+}
+
 
 static NODE *statdecls, /* Pointer to list of static decls within current fn */
         *stattail;      /* Pointer to tail of statdecls list */
@@ -478,6 +493,7 @@ extdef (void)
         return NULL;
         }
 
+    inline_declarator_ref_v66m = 0;
     pbase(&base);               /* Parse base (storage class & type) */
 
     if (token == T_SCOLON)      /* Only got a type (struct)? */
@@ -569,6 +585,23 @@ tntdef(void)
         s = symbol;             /* start scanning global sym list */
     while ((s = s->Snext) != NULL)
         {
+        /* Only the complete set of file-scope declarations determines
+        ** whether an external-linkage inline body supplies a definition. */
+        if (cstdmode >= CSTD_C99 && (s->Sflags & SF_INLINE) &&
+            (s->Sclass == SC_EXTDEF || s->Sclass == SC_EXTREF ||
+             s->Sclass == SC_XEXTREF) && s->Stype &&
+            s->Stype->Tspec == TS_FUNCT) {
+            if (s->Sclass != SC_EXTDEF)
+                error("Inline function %S has no definition in this translation unit", s);
+            else if (ISO_INLINE_CANDIDATE_V66M(s)) {
+                if (s->Sflags & SF_INLINE_STATIC_V66M)
+                    error("Inline-only function %S defines a modifiable static object", s);
+                if (s->Sflags & SF_INLINE_INTERNAL_V66M)
+                    error("Inline-only function %S references an internal-linkage identifier", s);
+                s->Sclass = SC_EXTREF;
+                s->Sflags |= SF_INLINE_ONLY_V66M;
+            }
+        }
         switch (s->Sclass)
             {
             default:
@@ -2194,6 +2227,18 @@ oldparamdata_v61w(SYMBOL **args)
     return head;
 }
 
+/* Record the declaration's own specifiers, not the accumulated inline
+** flag. A block-scope extern is not a file-scope declaration. */
+static void
+inline_decl_v66m(SYMBOL *s, SYMBOL *d, int baseclass, int def)
+{
+    if (cstdmode < CSTD_C99 || (!def && lsymhead) ||
+        (s->Sclass != SC_EXTDEF && s->Sclass != SC_EXTREF &&
+         s->Sclass != SC_XEXTREF)) return;
+    if (baseclass != SC_UNDEF || !(d->Sflags & SF_INLINE))
+        s->Sflags |= SF_INLINE_NONPLAIN_V66M;
+}
+
 static NODE *
 funcdef(SYMBOL *b, SYMBOL *d, SYMBOL *syment)
 /* Base, contains parsed <decl-specs>, 
@@ -2229,6 +2274,9 @@ funcdef(SYMBOL *b, SYMBOL *d, SYMBOL *syment)
     if (!b->Stype)
         d->Sflags |= SF_DEFAULTINT_V65U;
     curfn = syment = funchk(1, b->Sclass, d, syment);   /* Do funct decl */
+    if (inline_declarator_ref_v66m && cstdmode >= CSTD_C99 &&
+        ISO_INLINE_CANDIDATE_V66M(curfn))
+        curfn->Sflags |= SF_INLINE_INTERNAL_V66M;
                                 /* which may update symbol and may also */
                                 /* do old-style <decl-list> parse! */
 
@@ -2504,6 +2552,7 @@ funchk(int def, int baseclass, SYMBOL *d, SYMBOL *s)
         s->Sclass = d->Sclass;          /* Copy the parsed class */
         s->Stype = d->Stype;            /* and the type specification */
         s->Sflags |= d->Sflags & (SF_NORETURN | SF_NOINLINE | SF_INLINE | SF_NOINSTR_V66F);
+        inline_decl_v66m(s, d, baseclass, def);
         if (blockstatic)
             s->Sflags |= SF_BLOCKSTATIC_V65U;
         s->Sflags |= d->Sflags & SF_EXIT_BIND_V65V;
@@ -2646,6 +2695,7 @@ funchk(int def, int baseclass, SYMBOL *d, SYMBOL *s)
     if (s->Sclass != SC_EXTDEF && s->Sclass != SC_INTDEF
       && !(s->Sclass == SC_XEXTREF && !def && lsymhead))
         s->Sclass = d->Sclass;  /* Force the storage class */
+    inline_decl_v66m(s, d, baseclass, def);
     return s;
 }
 
@@ -2745,6 +2795,8 @@ pdecllist(void)
     while (token != T_LBRACE && token != T_EOF) /* type-decl-list */
         {
         pbase(&argbase);        /* Parse storage class and type specifier */
+        if (cstdmode >= CSTD_C99 && (argbase.Sflags & SF_INLINE))
+            error("inline specifier requires a function declaration");
         copysym(&stemp, &argbase);
         switch (stemp.Sclass)           /* Check storage class */
             {
@@ -4372,6 +4424,8 @@ sdeclaration(SYMBOL *tag, SYMBOL *prevsmem, INT *offset, int *boffset,
     int ts;
 
     pbase(&base);               /* Parse base storage-class and type */
+    if (cstdmode >= CSTD_C99 && (base.Sflags & SF_INLINE))
+        error("inline specifier requires a function declaration");
     if (base.Stype == NULL)
         {
         error("No type-specifier for struct member, assuming int");
@@ -5151,6 +5205,8 @@ paramlist(struct protostate
         }
 
     pbase(&(ps->decl));                 /* First get <decl-specs> */
+    if (cstdmode >= CSTD_C99 && (ps->decl.Sflags & SF_INLINE))
+        error("inline specifier requires a function declaration");
     if (ps->decl.Sflags & (SF_ALIGN1 | SF_ALIGN2 | SF_ALIGN4))
         error("_Alignas not allowed on parameter declaration");
     switch (ps->decl.Sclass)
@@ -5508,6 +5564,9 @@ dodecl(int baseclass, SYMBOL *d, SYMBOL *s)
             }
         }
 
+    if (cstdmode >= CSTD_C99 && (d->Sflags & SF_INLINE))
+        error("inline specifier requires a function declaration");
+
     /* Real variable or typedef, do things depending on class */
     switch (d->Sclass)
         {
@@ -5781,6 +5840,13 @@ dodecl(int baseclass, SYMBOL *d, SYMBOL *s)
         vlamarkfn_v11();
         vlabindtype_v11(s->Stype);
         vla_declregion_v12();
+    }
+
+    if (cstdmode >= CSTD_C99 && curfn &&
+        ISO_INLINE_CANDIDATE_V66M(curfn) && s->Sclass == SC_ISTATIC) {
+        TYPE *t = s->Stype;
+        while (t->Tspec == TS_ARRAY) t = t->Tsubt;
+        if (!tisconst(t)) curfn->Sflags |= SF_INLINE_STATIC_V66M;
     }
 
     /* Parse initializer.
@@ -7075,6 +7141,8 @@ typename(void)
     SYMBOL s, *t;
 
     pbase(&s);                  /* Parse base */
+    if (cstdmode >= CSTD_C99 && (s.Sflags & SF_INLINE))
+        error("inline specifier requires a function declaration");
     if (s.Sclass != SC_UNDEF)
         {
         error("Storage class not allowed for type-name");

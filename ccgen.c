@@ -199,7 +199,7 @@ gccabi_arg_prologue(void)
 ** Native KGEN output remains unchanged until its own file-service spool
 ** integration is available; it must not gain an implicit hosted tmpfile.
 */
-#if HOST_UNIX
+#if KCC_INLINE_SPOOL_V66M
 struct inline_ref_v32 {
     struct inline_ref_v32 *next;
     SYMBOL *symbol;
@@ -233,7 +233,8 @@ kcc_inline_ref_v32(SYMBOL *s)
     struct inline_ref_v32 *ref;
 
     if (s == NULL || (s->Sclass != SC_INTDEF && s->Sclass != SC_INTREF
-      && s->Sclass != SC_EXTREF && s->Sclass != SC_XEXTREF))
+      && s->Sclass != SC_EXTREF && s->Sclass != SC_XEXTREF
+      && s->Sclass != SC_EXTDEF))
         return;
 
     if (inline_active_v32 == NULL) {
@@ -332,7 +333,10 @@ kcc_inline_finish_v32(void)
     do {
         progress = 0;
         for (rec = inline_head_v32; rec; rec = rec->next) {
-            if (rec->live || !(rec->symbol->Sflags & SF_ASMREF))
+            if (rec->live ||
+                (rec->symbol->Sflags & SF_INLINE_ONLY_V66M) ||
+                (rec->symbol->Sclass != SC_EXTDEF &&
+                 !(rec->symbol->Sflags & SF_ASMREF)))
                 continue;
             rec->live = 1;
             ++progress;
@@ -381,7 +385,7 @@ kcc_inline_finish_v32(void)
     inline_spool_v32 = NULL;
     inline_head_v32 = inline_tail_v32 = inline_active_v32 = NULL;
 }
-#endif /* HOST_UNIX */
+#endif /* KCC_INLINE_SPOOL_V66M */
 
 /* GENCODE - Generate code/data from parse-tree node
 */
@@ -395,14 +399,19 @@ gencode(NODE *n)
 		break;
 	    case N_FUNCTION:
 		if (!nerrors) {
-#if HOST_UNIX
-		    SYMBOL *s = n->Nleft->Nleft->Nid;
-		    int deferred = (s->Sclass == SC_INTDEF
-		        && (s->Sflags & SF_INLINE))
-		        ? kcc_inline_begin_v32(s) : 0;
+#if KCC_INLINE_SPOOL_V66M
+            SYMBOL *s = n->Nleft->Nleft->Nid;
+            int deferred = ((HOST_UNIX && s->Sclass == SC_INTDEF &&
+                             (s->Sflags & SF_INLINE)) ||
+                            (cstdmode >= CSTD_C99 && ISO_INLINE_CANDIDATE_V66M(s)))
+                ? kcc_inline_begin_v32(s) : 0;
+#elif !KCC_PHASE_GEN
+            if (cstdmode >= CSTD_C99 &&
+                ISO_INLINE_CANDIDATE_V66M(n->Nleft->Nleft->Nid))
+                error("ISO inline requires the KPARSE/KGEN pipeline on native KCC");
 #endif
-		    genfunct(n);
-#if HOST_UNIX
+            if (!nerrors) genfunct(n);
+#if KCC_INLINE_SPOOL_V66M
 		    if (deferred)
 		        kcc_inline_end_v32();
 #endif

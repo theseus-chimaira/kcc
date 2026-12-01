@@ -81,6 +81,12 @@ symid_raw(SYMBOL *s)
     return nsymmap;
 }
 
+/* Only mark symbols used by generated records, not the global trailer.
+** KOPT releases per-definition symbols, so carry the persistent marks
+** in that trailer. This is needed when parsed inline bodies are omitted. */
+static int kp_inline_refs_v66m;
+extern int kir_has_inline_v66m(void);
+
 static unsigned int
 emit_symbol(SYMBOL *s)
 {
@@ -89,6 +95,9 @@ emit_symbol(SYMBOL *s)
 
     if (s == NULL)
         return 0;
+    if (kp_inline_refs_v66m && (s->Sclass == SC_EXTREF ||
+        s->Sclass == SC_XEXTREF || s->Sclass == SC_EXTDEF))
+        s->Sflags |= SF_ASMREF;
     id = symid_raw(s);
     if (s->Sclass == SC_ISTATIC && s->Ssym != NULL) {
         sid = emit_symbol(s->Ssym);
@@ -130,6 +139,7 @@ outinit(void)
     INT prefix[1];
     INT cf;
 
+    kp_inline_refs_v66m = kir_has_inline_v66m();
     h.target_cpu = (INT)tgcpu;
     h.target_arch = (INT)tgarch;
     h.target_flags = pack_target_flags();
@@ -167,6 +177,7 @@ outdone(int mainf)
     INT rec[1];
     unsigned int id;
 
+    kp_inline_refs_v66m = 0;
     for (s = symbol != NULL ? symbol->Snext : NULL; s != NULL; s = s->Snext) {
         id = emit_symbol(s);
         if (kpcode_write_symbol(out, id, s) != 0)

@@ -397,6 +397,16 @@ enum symbolspec {
 #define SF_NORETURN	0100000	/* Function is declared not to return */
 #define SF_NOINLINE	0200000	/* Function must not be inlined */
 #define SF_INLINE	0400000	/* Function was declared inline */
+/* ISO inline provenance, only on external function symbols. These bits
+** overlap tag/parameter/macro-only flags deliberately. */
+#define SF_INLINE_ONLY_V66M 04
+#define SF_INLINE_NONPLAIN_V66M 010
+#define SF_INLINE_STATIC_V66M 040000
+#define SF_INLINE_INTERNAL_V66M 0100
+#define ISO_INLINE_CANDIDATE_V66M(s) \
+    ((s)->Sclass == SC_EXTDEF && ((s)->Sflags & SF_INLINE) && \
+     !((s)->Sflags & SF_INLINE_NONPLAIN_V66M))
+
 #define SF_ALIGN1	040000000	/* C11 _Alignas(1): byte alignment request */
 #define SF_ALIGN2	01000000	/* GNU/C11 halfword alignment */
 #define SF_ALIGN4	02000000	/* GNU/C11 word alignment */

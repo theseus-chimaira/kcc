@@ -57,6 +57,16 @@
 #  define HOST_UNIX 0
 # endif
 #endif
+/* The integrated hosted compiler can defer assembly to a scratch file.
+** KGEN instead uses final KIR linkage, before producing KPCODE. */
+#if !KCC_PHASE_CPP && !KCC_PHASE_PARSE && !KCC_PHASE_GEN && !KCC_PHASE_OPT && \
+    (HOST_UNIX || (HOST_DAIMOS && !defined(__COMPILER_KCC__)))
+# define KCC_INLINE_SPOOL_V66M 1
+#else
+# define KCC_INLINE_SPOOL_V66M 0
+#endif
+
+
 #ifndef SYS_CSI
 # if HOST_DAIMOS
 #  define SYS_CSI 0

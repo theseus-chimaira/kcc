@@ -3665,6 +3665,10 @@ primary(void)
                 s = s->Ssym;
                 ++s->Srefs;    /* Real linkage identity owns the reference */
             }
+            if (cstdmode >= CSTD_C99) {
+                extern void inline_internal_ref_v66m(SYMBOL *);
+                inline_internal_ref_v66m(s);
+            }
 	    nextoken();		/* then flush token, set up next */
 	    switch (s->Sclass)
 		{

@@ -23,6 +23,12 @@ static SYMBOL **local_syms; static unsigned local_ns;
 ** for null; all other node addresses are stable until clear_graph(). */
 static NODE *last_nodes; static unsigned last_nn;
 static int last_mainf;
+/* IDs of definitions classified as inline-only by the final parser
+** trailer. Keep only the IDs, not graphs or another symbol table. */
+static unsigned *inline_ids_v66m;
+static unsigned inline_count_v66m, inline_cap_v66m;
+static int inline_protocol_v66m;
+
 static SYMBOL root_symbol;
 extern void kir_backend_root_v62c(SYMBOL *);
 extern void kir_backend_release_v62c(SYMBOL *);
@@ -176,15 +182,87 @@ ensuresym(unsigned id)
     return s;
 }
 
+static int
+read_preamble_v66m(FILE *fp)
+{
+    char m[KIR_MAGIC_BYTES]; INT v;
+    if (fread(m,1,KIR_MAGIC_BYTES,fp)!=KIR_MAGIC_BYTES || get36(fp,&v))
+        return -1;
+    if (!memcmp(m,KIR_MAGIC,KIR_MAGIC_BYTES) && v==KIR_VERSION) return 0;
+    if (!memcmp(m,KIR_INLINE_MAGIC_V66M,KIR_MAGIC_BYTES) &&
+        v==KIR_INLINE_VERSION_V66M) return 1;
+    return -1;
+}
+
 int
 kir_read_header(FILE *fp)
 {
-    char m[KIR_MAGIC_BYTES]; INT v;
     clear_module();
-    if (fread(m,1,KIR_MAGIC_BYTES,fp)!=KIR_MAGIC_BYTES || memcmp(m,KIR_MAGIC,KIR_MAGIC_BYTES)!=0) return -1;
-    if (get36(fp,&v)||v!=KIR_VERSION) return -1;
+    inline_protocol_v66m = read_preamble_v66m(fp);
+    if (inline_protocol_v66m < 0) return -1;
     memset(&root_symbol, 0, sizeof(root_symbol));
     kir_backend_root_v62c(&root_symbol);
+    return 0;
+}
+
+/* The parser already records final classes/flags at module end. Read
+** record boundaries without materializing graphs, then reopen the stream.
+** Native bootstrap inputs are read-only and need not support fseek. The
+** ordinary generation pass still fully validates every graph. */
+int
+kir_prepare_inline_v66m(FILE **fp, char *name)
+{
+    unsigned kind, n, i, id, cap, *ids;
+    int trailer = 0;
+    INT w[KIR_FIXED_WORDS], ignored;
+    if (kir_read_header(*fp)) return -1;
+    if (!inline_protocol_v66m) return 0;
+    for (;;) {
+        if (readhead(*fp, &kind, &n)) return -1;
+        if (kind == KIR_REC_GLOBAL) {
+            trailer = 1;
+            if (n != 12U + IDENTSIZE || readbody(*fp, w, n)) return -1;
+            if (w[1] != SC_EXTREF ||
+                (unpackint(w+2) & (SF_INLINE | SF_INLINE_ONLY_V66M)) !=
+                (SF_INLINE | SF_INLINE_ONLY_V66M)) continue;
+            if (w[0] <= 0 || (unsigned INT)w[0] >= KIR_LOCAL_ID_FLAG)
+                return -1;
+            id = (unsigned)w[0];
+            if (inline_count_v66m == inline_cap_v66m) {
+                cap = inline_cap_v66m ? inline_cap_v66m * 2U : 8U;
+                ids = (unsigned *)realloc(inline_ids_v66m,
+                                          cap * sizeof(*ids));
+                if (!ids) return -1;
+                inline_ids_v66m = ids;
+                inline_cap_v66m = cap;
+            }
+            inline_ids_v66m[inline_count_v66m++] = id;
+        } else if (kind == KIR_REC_MODULE_END) {
+            if (n != 1 || get36(*fp, &ignored)) return -1;
+            break;
+        } else {
+            if (trailer) return -1; /* No graph after final declarations. */
+            for (i = 0; i < n; ++i)
+                if (get36(*fp, &ignored)) return -1;
+        }
+    }
+    if (fclose(*fp) == EOF) { *fp = NULL; return -1; }
+    *fp = fopen(name, "rb");
+    return !*fp || read_preamble_v66m(*fp) != 1 ? -1 : 0;
+}
+
+int
+kir_has_inline_v66m(void)
+{
+    return inline_count_v66m != 0;
+}
+
+static int
+kir_omit_inline_v66m(unsigned id)
+{
+    unsigned i;
+    for (i = 0; i < inline_count_v66m; ++i)
+        if (inline_ids_v66m[i] == id) return 1;
     return 0;
 }
 
@@ -251,7 +329,7 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
         id=(unsigned)w[j++]; if(id==0) goto bad;
         s=ensuresym(id); if(!s) goto bad;
         sr[i].sym=s;
-        s->Sreg=(char)w[j++]; s->Sclass=(char)w[j++]; s->Sflags=unpackint(&w[j]); j+=KIR_INT_CHUNKS;
+        s->Sreg=(char)w[j++]; s->Sclass=(char)w[j++]; s->Sflags=unpackint(&w[j]) | (s->Sflags & SF_ASMREF); j+=KIR_INT_CHUNKS;
         for(k=0;k<IDENTSIZE;++k) s->Sname[k]=(char)w[j++]; s->Sname[IDENTSIZE-1]='\0';
         sr[i].valkind=(char)w[j++];
         sr[i].val=sr[i].valkind?w[j]:unpackint(&w[j]); j+=KIR_INT_CHUNKS;
@@ -445,8 +523,14 @@ kir_read_next(FILE *fp, int *kindp, NODE **root)
     for (;;) {
         if(readrec(fp,&kind,w,&n)) return -1;
         if (kind == KIR_REC_EXTDEF) {
+            unsigned fnid;
+            if (n != KIR_EXT_WORDS) return -1;
+            fnid = (unsigned)w[KIR_EXT_CURFN];
             if (readgraph(fp, w, n, root, w))
                 return -1;
+            if (*root && (*root)->Nop == N_FUNCTION &&
+                kir_omit_inline_v66m(fnid))
+                *root = NULL;
             *kindp = KIR_REC_EXTDEF;
             return 0;
         }
@@ -454,7 +538,7 @@ kir_read_next(FILE *fp, int *kindp, NODE **root)
             if(n != 12U + IDENTSIZE) return -1;
             j=0; id=(unsigned)w[j++];
             if(id==0 || ((unsigned INT)id & KIR_LOCAL_ID_FLAG)!=0 || (s=ensuresym(id))==NULL) return -1;
-            s->Sclass=(char)w[j++]; s->Sflags=unpackint(&w[j]); j+=KIR_INT_CHUNKS;
+            s->Sclass=(char)w[j++]; s->Sflags=unpackint(&w[j]) | (s->Sflags & SF_ASMREF); j+=KIR_INT_CHUNKS;
             s->Srefs += (int)unpackint(&w[j]); j+=KIR_INT_CHUNKS;
             s->Sinit=(char)w[j++]; s->Sused=(char)w[j++];
             for(i=0;i<IDENTSIZE;++i) s->Sname[i]=(char)w[j++];
@@ -503,6 +587,8 @@ clear_module(void)
     kir_backend_release_v62c(&root_symbol);
     for(i=1;i<=module_ns;++i) if(module_syms&&module_syms[i]) free(module_syms[i]);
     free(module_syms); module_syms=NULL; module_ns=module_cs=0;
+    free(inline_ids_v66m); inline_ids_v66m=NULL;
+    inline_count_v66m=inline_cap_v66m=0; inline_protocol_v66m=0;
     memset(&root_symbol,0,sizeof(root_symbol));
 
 }

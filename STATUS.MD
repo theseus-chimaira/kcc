@@ -1,3 +1,28 @@
+## v66m ISO C99 inline linkage (2026-12-01)
+
+Explicit C99/GNU99 modes track every file-scope declaration; at module
+end only bodies declared exclusively inline without extern are inline
+only. Always call the external definition; no new inlining optimizer.
+Defer constraints on modifiable local statics and internal references
+(including unevaluated expressions and parameter bounds), because late
+external declarations can make the body an external definition. Keep
+hosted assembly spool for the integrated compiler and hosted KCC1.
+Native KPARSE writes inline-aware KIRX (version 10); KGEN scans final
+linkage then reopens the input, omits inline-only bodies and transports
+actual emitted reference marks to KOPT. Legacy KIR9 remains single pass.
+88 new KCC cells; guard 706/706, policy 282/282 with 673 rejected
+controls, phase identity 92/92. Cross multi-unit 22/22, hosted phase
+multi-unit 24/24 plus six single-unit executions and real missing/
+duplicate provider link failures. Inventory and ownership clean.
+Native KCC/KCPP 35895 words, KPARSE 63856 (+377), KGEN 61063 (+275),
+KOPT 29909 (+28), all DXRs validate; 15 existing warnings. Size target
+not a gate for this increment. Native guest execution/peak RAM not
+verified. Optional native direct KCC1 diagnoses pending ISO inline
+bodies rather than emitting them incorrectly; deployed split pipeline
+is the supported native implementation. Empty inline tag declaration
+diagnostic gap remains. 73 staged files match tested private prefix;
+no shared install or full sweep. See freestanding C99 roadmap.
+
 ## v66l C99 qualified/static array parameters (2026-12-01)
 
 Adjust bracket const/volatile qualifiers onto the parameter pointer;

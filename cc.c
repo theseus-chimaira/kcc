@@ -84,7 +84,7 @@ extern int kir_write_header(FILE *), kir_write_extdef(FILE *, NODE *),
     kir_write_module_end(FILE *, int);
 #endif
 #if KCC_PHASE_GEN
-extern int kir_read_header(FILE *), kir_read_next(FILE *, int *, NODE **),
+extern int kir_prepare_inline_v66m(FILE **, char *), kir_read_next(FILE *, int *, NODE **),
     kir_read_mainflag(void);
 extern void kir_free_graph(NODE *), kir_free_module(void);
 #define KIR_REC_EXTDEF 1
@@ -94,7 +94,7 @@ extern void syminit(void), ppinit(void), lexinit(void), initpar(void),
 	outinit(void), outdone(int),
 	ppdefine(int, char **, int, char **), passthru(FILE *),
 	gencode(NODE *);
-#if HOST_UNIX && !KCC_PHASE_CPP
+#if KCC_INLINE_SPOOL_V66M
 extern void kcc_inline_finish_v32(void);
 #endif
 #if KCC_PHASE_CPP
@@ -1596,17 +1596,18 @@ module_loop:
     NODE *n;
     int kind;
 
-    if (kir_read_header(in) != 0)
+    if (kir_prepare_inline_v66m(&in, inpfname) != 0)
 	{
-	jerr("Invalid KIR9 input stream");
-	fclose(in);
+	jerr("Invalid KIR input stream");
+        kir_free_module();
+	if (in) fclose(in);
 	fclose(out);
 	return asmdflg;
 	}
     outinit();
     for (;;) {
 	if (kir_read_next(in, &kind, &n) != 0) {
-	    jerr("Invalid or truncated KIR9 input stream");
+	    jerr("Invalid or truncated KIR input stream");
 	    break;
 	}
 	if (kind == KIR_REC_EXTDEF) {
@@ -1621,9 +1622,7 @@ module_loop:
 	}
 	if (kind == KIR_REC_MODULE_END) {
 	    mainflg = kir_read_mainflag();
-#if HOST_UNIX
-	    kcc_inline_finish_v32();
-#endif
+
 	    outdone(mainflg);
 	    break;
 	}
@@ -1738,7 +1737,7 @@ module_loop:
 		bindopt(n);
 	    if (kir_write_extdef(out, n) != 0)
 		{
-		jerr("Could not write KIR9 external definition");
+		jerr("Could not write KIR external definition");
 		break;
 		}
             /* Serialization ends the function's ownership of local
@@ -1762,7 +1761,7 @@ module_loop:
 	    {
 	    if (kir_write_tentative(out, n) != 0)
 		{
-		jerr("Could not write KIR9 tentative definition");
+		jerr("Could not write KIR tentative definition");
 		break;
 		}
 	    nodeinit();
@@ -1771,7 +1770,7 @@ module_loop:
 	mainflg = mainsymp();
 	if (kir_write_globals(out, symbol) != 0
 	  || kir_write_module_end(out, mainflg) != 0)
-	    jerr("Could not finish KIR9 module");
+	    jerr("Could not finish KIR module");
 	if (fclose(out) == EOF)
 	    jerr("Could not flush KIR9 output");
 #if HOST_DAIMOS
@@ -1858,7 +1857,7 @@ module_loop:
 		break;
 	    }
 
-#if HOST_UNIX
+#if KCC_INLINE_SPOOL_V66M
 	kcc_inline_finish_v32();
 #endif
         {

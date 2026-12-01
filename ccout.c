@@ -51,7 +51,7 @@ outnl(void)
 #include <string.h>
 #include <stdlib.h>	/* calloc () */
 
-#if HOST_UNIX
+#if KCC_INLINE_SPOOL_V66M
 extern void kcc_inline_ref_v32(SYMBOL *);
 #endif
 
@@ -128,7 +128,7 @@ extern char mainname[];
 int	    _word_cnt;		/* KAR-2/91, function wd cnt stat */
 static int whichseg;	/* 1 = code, -1 = data, 0 = unknown */
 
-#if HOST_UNIX
+#if KCC_INLINE_SPOOL_V66M
 /* Section state belongs to the active assembler output stream. */
 int
 kcc_inline_segment_v32(void)
@@ -617,6 +617,14 @@ outdecl (void)
 {
     SYMBOL *s, *decl;
     int generated;
+#if !HOST_UNIX
+    int actual_refs = 0;
+    for (s = symbol->Snext; s != NULL; s = s->Snext)
+        if (s->Sclass == SC_EXTREF && (s->Sflags & SF_INLINE_ONLY_V66M)) {
+            actual_refs = 1;
+            break;
+        }
+#endif
 
     /* Backend runtime names are separate from parser scope. Merge their
     ** references into an explicit external declaration/definition, if any,
@@ -664,6 +672,7 @@ outdecl (void)
 		    continue;
 #endif
 #if !HOST_UNIX
+                if (actual_refs && !(s->Sflags & SF_ASMREF)) continue;
 		/* Native legacy output has no emitted-reference tracking.
 		** Suppress its provisional alloca builtin declaration.
 		** Host output above instead keeps actual relocations, such
@@ -3655,7 +3664,7 @@ outmidef (SYMBOL *s)
 void
 outmiref (SYMBOL *s)
     {
-#if HOST_UNIX
+#if KCC_INLINE_SPOOL_V66M
     kcc_inline_ref_v32(s);
 #endif
     /* A GNU builtin has its own parser symbol, independent of a local

@@ -7,6 +7,10 @@
 #define KIR_MAGIC "KIR9"
 #define KIR_MAGIC_BYTES 4
 #define KIR_VERSION 9 /* Function instrumentation eligibility */
+/* Explicit ISO-inline dialects need final linkage before generation.
+** Distinct magic/version prevents an old KGEN from accepting the stream. */
+#define KIR_INLINE_MAGIC_V66M "KIRX"
+#define KIR_INLINE_VERSION_V66M 10
 #define KIR_INT_CHUNKS 4
 #define KIR_MAX_RECORD_WORDS 512
 /* Largest non-string record is the fixed symbol record. String payloads
@@ -61,6 +65,8 @@ int kir_write_globals(FILE *, SYMBOL *);
 int kir_write_module_end(FILE *, int);
 
 int kir_read_header(FILE *);
+int kir_prepare_inline_v66m(FILE **, char *);
+int kir_has_inline_v66m(void);
 int kir_read_next(FILE *, int *, NODE **);
 int kir_read_mainflag(void);
 void kir_free_graph(NODE *);

@@ -482,9 +482,11 @@ kir_write_header(FILE *fp)
     const char *p;
     freemodule();
     parser_labmax = labmax();
-    for (p = KIR_MAGIC; *p != '\0'; ++p)
+    for (p = cstdmode >= CSTD_C99 ? KIR_INLINE_MAGIC_V66M : KIR_MAGIC;
+         *p != '\0'; ++p)
         if (putc((unsigned char)*p, fp) == EOF) return -1;
-    return put36(fp, KIR_VERSION);
+    return put36(fp, cstdmode >= CSTD_C99 ?
+                 KIR_INLINE_VERSION_V66M : KIR_VERSION);
 }
 
 static int
