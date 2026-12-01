@@ -1,3 +1,20 @@
+## v66j C99 digraphs and macro argument/rescan repair (2026-12-01)
+
+Recognize all six digraph punctuators in C99/extension modes, retain
+spelling during macro substitution/stringization/pasting and normalize
+before returning cooked tokens. Explicit C89 mode unchanged. No token
+record or phase stream numbering change. Fix empty single-parameter
+macro invocation and rescan pasted names with the active macro in the
+hideset; remove obsolete preclassification. Three unchanged historical
+upstream digraph/paste sources now have 22 KCC cells each, plus a new
+22-cell strict C99 regression. Preprocessor/header guard 250/250,
+policy 282/282 with 673 rejected controls, phase gate 88/88, text -E
+round trip/dialect/three negative controls pass. All five DXRs validate;
+KCC/KCPP 35622 words (+142), KPARSE 63086, KGEN 60764, KOPT 29881
+unchanged. No BSS increase. Staged installation matches tested 73
+files. Shared prefix, full matrix and native peak RAM not verified.
+See pdp10-doc TOOLCHAIN/KCC-FREESTANDING-C99-20261201-V1.MD.
+
 ## v66i freestanding C99 header increment (2026-12-01)
 
 All seven mandatory freestanding headers are now present; correct

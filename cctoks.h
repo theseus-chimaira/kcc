@@ -314,6 +314,17 @@ tokdef(T_GNU_ALIGNOF2,"__alignof",TKTY_RWOP,RWF_KCC+14)
 
 tokdef(N_RETADDR,0,TKTY_PRIMARY,16) /* Current function return PC */
 
+/* PP-only digraph spellings. Append, never renumber serialized tokens.
+** Normalize only after macro expansion, so # and ## retain spelling. */
+#if !KCC_PHASE_CORELIKE && !KCC_PHASE_OPT
+tokdef(T_DGLBRACK,"<:",TKTY_NULL,0)
+tokdef(T_DGRBRACK,":>",TKTY_NULL,0)
+tokdef(T_DGLBRACE,"<%",TKTY_NULL,0)
+tokdef(T_DGRBRACE,"%>",TKTY_NULL,0)
+tokdef(T_DGSHARP,"%:",TKTY_NULL,0)
+tokdef(T_DGSHARP2,"%:%:",TKTY_NULL,0)
+#endif
+
 #ifndef TOKDEF_DEFINED		/* If doing enum defs, wrap up. */
 	NTOKDEFS		/* # of tokens defined */
 };

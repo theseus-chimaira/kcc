@@ -607,9 +607,9 @@ tlist_t mexpand(tlist_t, int), mexplim(tlist_t, int),
 	      mexpsym(SYMBOL *, int), msubst(struct macframe
 *, int);
 static
-void mpaste(tlist_t, int, int);
+void mpaste(tlist_t, int);
 static
-int     hspush(SYMBOL *, int), tkhide(PPTOK *, int),
+int     hspush(SYMBOL *, int),
 	      mishid(SYMBOL *, int);
 static
 int mdefinp(struct macframe
@@ -1272,10 +1272,14 @@ pass_line (int suppress)
 	    }
 	}
 
-    if (ch == '#')
-	{
-	nextch ();		/* Must move past it to set up... */
-	directive ();		/* Process directive! */
+    if (ch == '#' || ch == '%') {
+        nextrawpp();
+        if (rawpp != T_SHARP && rawpp != T_DGSHARP) {
+            if (!keepcmts) fputs(wspbuf, passfp);
+            fputs(tokstr[rawpp], passfp);
+            return;
+        }
+        directive ();		/* Process directive! */
 
 	while (inasm && nextpp() != T_EOF)	/* If in #asm, do hack */
 	    {
@@ -2015,7 +2019,28 @@ nextrawpp (void)
 
 
 	case '%':
-	    retchk('=', Q_MOD, Q_ASMOD)	/* % and %= */
+            switch (nextch()) {
+            case '=': rawpp = Q_ASMOD; nextch(); break;
+            case '>':
+                if (!CSTD_HAS(CSTD_C99)) { rawpp = Q_MOD; break; }
+                rawpp = T_DGRBRACE; nextch(); break;
+            case ':':
+                if (!CSTD_HAS(CSTD_C99)) { rawpp = Q_MOD; break; }
+                rawpp = T_DGSHARP;
+                if (nextch() == '%') {
+                    if (nextch() == ':') {
+                        rawpp = T_DGSHARP2;
+                        nextch();
+                    } else {
+                        /* %:% not followed by colon: retain the third
+                        ** character as the start of the next token. */
+                        if (ch != EOF) pushch(ch);
+                        pushstr("%");
+                    }
+                }
+                break;
+            default: rawpp = Q_MOD; break;
+            }
 	    retflag = 1;
 	    break;
 
@@ -2150,6 +2175,13 @@ nextrawpp (void)
 		    break;
 
 
+                case ':':
+                case '%':
+                    if (!CSTD_HAS(CSTD_C99)) {
+                        rawpp = Q_LESS; retflag = 1;
+                    } else
+                        rawpp = ch == ':' ? T_DGLBRACK : T_DGLBRACE;
+                    break;
 		case '<':
 		    retchk('=', Q_LSHFT, Q_ASLSH)	/* << and <<= */
 		    retflag = 1;
@@ -2175,7 +2207,10 @@ nextrawpp (void)
 
 
 	case ':':
-	    rawpp = T_COLON;
+            if (CSTD_HAS(CSTD_C99)) {
+                retchk('>', T_COLON, T_DGRBRACK)
+                retflag = 1;
+            } else rawpp = T_COLON;
 	    break;
 
 
@@ -2723,12 +2758,27 @@ ppcreserve(size_t need)
 **	that list are "cooked" and no longer subject to macro expansion.
 **	Returns curpp after setting all current stuff.
 */
+static int
+pp_canonical_v66j(int t)
+{
+    switch (t) {
+    case T_DGLBRACK: return T_LBRACK;
+    case T_DGRBRACK: return T_RBRACK;
+    case T_DGLBRACE: return T_LBRACE;
+    case T_DGRBRACE: return T_RBRACE;
+    case T_DGSHARP: return T_SHARP;
+    case T_DGSHARP2: return T_SHARP2;
+    default: return t;
+    }
+}
+
 int
 nextpp (void)
 {
     if ((curptr = curtl.tl_head) != NULL)	/* If using token list, */
 	{
-	curpp = curptr->pt_typ;		/* consume first token on it */
+	curpp = curptr->pt_typ; /* consume first token */
+        if (curpp >= T_DGLBRACK) curpp = pp_canonical_v66j(curpp);
 	curval = curptr->pt_val;
 	if (tlpskip(curtl) == NULL)
 	    {
@@ -2745,7 +2795,7 @@ nextpp (void)
     ppcreset();				/* Free all token string storage */
     if (nextrawpp() == T_EOL)		/* At EOL must start directive scan */
 	{
-	while (tskiplwsp()==T_SHARP)	/* Get 1st non-wsp token */
+	while (tskiplwsp()==T_SHARP || rawpp==T_DGSHARP)	/* Get 1st non-wsp token */
 	    {
 	    directive();		/* Handle directive! */
 	    if (curtl.tl_head)		/* If it set up a cooked list, */
@@ -2753,7 +2803,9 @@ nextpp (void)
 	    }
 	}
     curval = rawval;
-    return ((curpp = rawpp) != T_IDENT) ? curpp : findident();
+    curpp = rawpp;
+    if (curpp >= T_DGLBRACK) curpp = pp_canonical_v66j(curpp);
+    return curpp != T_IDENT ? curpp : findident();
 }
 
 /* Attribute arguments are raw preprocessor tokens, not C references.
@@ -3617,8 +3669,10 @@ margs(tlist_t * tabptr, int maxsto, int nexpected, int variadic)
     case T_RPAREN:	/* Close paren counted for balancing */
 	if (--plev > 0)
 	    break;	/* Just add to arg */
-	if (nargs == 0 && tl.tl_head == NULL)	/* No args at all? */
-	    return 0;	/* None read... */
+        /* In C99 F() is one empty argument if F declares a parameter;
+        ** a macro with no parameters still receives zero arguments. */
+        if (nargs == 0 && tl.tl_head == NULL && nexpected <= 0)
+            return 0;
 		/* Arg (and all args) done, drop thru to store current arg */
 
     /* FALLTHROUGH */
@@ -3640,6 +3694,7 @@ margs(tlist_t * tabptr, int maxsto, int nexpected, int variadic)
 	    }
 	if (plev <= 0) continue;	/* Check for done */
 	tlzinit(tl);		/* Start a new arg */
+        prevlast = NULL;
 	continue;		/* Get next token */
 
     case T_LPAREN:	/* Open paren counted for balancing */
@@ -3967,7 +4022,7 @@ continue;
     /* All tokens present in list, now do concatenation if needed */
     if (ncats)
 	{
-	mpaste(tl, hs, ncats);
+	mpaste(tl, ncats);
 
 	/* Placemarker preprocessing tokens disappear after ## processing. */
 	prev = NULL;
@@ -3993,7 +4048,7 @@ continue;
 
 static
 void
-mpaste(tlist_t tl, int hs, int ncats)
+mpaste(tlist_t tl, int ncats)
 {
     register PPTOK *p, *lastp = NULL;
     tlist_t nl;
@@ -4052,8 +4107,9 @@ mpaste(tlist_t tl, int hs, int ncats)
 	    {
 	    *lastp = *(nl.tl_head);	/* Yes, hurray!  Shove it onto list */
 	    lastp->pt_nxt = tokp2n(p);	/* Skip over junked tokens */
-	    /* Now decide how to (or whether to) "hide" this, if T_IDENT */
-	    tkhide(lastp, hs);
+            /* A newly pasted identifier is rescanned with the FULL
+            ** hideset, including the replacing macro.  Preclassifying
+            ** it here omits that macro and can recursively invoke it. */
 	    }
 
 	if (ncats <= 0)
@@ -4077,26 +4133,6 @@ hspush(struct symbol * sym, int hs)
 else
     hidemacs[hs] = sym;		/* Remember ptr to macro sym */
 return hs+1;
-}
-
-/* TKHIDE(p, hs) - hide given token, if applicable
-**	Returns resulting IS_ code.
-*/
-static
-int
-tkhide(struct pptok * p, int hs)
-{
-    SYMBOL *sym;
-
-    if (p->pt_typ == T_IDENT)
-	{
-	if ((sym = findmacsym(p->pt_val.cp)) == 0)
-	    return p->pt_is = IS_MNOT;	/* Known not to be macro */
-else if (mishid(sym, hs))
-    return p->pt_is = IS_MHID;	/* Is hidden macro */
-return p->pt_is = IS_MEXP;	/* Is expandable macro */
-    }
-return IS_UNK;
 }
 
 /* MISHID(sym, hs) - Return TRUE if macro symbol is being hidden
@@ -4680,6 +4716,7 @@ break;
 	    mf->mf_len += strlen(rawval.cp) + 1;
 	break;		/* Add token */
 
+    case T_DGSHARP:
     case T_SHARP:
 	/* Only function-like replacement lists use # as stringizing.
 	** In an object-like macro it is an ordinary preprocessing token,
@@ -4709,6 +4746,7 @@ break;
 	mf->mf_len += 2;
 	break;			/* Add to list and continue */
 
+    case T_DGSHARP2:
     case T_SHARP2:
 	    /* Ignore any preceding whitespace.
 	    ** Param preceding this op becomes inserted, not expanded!
@@ -5354,7 +5392,7 @@ flushcond(void)
     indirp = 0;			/* No longer hacking directive */
     do
 	{
-	if (tskipwsp() == T_SHARP)	/* Check start of line */
+	if (tskipwsp() == T_SHARP || rawpp == T_DGSHARP)	/* Check start of line */
 	    directive();		/* Handle directive! */
 else
     flushtoeol();
