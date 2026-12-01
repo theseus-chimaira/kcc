@@ -79,7 +79,7 @@ kpcode_write_record(FILE *fp, unsigned int kind, const INT *words,
 int
 kpcode_write_symbol(FILE *fp, unsigned int id, const SYMBOL *s)
 {
-    INT words[8 + ((IDENTSIZE + 3) / 4)];
+    INT words[9 + ((IDENTSIZE + 3) / 4)];
     unsigned int n, i, j;
     unsigned INT packed;
 
@@ -103,8 +103,11 @@ kpcode_write_symbol(FILE *fp, unsigned int id, const SYMBOL *s)
                 << (24 - 8*j);
         words[8 + i/4] = (INT)packed;
     }
-    return kpcode_write_record(fp, KPCODE_REC_SYMBOL, words,
-        8 + (n + 3)/4);
+    i = 8 + (n + 3)/4;
+    if (n == IDENTSIZE-1 && (s->Sclass == SC_INTREF ||
+        s->Sclass == SC_INTDEF || s->Sclass == SC_INLINK))
+        words[i++] = s->Smaplab;
+    return kpcode_write_record(fp, KPCODE_REC_SYMBOL, words, i);
 }
 
 int

@@ -3705,6 +3705,16 @@ outmiref (SYMBOL *s)
 	case SC_INTREF:
 	case SC_INTDEF:
 	case SC_INLINK:
+            if (GAS_DIALECT && longidents &&
+                strlen(s->Sname) == IDENTSIZE-1) {
+                /* '$$I' cannot be formed by prefixing a C identifier.
+                ** Unlike a truncated spelling, this ID is collision-free
+                ** within the module, including separate output phases. */
+                if (!s->Smaplab) efatal("Missing long internal symbol ID");
+                outstr("$$I");
+                outnum(s->Smaplab);
+                break;
+            }
 	    /* Internal linkage must not occupy a public assembler symbol.
 	    ** In long-identifier mode, the historical SIXBIT map is not
 	    ** otherwise emitted: prefix the complete name with '$', which

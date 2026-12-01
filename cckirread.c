@@ -28,6 +28,7 @@ static int last_mainf;
 static unsigned *inline_ids_v66m;
 static unsigned inline_count_v66m, inline_cap_v66m;
 static int inline_protocol_v66m;
+static int long_protocol_v66n;
 
 static SYMBOL root_symbol;
 extern void kir_backend_root_v62c(SYMBOL *);
@@ -188,10 +189,39 @@ read_preamble_v66m(FILE *fp)
     char m[KIR_MAGIC_BYTES]; INT v;
     if (fread(m,1,KIR_MAGIC_BYTES,fp)!=KIR_MAGIC_BYTES || get36(fp,&v))
         return -1;
+    long_protocol_v66n = 0;
     if (!memcmp(m,KIR_MAGIC,KIR_MAGIC_BYTES) && v==KIR_VERSION) return 0;
     if (!memcmp(m,KIR_INLINE_MAGIC_V66M,KIR_MAGIC_BYTES) &&
         v==KIR_INLINE_VERSION_V66M) return 1;
+    long_protocol_v66n = 1;
+    if (!memcmp(m,KIR_LONG_MAGIC_V66N,KIR_MAGIC_BYTES) &&
+        v==KIR_LONG_VERSION_V66N) return 0;
+    if (!memcmp(m,KIR_LONG_INLINE_MAGIC_V66N,KIR_MAGIC_BYTES) &&
+        v==KIR_LONG_INLINE_VERSION_V66N) return 1;
     return -1;
+}
+
+/* Short records retain their historical width. Extended records are
+** legal only in the new protocol. Verify the size before reading fields. */
+static int
+kir_name_size_v66n(unsigned n, unsigned fixed)
+{
+    if (n == fixed + KIR_SHORT_NAME_V66N) return KIR_SHORT_NAME_V66N;
+    if (long_protocol_v66n && n == fixed + IDENTSIZE) return IDENTSIZE;
+    return 0;
+}
+
+static int
+kir_read_name_v66n(SYMBOL *s, const INT *w, unsigned width)
+{
+    unsigned i;
+    /* Old writers may leave padding beyond the first NUL. Ignore it,
+    ** but never convert an unterminated record into a different name. */
+    for (i = 0; i < width && w[i]; ++i)
+        s->Sname[i] = (char)w[i];
+    if (i == width) return -1;
+    while (i < IDENTSIZE) s->Sname[i++] = '\0';
+    return 0;
 }
 
 int
@@ -221,7 +251,7 @@ kir_prepare_inline_v66m(FILE **fp, char *name)
         if (readhead(*fp, &kind, &n)) return -1;
         if (kind == KIR_REC_GLOBAL) {
             trailer = 1;
-            if (n != 12U + IDENTSIZE || readbody(*fp, w, n)) return -1;
+            if (!kir_name_size_v66n(n,12U) || readbody(*fp, w, n)) return -1;
             if (w[1] != SC_EXTREF ||
                 (unpackint(w+2) & (SF_INLINE | SF_INLINE_ONLY_V66M)) !=
                 (SF_INLINE | SF_INLINE_ONLY_V66M)) continue;
@@ -324,13 +354,15 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
         }
 
     }
-    for(i=0;i<ns;++i){ unsigned id,j=0,k; SYMBOL*s; INT refs;
-        if(readrec(fp,&kind,w,&n)||kind!=KIR_REC_SYMBOL||n<54) goto bad;
+    for(i=0;i<ns;++i){ unsigned id,j=0,width; SYMBOL*s; INT refs;
+        if(readrec(fp,&kind,w,&n)||kind!=KIR_REC_SYMBOL||
+            !(width=kir_name_size_v66n(n,22U))) goto bad;
         id=(unsigned)w[j++]; if(id==0) goto bad;
         s=ensuresym(id); if(!s) goto bad;
         sr[i].sym=s;
         s->Sreg=(char)w[j++]; s->Sclass=(char)w[j++]; s->Sflags=unpackint(&w[j]) | (s->Sflags & SF_ASMREF); j+=KIR_INT_CHUNKS;
-        for(k=0;k<IDENTSIZE;++k) s->Sname[k]=(char)w[j++]; s->Sname[IDENTSIZE-1]='\0';
+        if (kir_read_name_v66n(s,w+j,width)) goto bad;
+        j+=width;
         sr[i].valkind=(char)w[j++];
         sr[i].val=sr[i].valkind?w[j]:unpackint(&w[j]); j+=KIR_INT_CHUNKS;
         sr[i].type=(unsigned)w[j++]; sr[i].next=(unsigned)w[j++]; sr[i].tagkind=(char)w[j++]; sr[i].tag=(unsigned)w[j++];
@@ -519,7 +551,7 @@ bad:
 int
 kir_read_next(FILE *fp, int *kindp, NODE **root)
 {
-    unsigned kind,n,i,j,id; INT w[KIR_FIXED_WORDS]; SYMBOL *s;
+    unsigned kind,n,width,j,id; INT w[KIR_FIXED_WORDS]; SYMBOL *s;
     for (;;) {
         if(readrec(fp,&kind,w,&n)) return -1;
         if (kind == KIR_REC_EXTDEF) {
@@ -535,14 +567,13 @@ kir_read_next(FILE *fp, int *kindp, NODE **root)
             return 0;
         }
         if(kind==KIR_REC_GLOBAL){
-            if(n != 12U + IDENTSIZE) return -1;
+            if(!(width=kir_name_size_v66n(n,12U))) return -1;
             j=0; id=(unsigned)w[j++];
             if(id==0 || ((unsigned INT)id & KIR_LOCAL_ID_FLAG)!=0 || (s=ensuresym(id))==NULL) return -1;
             s->Sclass=(char)w[j++]; s->Sflags=unpackint(&w[j]) | (s->Sflags & SF_ASMREF); j+=KIR_INT_CHUNKS;
             s->Srefs += (int)unpackint(&w[j]); j+=KIR_INT_CHUNKS;
             s->Sinit=(char)w[j++]; s->Sused=(char)w[j++];
-            for(i=0;i<IDENTSIZE;++i) s->Sname[i]=(char)w[j++];
-            s->Sname[IDENTSIZE-1]='\0';
+            if (kir_read_name_v66n(s,w+j,width)) return -1;
             if (s->Sprev == NULL && root_symbol.Snext != s) {
                 SYMBOL *tail=&root_symbol;
                 while(tail->Snext!=NULL) tail=tail->Snext;
@@ -588,7 +619,7 @@ clear_module(void)
     for(i=1;i<=module_ns;++i) if(module_syms&&module_syms[i]) free(module_syms[i]);
     free(module_syms); module_syms=NULL; module_ns=module_cs=0;
     free(inline_ids_v66m); inline_ids_v66m=NULL;
-    inline_count_v66m=inline_cap_v66m=0; inline_protocol_v66m=0;
+    inline_count_v66m=inline_cap_v66m=0; inline_protocol_v66m=0; long_protocol_v66n=0;
     memset(&root_symbol,0,sizeof(root_symbol));
 
 }

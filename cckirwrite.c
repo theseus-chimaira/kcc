@@ -334,11 +334,12 @@ writetype(FILE *fp, struct kir_wgraph *g, unsigned id, TYPE *t)
 static int
 writesym(FILE *fp, struct kir_wgraph *g, unsigned id, SYMBOL *s)
 {
-    INT w[68]; unsigned n = 0, i, gid;
+    INT w[KIR_FIXED_WORDS]; unsigned n = 0, i, gid, namesize;
     INT refs;
     w[n++] = id; w[n++] = s->Sreg; w[n++] = s->Sclass;
     packint(&w[n], s->Sflags); n += KIR_INT_CHUNKS;
-    for (i = 0; i < IDENTSIZE; ++i) w[n++] = (unsigned char)s->Sname[i];
+    namesize = strlen(s->Sname) < KIR_SHORT_NAME_V66N ? KIR_SHORT_NAME_V66N : IDENTSIZE;
+    for (i = 0; i < namesize; ++i) w[n++] = (unsigned char)s->Sname[i];
     if (s->Sclass == SC_ISTATIC) {
         w[n++] = 1;
         w[n++] = symid(g, s->Ssym); w[n++] = 0; w[n++] = 0; w[n++] = 0;
@@ -482,11 +483,11 @@ kir_write_header(FILE *fp)
     const char *p;
     freemodule();
     parser_labmax = labmax();
-    for (p = cstdmode >= CSTD_C99 ? KIR_INLINE_MAGIC_V66M : KIR_MAGIC;
+    for (p = cstdmode >= CSTD_C99 ? KIR_LONG_INLINE_MAGIC_V66N : KIR_LONG_MAGIC_V66N;
          *p != '\0'; ++p)
         if (putc((unsigned char)*p, fp) == EOF) return -1;
     return put36(fp, cstdmode >= CSTD_C99 ?
-                 KIR_INLINE_VERSION_V66M : KIR_VERSION);
+                 KIR_LONG_INLINE_VERSION_V66N : KIR_LONG_VERSION_V66N);
 }
 
 static int
@@ -589,7 +590,7 @@ kir_write_globals(FILE *fp, SYMBOL *head)
 {
     SYMBOL *s;
     INT w[12 + IDENTSIZE];
-    unsigned id, n, i;
+    unsigned id, n, i, namesize;
     INT delta;
 
     for (s = head != NULL ? head->Snext : NULL; s != NULL; s = s->Snext) {
@@ -611,7 +612,8 @@ kir_write_globals(FILE *fp, SYMBOL *head)
         packint(&w[n], delta); n += KIR_INT_CHUNKS;
         w[n++] = (INT)s->Sinit;
         w[n++] = (INT)s->Sused;
-        for (i = 0; i < IDENTSIZE; ++i)
+        namesize = strlen(s->Sname) < KIR_SHORT_NAME_V66N ? KIR_SHORT_NAME_V66N : IDENTSIZE;
+        for (i = 0; i < namesize; ++i)
             w[n++] = (INT)(unsigned char)s->Sname[i];
         if (writerec(fp, KIR_REC_GLOBAL, w, n) != 0)
             return -1;

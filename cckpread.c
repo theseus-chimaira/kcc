@@ -3,6 +3,8 @@
 #include "cckpcode.h"
 #include <string.h>
 
+static int kp_long_v66n = 1;
+
 static int
 getoctet(FILE *fp)
 {
@@ -59,13 +61,14 @@ kpcode_read_header(FILE *fp, struct kpcode_header *h)
         if (c < 0 || c != (unsigned char)*p)
             return -1;
     }
-    if (getword36(fp, &version) != 0 || version != (INT)KPCODE_VERSION ||
+    if (getword36(fp, &version) != 0 || (version != (INT)KPCODE_VERSION && version != 27) ||
         getword36(fp, &h->target_cpu) != 0 ||
         getword36(fp, &h->target_arch) != 0 ||
         getword36(fp, &h->target_flags) != 0 ||
         getword36(fp, &h->asm_dialect) != 0 ||
         getword36(fp, &h->compile_flags) != 0)
         return -1;
+    kp_long_v66n = version == KPCODE_VERSION;
     return 0;
 }
 
@@ -93,13 +96,13 @@ kpcode_read_record(FILE *fp, unsigned int *kind, INT *words,
 int
 kpcode_decode_symbol(const INT *words, unsigned int nwords, SYMBOL *s)
 {
-    unsigned int len, i, j;
+    unsigned int len, i, j, count;
     unsigned INT packed;
 
     if (words == NULL || s == NULL || nwords < 8U)
         return -1;
     len = (unsigned int)words[7];
-    if (len >= IDENTSIZE || 8U + (len + 3U)/4U > nwords)
+    if (len >= (kp_long_v66n ? IDENTSIZE : 32U) || 8U + (len + 3U)/4U > nwords)
         return -1;
     memset((char *)s, 0, sizeof(*s));
     s->Sclass = (char)words[1];
@@ -114,7 +117,13 @@ kpcode_decode_symbol(const INT *words, unsigned int nwords, SYMBOL *s)
             s->Sname[i+j] = (char)((packed >> (24 - 8*j)) & 0377U);
     }
     s->Sname[len] = '\0';
-    return 0;
+    count = 8U + (len + 3U)/4U;
+    if (len == IDENTSIZE-1 && (s->Sclass == SC_INTREF ||
+        s->Sclass == SC_INTDEF || s->Sclass == SC_INLINK)) {
+        if (count >= nwords) return -1;
+        s->Smaplab = words[count++];
+    }
+    return nwords == count ? 0 : -1;
 }
 
 int

@@ -16,6 +16,11 @@
 /* Largest non-string record is the fixed symbol record. String payloads
 ** are streamed directly, retaining KIR7 record sizes on the wire. */
 #define KIR_FIXED_WORDS (22 + IDENTSIZE)
+#define KIR_SHORT_NAME_V66N 32U
+#define KIR_LONG_MAGIC_V66N "KIRL"
+#define KIR_LONG_VERSION_V66N 11
+#define KIR_LONG_INLINE_MAGIC_V66N "KIRM"
+#define KIR_LONG_INLINE_VERSION_V66N 12
 #define KIR_LOCAL_ID_FLAG ((unsigned INT)020000000000)
 #define KIR_LOCAL_ID_MASK ((unsigned INT)017777777777)
 

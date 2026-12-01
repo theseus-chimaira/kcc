@@ -1,3 +1,30 @@
+## v66n 63-character C identifier identity (2026-12-01)
+
+Full C identifier storage grows from 32 to 64 characters including NUL.
+Strict C99/GNU99 diagnoses identifiers beyond 63 instead of silently
+colliding. File-scope 63-character static symbols receive a stable
+module-local $$I ordinal in Smaplab; external spelling stays intact.
+KIRL v11 (legacy dialects), KIRM v12 (ISO inline) preserve short
+records at their old widths and allow extended 64-character records.
+KIR9/KIRX short inputs remain accepted. KPCODED v28 transports the
+long-static ordinal; v27 short streams remain accepted. Old readers
+reject new formats. Unterminated long KIR names fail closed.
+
+Shared original and new namespace fixtures: KCC 44/44, GCC 88/88.
+Separate-unit links KCC 22/22, GCC 44/44. Phase identity 96/96,
+inline multi-unit 24/24 and identifier multi-unit 24/24; genuine
+v66m streams replay byte-identically, incompatible/unterminated
+records rejected. KCC guard 728/750 after retry of a concurrent
+GCC installation race; 22 known strict base_vla compilation failures
+unchanged. Policy 282/282 with 673 rejected controls. Inventory and
+ownership clean. No GCC source modifications.
+Native image+BSS KCC/KCPP 35922 (+27), KPARSE 63919 (+63), KGEN
+61197 (+134), KOPT 30016 (+107). Every allocated full symbol grows
+by eight target words; size work deferred. All five DXRs validate;
+native guest/peak RAM unverified. 73 staged files match tested
+private prefix; shared installation/full sweep remain open.
+Next: strict address-of-array in base_vla, remaining C99 constraints.
+
 ## v66m ISO C99 inline linkage (2026-12-01)
 
 Explicit C99/GNU99 modes track every file-scope declaration; at module

@@ -29,7 +29,8 @@
 /* v25 moves explicit-flush identities and branch fusions to KOPT. */
 /* v26 adds a normal-C POPJ result-AC proof in its unused offset. */
 /* v27 carries the stable late-static library binding flag. */
-#define KPCODE_VERSION 27
+/* v28 preserves module-local aliases for 63-character static names. */
+#define KPCODE_VERSION 28
 #define KPCODE_INT_CHUNKS 4
 #define KPCODE_WORD_MASK ((unsigned INT)0777777777777)
 

@@ -117,7 +117,7 @@ enum systype {
  #define MAXTYPE 2557	/* must be same as THASHSIZE if DEBUG_KCC */
 #endif
 #ifndef IDENTSIZE	/* CCSYM: Max ident length, including trailing NUL */
- #define IDENTSIZE 32
+ #define IDENTSIZE 64 /* C99: 63 significant identifier characters */
 #endif
 #ifndef MAXHSH		/* CCSYM: Symbol hashtable size */
 #if HOST_DAIMOS

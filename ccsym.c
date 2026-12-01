@@ -185,8 +185,10 @@ symfind(char *str, int creatf)
 	    return NULL;
 	s = pp_symmk(&tmp, h);
     }
-    if (trunc)
-	note("Identifer truncated: %S", s);
+    if (trunc) {
+        if (cstdmode >= CSTD_C99) error("Identifier exceeds 63 characters: %S", s);
+        else note("Identifer truncated: %S", s);
+    }
     return s;
 }
 
@@ -490,6 +492,10 @@ SYMBOL *lsymhead;	/* NULL at top level, else points to head of
 			** Only reason this isn't static is cuz CCDECL
 			** wants to know if we're in a local block.
 			*/
+#if !KCC_GEN_HELPERS_V65A
+/* File-scope long internal names use a separate assembler namespace. */
+static unsigned int longstatic_serial_v66n;
+#endif
 static SYMBOL *symflist = NULL;	/* Symbol entry freelist, for efficiency */
 
 static SYMBOL
@@ -551,6 +557,9 @@ syminit(void)
 #else
     /* Initialize labels, symbols, and types */
     labinit();				/* Initialize internal label stuff */
+#if !KCC_GEN_HELPERS_V65A
+    longstatic_serial_v66n = 0;
+#endif
 #if !HOST_DAIMOS
     smapinit();				/* Init symbol map stuff */
 #endif
@@ -733,8 +742,10 @@ symfind(char * str, int creatf)
             sym->Srefs = 1;
         }
 	}
-    if (trunc)
-	note("Identifer truncated: %S", sym);
+    if (trunc) {
+        if (cstdmode >= CSTD_C99) error("Identifier exceeds 63 characters: %S", sym);
+        else note("Identifer truncated: %S", sym);
+    }
     return sym;
 }
 
@@ -1608,7 +1619,10 @@ mapextsym(SYMBOL *s)
 void
 mapintsym(SYMBOL *s)
 {
-    (void)s;
+    /* The ordinary '$' prefix would exceed the 63-byte DOBJ limit.
+    ** Allocate a stable module-local ID; KIR carries Smaplab to KGEN. */
+    if (strlen(s->Sname) == IDENTSIZE-1)
+        s->Smaplab = ++longstatic_serial_v66n;
 }
 
 #endif
@@ -1779,6 +1793,11 @@ mapintsym (SYMBOL* s)
     char*	cp = sym6;
     char*	sp = s->Sname;
 
+    if (longidents && asmdialect == ASM_GAS &&
+        strlen(s->Sname) == IDENTSIZE-1) {
+        s->Smaplab = ++longstatic_serial_v66n;
+        return;
+    }
 
     if (*sp == SPC_IDQUOT)	/* Treat `ident` specially */
 	{
