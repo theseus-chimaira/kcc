@@ -1215,6 +1215,11 @@ gizptr(NODE *n)
                                 /* External linker symbol: first C byte. */
                                 pv.pv_bsize = TGSIZ_CHAR;
                                 pv.pv_off = 0;
+                            } else if (tisbytearray(n->Nleft->Ntype)) {
+                                /* Array base, unlike a scalar byte object,
+                                ** starts at the first packed element. */
+                                pv.pv_bsize = elembsize(n->Nleft->Ntype);
+                                pv.pv_off = 0;
                             } else if (tisbyte(n->Nleft->Ntype)) {
 				/* Single bytes are right-justified */
 				pv.pv_bsize = (int) tbitsize(n->Nleft->Ntype);

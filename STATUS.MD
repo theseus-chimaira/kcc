@@ -1,3 +1,26 @@
+## v66o strict address-of-array/function (2026-12-01)
+
+Strict ANSI C formerly fell through to the pre-ANSI rejection of unary
+& on array/function operands. Select the existing correct ANSI path.
+For array-valued subscripts, restore the original pointer arithmetic
+type and remove the lvalue flag before evaluation. This also fixes a
+static initializer ICE and a zero-index optimizer ICE. Complete packed
+byte-array addresses start at the first element, not the right-justified
+scalar byte position. No new IR format or optimizer policy.
+
+Original base_vla 22/22 KCC cells now pass. Four new shared sources:
+array/function semantics, static packed-array addresses, bit-field
+and rvalue constraints. KCC focused 110/110, GCC 132/220; GCC still
+rejects base_vla in strict mode (44) and fails local byte-row pointer
+arithmetic/access (44, exit 5). Keep all tests active. KCC 816/816 guard,
+policy 282/282 with 673 rejected controls; phase identity 100/100 plus
+8 static-byte identities, 24 actual static-byte phase executions,
+24 inline and 24 identifier linkage executions. Inventory/ownership
+clean. Native image+BSS KPARSE 63940 (+21), KGEN 61210 (+13), other
+images unchanged; BSS unchanged, all five DXRs validate. Native peak
+RAM/execution unverified. 73 staged files, no shared installation.
+Next: trigraphs, then strict constraint diagnostics.
+
 ## v66n 63-character C identifier identity (2026-12-01)
 
 Full C identifier storage grows from 32 to 64 characters including NUL.

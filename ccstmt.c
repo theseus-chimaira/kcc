@@ -2365,6 +2365,7 @@ addrapply(NODE *n)
 			warn("& applied to array or function");
 			return convarrfn(n);	/* Let this convert to addr */
 		    case CLEV_STDC:
+                    case CLEV_STRICT: /* ANSI C permits &array and &function. */
 			if (n->Ntype->Tspec == TS_FUNCT)
 			    return convarrfn(n);
 			break;			/* For array, drop thru. */
@@ -2391,6 +2392,21 @@ addrapply(NODE *n)
 #endif
 		    error("& applied to bitfield");
 
+            /* An array-valued subscript is already pointer addition in
+            ** KCC's tree representation, with an array result type.
+            ** Restore the original pointer type before optimization.
+            ** Otherwise folding a zero index can leave N_ADDR wrapped
+            ** around an address value rather than an addressable object. */
+            if (n->Ntype->Tspec == TS_ARRAY && n->Nop == Q_PLUS) {
+                n->Ntype = n->Nleft->Ntype->Tspec == TS_PTR
+                    ? n->Nleft->Ntype : n->Nright->Ntype;
+                n->Nflag &= ~NF_LVALUE;
+                if (!(n->Nflag & NF_GLOBAL)) {
+                    stackrefs++;
+                    n->Nflag |= NF_STKREF;
+                }
+                return n;
+            }
             {
             TYPE *at = n->Ntype;
             TYPE *pt = n->Nop == N_PTR ? n->Nleft->Ntype : NULL;
