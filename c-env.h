@@ -50,7 +50,16 @@
 #endif
 #define KCC_PHASE_CORELIKE \
     (KCC_PHASE_CORE || KCC_PHASE_GEN || KCC_PHASE_PARSE)
-#ifndef HOST_UNIX
+#if HOST_DAIMOS
+/* DAIMOS has its own runtime and file services. Host simulation on a
+** Unix machine must select the same personality as native KCC. */
+# if defined(HOST_UNIX) && HOST_UNIX
+#  error "HOST_DAIMOS and HOST_UNIX are mutually exclusive"
+# endif
+# ifndef HOST_UNIX
+#  define HOST_UNIX 0
+# endif
+#elif !defined(HOST_UNIX)
 # if defined(__linux__) || defined(__unix__)
 #  define HOST_UNIX 1
 # else
@@ -119,14 +128,11 @@
 #ifndef SYS_V7          /* Another Unix thing */
 #define SYS_V7 0
 #endif
-#ifndef SYS_MSDOS       /* gross MSDOS!!  gross gross */
-#define SYS_MSDOS 0
-#endif
+
 
 /* Assign default if none of the above were furnished */
 #if !HOST_DAIMOS && (SYS_T20+SYS_10X+SYS_T10+SYS_CSI+SYS_WTS+SYS_ITS \
-        +SYS_BSD+SYS_SUN+SYS_SYSV+SYS_V7 \
-        +SYS_MSDOS)==0
+        +SYS_BSD+SYS_SUN+SYS_SYSV+SYS_V7)==0
 #undef SYS_T20
 #define SYS_T20 1       /* Default is T20 */
 #endif

@@ -28,7 +28,6 @@ extern int adjboffset(INT, INT *, int);			/* from CCOUT */
 extern int changereg(int, int, PCODE *);                 /* CCCREG */
 extern int sameaddr(PCODE *, PCODE *, INT), alias(PCODE *, PCODE *, INT);
 extern void foldidx(PCODE *), swappseudo(PCODE *, PCODE *);
-extern int  foldrcse(int, PCODE *);
 extern void foldmove(PCODE *), inskip(PCODE *);
 extern int dropsout(PCODE *), immedop(int), pushneg(int, PCODE *);
 extern int rfree (int);
@@ -1493,10 +1492,11 @@ foldboth(void)
     /*--------------------------------------*/
 
     if ((b = before(previous)) != NULL
-	&& Register_Nopreserve (b->Pr2)
 	&& b->Ptype == PTA_REGIS /* !prevskips */
+	&& Register_Nopreserve (b->Pr2)
 	&& b->Pop == P_MOVE && b->Preg == previous->Preg
-	&& (previous->Pr2 != b->Preg)	/* FEW, 2A(37) 17-Jul-92 (SPR 9877) */
+	&& (!PCODE_REG2_VALID_V66X(previous) || previous->Pr2 != b->Preg)
+					/* FEW, 2A(37) 17-Jul-92 (SPR 9877) */
 					/* Cannot perform this fold if 2d   */
 					/* operand of 2d instr ('x' below)  */
 					/* refers to common register ('R'). */

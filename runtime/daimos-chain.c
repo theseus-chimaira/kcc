@@ -15,8 +15,17 @@
 #define KCC_CHAIN_PARSE_V63Y 0
 #endif
 
+#ifndef KCC_CHAIN_GEN_V67C
+#define KCC_CHAIN_GEN_V67C 0
+#endif
+
 #define KCHAIN_REC_WORDS 18U
+#if KCC_CHAIN_PARSE_V63Y
+/* Standalone parser arguments are relayed through EXEC to the frontend. */
+#define KCHAIN_ARG_MAX    SYS_RUN_ARG_MAX
+#else
 #define KCHAIN_ARG_MAX    8U
+#endif
 #define KCHAIN_BLOCK_WORDS \
     (SYS_EXEC_V1_FIXED_WORDS + KCHAIN_REC_WORDS + \
      KCHAIN_ARG_MAX * KCHAIN_REC_WORDS)
@@ -24,17 +33,16 @@
 static int
 pack_record(kword_t *dst, unsigned int *used, char *text)
 {
-        kword_t rec[KCHAIN_REC_WORDS];
-        unsigned int words;
-        unsigned int i;
+        kword_t *rec;
 
+        /* The launch block reserves a full record for each possible
+         * argument and path. Pack directly into its unused tail. */
+        if (*used > KCHAIN_BLOCK_WORDS - KCHAIN_REC_WORDS)
+                return -1;
+        rec = dst + *used;
         if (u_s6_pack(rec, KCHAIN_REC_WORDS, text) != 0)
                 return -1;
-        words = 1U + ((unsigned int)rec[0] + 5U) / 6U;
-        if (*used > KCHAIN_BLOCK_WORDS - words)
-                return -1;
-        for (i = 0U; i < words; ++i)
-                dst[(*used)++] = rec[i];
+        *used += 1U + ((unsigned int)rec[0] + 5U) / 6U;
         return 0;
 }
 
@@ -62,6 +70,8 @@ daimos_exec_image(char *path, char **argv, unsigned int argc)
         return 126;
 }
 
+/* Only the parser launches KGEN. */
+#if !KCC_CHAIN_GEN_V67C
 int
 daimos_exec_kgen(char *input, char *kp1, char *output, int optimize)
 {
@@ -103,6 +113,8 @@ daimos_exec_kgen(char *input, char *kp1, char *output, int optimize)
         }
         return daimos_exec_image(kgen_path, av, argc);
 }
+
+#endif
 
 /* KPARSE chains to KGEN; only KGEN needs the KOPT launch helper. */
 #if !KCC_CHAIN_PARSE_V63Y

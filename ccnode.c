@@ -138,24 +138,32 @@ static NODE *nget();
   #endif
 #endif
 
+/* The parser uses compact blocks: derive diagnostic indices on demand
+** instead of reserving an extra word for every dynamically allocated node. */
+#define COMPACT_PARSE_NODES_V67F (HOST_DAIMOS && KCC_PHASE_PARSE && !DEBUG_KCC)
+
 /* Internal data & defs */
-#if HOST_DAIMOS && KCC_PHASE_GEN
+#if HOST_DAIMOS && (KCC_PHASE_GEN || COMPACT_PARSE_NODES_V67F)
  #define NODEBLKSIZ 32		/* Keep KGEN overflow allocations bounded. */
-#elif 0	/* __MSDOS__ */
- #define NODEBLKSIZ 20		/* Dynamically alloc in increments of this */
 #else
  #define NODEBLKSIZ 100
 #endif
 
+#if !COMPACT_PARSE_NODES_V67F
 struct xnode {
 	NODE xn;	/* only used indireclty, DO NOT REMOVE */
 	int xn_idx;
 };
+#endif
 
 struct nodeblk {		/* Dynamically allocated node blocks */
 	struct nodeblk *nb_next;
+#if COMPACT_PARSE_NODES_V67F
+        NODE nb_nodes[NODEBLKSIZ];
+#else
 	char nb_check[4];	/* To hold "NODE" for possible debug check */
 	struct xnode nb_nodes[NODEBLKSIZ];
+#endif
 };
 
 static int maxnode = 0;			/* Total # nodes in use */
@@ -169,7 +177,12 @@ nodeinit(void)
 {
     struct nodeblk *this;
 
+#if KCC_PHASE_GEN
+    extern unsigned kir_static_nodes_v67c(void);
+    maxnode = kir_static_nodes_v67c(); /* Imported prefix is still live. */
+#else
     maxnode = 0;		/* Init static table */
+#endif
     while ((this = nodehd) != NULL) {
 	nodehd = this->nb_next;	/* Save ptr to next */
 	free((char *)this);	/* Free up this one */
@@ -184,24 +197,37 @@ nget(void)
 {
     NODE *nd;
 
-    if (++maxnode < MAXNODE)		/* Normal case, use static array */
+    #if COMPACT_PARSE_NODES_V67F
+    if (++maxnode <= MAXNODE)
+#else
+    if (++maxnode < MAXNODE)
+#endif		/* Normal case, use static array */
 	nd = &nodes[maxnode-1];
     else {
 	/* Static table full, try to get dynamic allocation */
 	struct nodeblk *nb;
 
-	if (!nodehd || nodebcnt >= NODEBLKSIZ-1) {
+	#if COMPACT_PARSE_NODES_V67F
+        if (!nodehd || nodebcnt >= NODEBLKSIZ)
+#else
+        if (!nodehd || nodebcnt >= NODEBLKSIZ-1)
+#endif
+        {
 	    if ((nb = (struct nodeblk *) calloc
 		    (1, sizeof(struct nodeblk)))==NULL)
 		efatal("Out of memory, cannot allocate more nodes (%d used)", 
 			maxnode);
-	    memcpy(nb->nb_check, "NODE", 4);	/* Install check value */
+#if !COMPACT_PARSE_NODES_V67F
+	    memcpy(nb->nb_check, "NODE", 4);
+#endif	/* Install check value */
 	    nb->nb_next = nodehd;		/* Link into block list */
 	    nodehd = nb;
 	    nodebcnt = 0;			/* Initialize count */
 	}
 	nd = (NODE *) &(nodehd->nb_nodes[nodebcnt++]);
-	((struct xnode *)nd)->xn_idx = maxnode;		/* Put in index # */
+#if !COMPACT_PARSE_NODES_V67F
+	((struct xnode *)nd)->xn_idx = maxnode;
+#endif		/* Put in index # */
     }
     return nd;
 }
@@ -214,12 +240,30 @@ nodeidx(NODE *n)
 {
     INT i;
 #if KCC_PHASE_GEN
-    /* Imported nodes live outside the compiler's synthesized-node pool. */
+    /* Imported nodes may occupy the reserved prefix of the static pool. */
     extern int kir_nodeidx_v64u(NODE *);
     i = kir_nodeidx_v64u(n);
     if (i >= 0) return (int)i;
 #endif
 
+#if COMPACT_PARSE_NODES_V67F
+    {
+        struct nodeblk *b;
+        int count = nodebcnt, base = maxnode - count;
+        HOST_PTRINT addr = (HOST_PTRINT)n;
+        if (addr >= (HOST_PTRINT)nodes &&
+            addr < (HOST_PTRINT)(nodes + MAXNODE))
+            return (int)(n - nodes);
+        for (b = nodehd; b; b = b->nb_next) {
+            if (addr >= (HOST_PTRINT)b->nb_nodes &&
+                addr < (HOST_PTRINT)(b->nb_nodes + count))
+                return base + (int)(n - b->nb_nodes) + 1;
+            count = NODEBLKSIZ;
+            base -= count;
+        }
+        return -1;
+    }
+#else
     i = n - &nodes[0];	/* First try to derive index into static array */
     if (i < 0 || i >= MAXNODE) {	/* If bad result, maybe dynamic */
 	if (nodehd == NULL)		/* see if have any dynamic stuff */
@@ -227,6 +271,7 @@ nodeidx(NODE *n)
 	i = ((struct xnode *)n)->xn_idx;	/* Else assume dynamic */
     }
     return (int) i;
+#endif
 }
 
 /* NDEF - Node DEFinition routines
@@ -253,6 +298,12 @@ ndef(int op, TYPE *t, int f, NODE *l, NODE *r)
     NSET(op,t,f,l,r)
 }
 
+#if KCC_PHASE_PARSE
+/* Share node initialization in the parser; wrappers supply defaults. */
+#define NSET_SMALL_V67D(op,t,f,l,r) return ndef(op,t,f,l,r);
+#else
+#define NSET_SMALL_V67D(op,t,f,l,r) NSET(op,t,f,l,r)
+#endif
 /* Handy variations for defining a node.  The op is always required.
 **	NDEFOP	- Op
 **	NDEFT	- Op, Type.
@@ -266,23 +317,24 @@ ndef(int op, TYPE *t, int f, NODE *l, NODE *r)
 /* The non-debug split generator uses only the general constructor
 ** and three convenience forms; omit the parser-only wrappers. */
 #if !KCC_PHASE_GEN || DEBUG_KCC
-NODE *ndefop(int op)                     { NSET(op,0,0,0,0) }
+NODE *ndefop(int op)                     { NSET_SMALL_V67D(op,0,0,0,0) }
 #endif
-NODE *ndeft(int op, TYPE *t)              { NSET(op,t,0,0,0) }
+NODE *ndeft(int op, TYPE *t)              { NSET_SMALL_V67D(op,t,0,0,0) }
 #if !KCC_PHASE_GEN || DEBUG_KCC
-NODE *ndeftf(int op, TYPE *t, int f)      { NSET(op,t,f,0,0) }
+NODE *ndeftf(int op, TYPE *t, int f)      { NSET_SMALL_V67D(op,t,f,0,0) }
 #endif
-NODE *ndeftl(int op, TYPE *t, NODE *l)     { NSET(op,t,0,l,0) }
+NODE *ndeftl(int op, TYPE *t, NODE *l)     { NSET_SMALL_V67D(op,t,0,l,0) }
 #if !KCC_PHASE_GEN || DEBUG_KCC
 #if !KCC_PHASE_PARSE
-NODE *ndeftr(int op, TYPE *t, NODE *r)    { NSET(op,t,0,0,r) }
+NODE *ndeftr(int op, TYPE *t, NODE *r)    { NSET_SMALL_V67D(op,t,0,0,r) }
 #endif
-NODE *ndefl(int op, NODE *l)              { NSET(op,0,0,l,0) }
+NODE *ndefl(int op, NODE *l)              { NSET_SMALL_V67D(op,0,0,l,0) }
 #if !KCC_PHASE_PARSE
-NODE *ndefr(int op, NODE *r)              { NSET(op,0,0,0,r) }
+NODE *ndefr(int op, NODE *r)              { NSET_SMALL_V67D(op,0,0,0,r) }
 #endif
 #endif
-NODE *ndeflr(int op, NODE *l, NODE *r)	{ NSET(op,0,0,l,r) }
+NODE *ndeflr(int op, NODE *l, NODE *r)	{ NSET_SMALL_V67D(op,0,0,l,r) }
+#undef NSET_SMALL_V67D
 
 #if !KCC_PHASE_PARSE
 /* Decode literal storage independently of host byte size or endianness.
@@ -467,7 +519,7 @@ int ind;
 
     }
 
-    if (tok[n->Nop].tktype == TKTY_ASOP && (n->Nascast != CAST_NONE)) {
+    if (TOKTYPE_V67C(n->Nop) == TKTY_ASOP && (n->Nascast != CAST_NONE)) {
 	fprintf(fdeb, ", ascast=");
 	dmpcast(n->Nascast);
     }

@@ -11,10 +11,16 @@
 /* Define various externals here */
 #define EXT		/* Define various externals.  Note that this */
 #include "cc.h"		/* also includes ccparm.h for our size parameters! */
+#if KCC_NATIVE_GEN_V67C
+#undef EXT
+#define EXT extern
+#endif
 #include "cclex.h"	/* More externals */
 
 /* Code-generator state with a single explicit storage owner. */
+#if !KCC_PARSE_WORKER_V67F
 char fnargregs;
+#endif
 
 /* Version numbers (not switches -- cannot change at runtime).
 **    cverdist is incremented whenever cvercode or cverlib is, or when
@@ -23,30 +29,36 @@ char fnargregs;
 **	should match the file version number.  This may have to be patched in
 **	after compilation.
 */
-#if !KCC_PHASE_PARSE
+#if !KCC_PHASE_PARSE && !KCC_NATIVE_GEN_V67C
 int cvercode = 2;		/* Current C code version (for $$CVER) */
 int cverlib = 3;		/* Current C library version (for $$CVER) */
 int cverdist = 6;		/* Major KCC distrib version (info only) */
 int cverkcc = 620;		/* KCC.EXE file version (rev #) (info only) */
 #endif
+#if !KCC_NATIVE_GEN_V67C && !KCC_PARSE_WORKER_V67F
 int stksz   = 010000;		/* Runtime Stack, default 4 K (8 pages) */
+#endif
 
 /*
 ** Switch-dependent variables - initial default values
 */
 
 int clevel = SWI_CLEV;		/* Default C implementation level */
+#if !KCC_NATIVE_GEN_V67C
 int cstdmode = CSTD_LEGACY;	/* Legacy behavior unless explicit cXX/gnuXX */
 int clevkcc = 1;		/* Always default to ask for KCC extensions */
 int clevnocpp = 0;              /* FW 2A(45) default permit "//" comments */
+#endif
 int asmdialect = ASM_GAS;	/* Default assembler output dialect */
 
-#if !KCC_PHASE_PARSE
+#if !KCC_PHASE_PARSE && !KCC_NATIVE_GEN_V67C
 int tgsys = SWI_TGSYS;		/* Target System type (default to source) */
 #endif
 int tgcsize = TGSIZ_CHAR;		/* Target Char size in bits */
+#if !KCC_NATIVE_GEN_V67C
 int tgcpw = TGSIZ_WORD/TGSIZ_CHAR;	/* Target # Chars Per Word */
 int tgcmask = (1<<TGSIZ_CHAR)-1;	/* Target Char Mask */
+#endif
 int tgcpu = TGCPU_KL0;		/* Target CPU capability class */
 int tgarch = TGARCH_KL0;		/* Exact requested target profile */
 int tgits = 0;			/* ITS target variant */
@@ -69,11 +81,13 @@ int nihfpaths = sizeof(ihfpaths)/sizeof(ihfpaths[0]);	/* # of deflt paths */
 int nihfsypaths = sizeof(ihfsypaths)/sizeof(ihfsypaths[0]);
 #endif
 
+#if !KCC_NATIVE_GEN_V67C && !KCC_PARSE_WORKER_V67F
 char *libpath = SWI_LIBPATH;	/* Where to find -l library files */
 #if !KCC_PHASE_PARSE || DEBUG_KCC
 char *asmhfile = SWI_ASMHFILE;	/* User-specified asm hdr file loc */
 char *asmtfile = SWI_ASMTFILE;	/* Temp filename to use for #asm */
 				/* (this should disappear someday!) */
+#endif
 #endif
 
 #ifdef	MULTI_SECTION
@@ -95,7 +109,9 @@ SYMBOL *htable[MAXHSH];		/* Symbol hash table */
 #if !KCC_GEN_HELPERS_V65A
 TYPE *ttable[THASHSIZE];	/* hash table of types */
 #endif
+#if !KCC_NATIVE_GEN_V67C && !KCC_PARSE_WORKER_V67F
 TYPE *types = NULL;	/* 2/92 non-NULL iff -g=debug */
+#endif
 #endif
 
 #define CHARTABLE		/* Make ctftab[] table */
@@ -149,11 +165,13 @@ INT tfltab[] = {			/* needs to be a long $$$ */
 	0,0,0		/* Permit lookup of flags (0) for param types */
 };
 
+#if !KCC_NATIVE_GEN_V67C
 char *tsnames[] = {
 #define typespec(ts,str,bsiz,fl) str,
 	alltypemacro		/* Expand list of types from CCSYM.H */
 #undef typespec
 };
+#endif
 
 /* TYPSIZTAB - Type size tables.
 **	This is somewhat machine-dependent and so may someday be moved
@@ -192,8 +210,18 @@ TYPE *typeptr[TS_MAX];
 
 /* Define a table of token/node types & precs */
 #if !KCC_PHASE_CPP && !KCC_PHASE_OPT
+#if KCC_PHASE_PARSE
+/* Only binary precedence is consumed in the cooked parser. */
+unsigned char parsetok_v67f[] = {
+#define tokdef(name,str,type,prec) (type) | (((type)==TKTY_BINOP || (type)==TKTY_BOOLOP) ? ((prec)<<4) : 0),
+#elif KCC_NATIVE_GEN_V67C
+/* The generator needs the operator class, not parser precedence. */
+unsigned char toktypes_v67c[] = {
+#define tokdef(name,str,type,prec) type,
+#else
 TOKEN tok[] = {
 #define tokdef(name,str,type,prec) {type,prec},
+#endif
 #include "cctoks.h"
 #undef tokdef
 };

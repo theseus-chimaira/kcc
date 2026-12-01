@@ -32,7 +32,10 @@
 /* v28 preserves module-local aliases for 63-character static names. */
 /* v29 also carries the module-local mapping for sparse UCN keys. */
 /* v30 allows the 2051-word record for a 1023-case switch. */
-#define KPCODE_VERSION 30
+/* v31 adds finalized native negative constant byte-pointer adjustment. */
+/* v32 adds finalized fixed-frame save and restore operations. */
+/* v33 adds finalized power-of-two arithmetic and pair stores. */
+#define KPCODE_VERSION 33
 #define KPCODE_INT_CHUNKS 4
 #define KPCODE_WORD_MASK ((unsigned INT)0777777777777)
 
@@ -102,6 +105,7 @@ enum kpcode_record_kind {
 #define KPCODE_CF_LONGIDENTS  04
 
 struct kpcode_header {
+    INT version; /* decoded stream version; writer uses KPCODE_VERSION */
     INT target_cpu;
     INT target_arch;
     INT target_flags;

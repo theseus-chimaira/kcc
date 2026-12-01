@@ -206,7 +206,7 @@ nextpp(void)
         if (tag == KPT_KEYWORD_V63S) {
             unsigned int k=(unsigned char)tokbuf[0];
             if (n!=1 || !k || k>=NTOKDEFS ||
-                tok[k].tktype<TKTY_RWTYPE || tok[k].tktype>TKTY_RWOP)
+                TOKTYPE_V67C(k)<TKTY_RWTYPE || TOKTYPE_V67C(k)>TKTY_RWOP)
                 jerr("Corrupt keyword token");
             curpp=k;
             curval.cp=NULL;

@@ -369,6 +369,10 @@ enum symbolspec {
 };
 
 /* Symbol flags */
+/* The static-storage object/function classes form a contiguous range
+** in the symbol-class enumeration. */
+#define static_storage_v66z(c) ((c) >= SC_XEXTREF && (c) <= SC_ISTATIC)
+
 #define SF_LOCAL	01	/* Local symbol (not file scope) */
 #define SF_XLOCAL	02	/* Local symbol no longer active */
 #define SF_PROTOTAG	04	/* SC_TAG or SC_UTAG only: prototype scope */
@@ -807,19 +811,30 @@ enum typespecs {
 /* Extended integer precision fitting in the native arithmetic pair. */
 #define tisnarrowpair(t) (tisinteg(t) && tbitsize(t) > TGSIZ_WORD \
                          && tbitsize(t) < TGSIZ_LONGLONG)
+#if KCC_PHASE_GEN || KCC_PHASE_PARSE
+/* Share the complete predicate in the split parser and generator. */
+extern int tisdimode_v66y(TYPE *);
+#define tisdimode(t) tisdimode_v66y(t)
+#else
 #define tisdimode(t)		((t) && tisinteg(t) && sizetype(t) == 2 && !tisfloat(t))
-#define dimode_hi36mask()	((unsigned long long)0777777777777ULL)
-#define dimode_lo35mask()	((unsigned long long)0377777777777ULL)
-#define dimode_word_signbit()	((unsigned long long)0400000000000ULL)
+#endif
+#define dimode_hi36mask()	((unsigned INT)0777777777777ULL)
+#define dimode_lo35mask()	((unsigned INT)0377777777777ULL)
+#define dimode_word_signbit()	((unsigned INT)0400000000000ULL)
 #define dimode_wd36mask()	dimode_hi36mask()
-#define dimode_hi_negative(hi)	(((unsigned long long)(hi) & dimode_word_signbit()) != 0)
+#define dimode_hi_negative(hi)	(((unsigned INT)(hi) & dimode_word_signbit()) != 0)
 #define dimode_lo_expand(hi, lo)	((INT)((lo) & dimode_lo35mask()))
 #define dimode_lo_signcopy(hi, lo)\
     ((INT)(((lo) & dimode_lo35mask()) |\
       ((((hi) & dimode_word_signbit()) != 0) ? dimode_word_signbit() : 0)))
 #define dimode_lo_abi(hi, lo)	dimode_lo_signcopy((hi), (lo))
 #define dimode_sighi(lo)	\
-    ((((unsigned long long)(lo) & dimode_word_signbit()) != 0) ? (INT)(-1) : 0)
+    ((((unsigned INT)(lo) & dimode_word_signbit()) != 0) ? (INT)(-1) : 0)
+#if KCC_PHASE_GEN || KCC_PHASE_PARSE
+struct node;
+extern void dimode_iconst_words_v66z(struct node *, INT *, INT *);
+#define dimode_iconst_words(n, hi, lo) dimode_iconst_words_v66z(n, hi, lo)
+#else
 #define dimode_iconst_words(n, hip, lop) do { \
     INT _di_lo = (n)->Niconst; \
     INT _di_hi = ((n)->Nflag & NF_WIDE) ? (n)->n_var1.n_int \
@@ -827,6 +842,7 @@ enum typespecs {
     *(hip) = _di_hi & dimode_hi36mask(); \
     *(lop) = _di_lo & dimode_lo35mask(); \
 } while (0)
+#endif
 #define tisfloat(t)		(((t)->Tflag&TF_FLOAT)!=0)
 #define tisarith(t)		(((t)->Tflag&(TF_INTEG+TF_FLOAT))!=0)
 #define tisscalar(t)	(((t)->Tflag&(TF_INTEG+TF_FLOAT+TF_SCALAR))!=0)
@@ -837,12 +853,25 @@ enum typespecs {
 #define tisstruct(t)	(((t)->Tflag&TF_STRUCT)!=0)  /* struct or union   */
 #define tisbyte(t)	(((t)->Tflag&TF_BYTE)!=0) /* Byte (non-word) object */
 #define tisbool(t)      ((t) && (((t)->Tflag&TF_BOOL)!=0))
+#if KCC_PHASE_GEN || KCC_PHASE_PARSE
+/* Share the compound type checks in the compact phases. Keep their
+** null and kind tests: flags alone are not a pointer/aggregate type. */
+extern int tisptrflags_v66z(TYPE *, INT);
+extern int tispacked_v66z(TYPE *);
+extern int tisvla_v66z(TYPE *);
+#define tispackedptr(t) tisptrflags_v66z((t), TF_PACKEDPTR)
+#define tisbitptr(t) tisptrflags_v66z((t), TF_BITPTR)
+#define tismaybitptr(t) tisptrflags_v66z((t), TF_MAYBITPTR)
+#define tispacked(t) tispacked_v66z(t)
+#define tisvla(t) tisvla_v66z(t)
+#else
 #define tispackedptr(t) ((t) && (t)->Tspec == TS_PTR && ((t)->Tflag & TF_PACKEDPTR))
 #define tisbitptr(t) ((t) && (t)->Tspec == TS_PTR && ((t)->Tflag & TF_BITPTR))
 #define tismaybitptr(t) ((t) && (t)->Tspec == TS_PTR && ((t)->Tflag & TF_MAYBITPTR))
 #define tisvla(t)       ((t) && (t)->Tspec == TS_ARRAY && ((t)->Tflag & TF_VLA))
 #define tispacked(t)	((t) && ((t)->Tspec == TS_STRUCT || (t)->Tspec == TS_UNION) \
 			 && (t)->Tbytes != 0)
+#endif
 
 /* Similar functions too complex for macros */
 #define tischarpointer tischp	/* External name disambiguation */
@@ -913,10 +942,10 @@ enum castspecs {
 
 EXT SYMBOL
     *symbol,		/* Global symbol table head ptr */
-    *csymbol,		/* Current symbol */
     *minsym;		/* minimum variable ptr (CC, CCSYM) */
+GEN_UNUSED_EXT_V67C SYMBOL *csymbol; /* Current symbol */
 #if !KCC_PHASE_PARSE
-EXT SYMBOL bytsym;	/* Symbol for $BYTE */
+GEN_UNUSED_EXT_V67C SYMBOL bytsym;	/* Symbol for $BYTE */
 #endif
 
 extern SYMBOL *htable[];	/* Symbol hash table (CCSYM, CCDATA) */

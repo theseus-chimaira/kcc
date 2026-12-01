@@ -94,7 +94,9 @@ extern int (torad50)(char c);
 #if !KCC_PHASE_PARSE
 /*Convert to SIXBIT*/
 int (tosixbit)(char c)  { return ((((c)&0100) ? (c)|040 : (c)&~040)&077); }
-#if !defined(__COMPILER_KCC__) || !HOST_DAIMOS || (!KCC_PHASE_GEN && !KCC_PHASE_OPT) || DEBUG_KCC
+/* RAD50 remains the hosted legacy symbol encoding only. Native
+** KCC uses SIXBIT; do not link unused conversion routines. */
+#ifndef __COMPILER_KCC__
 int (fromrad50)(char c) { return (((c) ==  0)? 0 : ((c) <= 10)? (c) + 057 :   
 	((c) <= 36) ? (c) + 066 :   ((c) == 37) ? '.' :   
 	((c) == 38) ? '$' :   ((c) == 39) ? '%' : 0); }
@@ -107,6 +109,7 @@ int (torad50)(char c)  { return (((c) ==  0) ? 0 : ((c) == '_')  ? 37 :
 #endif
 #endif
 
+#if !KCC_NATIVE_GEN_V67C
 int ctftab[] = {
 	0,		/* ( -1) EOF */
 	CTF_CTL,	/* (  0)  ^@ */
@@ -264,4 +267,5 @@ chr2lo(char c) { return (isupper(c) ? _tolower(c) : c); }
 /* CHR2UP - Implements TOUPPER(c) facility */
 int 
 chr2up(char c) { return (islower(c) ? _toupper(c) : c); }
+#endif /* !KCC_NATIVE_GEN_V67C */
 #endif /* CHARTABLE */

@@ -25,6 +25,7 @@ install-native: native
 	$(INSTALL) -m 444 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap.dobj $(NATIVE_BOOTSTRAP_DIR)/runtime/daimos-bootstrap-v1.dobj
 	$(INSTALL) -m 444 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-parse-v63w.dobj $(NATIVE_BOOTSTRAP_DIR)/runtime/daimos-bootstrap-parse-v63w.dobj
 	$(INSTALL) -m 444 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-backend-v64v.dobj $(NATIVE_BOOTSTRAP_DIR)/runtime/daimos-bootstrap-backend-v64v.dobj
+	$(INSTALL) -m 444 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-gen-v67c.dobj $(NATIVE_BOOTSTRAP_DIR)/runtime/daimos-bootstrap-gen-v67c.dobj
 	$(INSTALL) -m 444 $(NATIVE_RUNTIME_DIR)/syscall-helpers.dobj $(NATIVE_BOOTSTRAP_DIR)/runtime/syscall-helpers-v1.dobj
 	$(INSTALL) -m 444 $(NATIVE_FP36_ARCHIVE) $(NATIVE_BOOTSTRAP_DIR)/runtime/fp36-conversions-v1750.a
 	$(INSTALL) -m 444 $(NATIVE_DAIMOS_SYSCALL_OBJ) $(NATIVE_BOOTSTRAP_DIR)/daimos-libc/libc/syscall.dobj
@@ -68,6 +69,14 @@ $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-backend-v64v.s: runtime/daimos-bootstrap.
 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-backend-v64v.dobj: $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-backend-v64v.s
 	$(PDP10_DAS) -F -C -O $@ $<
 
+$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-gen-v67c.s: runtime/daimos-bootstrap.c $(KCC)
+	mkdir -p $(NATIVE_RUNTIME_DIR) && \
+	$(COMPILE_NATIVE) -DKCC_BOOT_BACKEND_V64V=1 -DKCC_BOOT_GEN_V67C=1 \
+		$(DAIMOS_CPP_INCLUDES) -S $< -o $@
+
+$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-gen-v67c.dobj: $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-gen-v67c.s
+	$(PDP10_DAS) -F -C -O $@ $<
+
 $(NATIVE_RUNTIME_DIR)/daimos-driver.s: runtime/daimos-driver.c $(KCC)
 	mkdir -p $(NATIVE_RUNTIME_DIR) && \
 	$(COMPILE_NATIVE) \
@@ -82,6 +91,14 @@ $(NATIVE_RUNTIME_DIR)/daimos-chain.s: runtime/daimos-chain.c $(KCC)
 		$(DAIMOS_CPP_INCLUDES) -S $< -o $@
 
 $(NATIVE_RUNTIME_DIR)/daimos-chain.dobj: $(NATIVE_RUNTIME_DIR)/daimos-chain.s
+	$(PDP10_DAS) -F -C -O $@ $<
+
+$(NATIVE_RUNTIME_DIR)/daimos-chain-gen-v67c.s: runtime/daimos-chain.c $(KCC)
+	mkdir -p $(NATIVE_RUNTIME_DIR) && \
+	$(COMPILE_NATIVE) -DKCC_CHAIN_GEN_V67C=1 \
+		$(DAIMOS_CPP_INCLUDES) -S $< -o $@
+
+$(NATIVE_RUNTIME_DIR)/daimos-chain-gen-v67c.dobj: $(NATIVE_RUNTIME_DIR)/daimos-chain-gen-v67c.s
 	$(PDP10_DAS) -F -C -O $@ $<
 
 $(NATIVE_RUNTIME_DIR)/daimos-chain-parse-v63y.s: runtime/daimos-chain.c $(KCC)
@@ -148,7 +165,7 @@ $(NATIVE_KPARSE_DXR): $(NATIVE_PARSE_RUNTIME) $(NATIVE_KPARSE_OBJS) $(NATIVE_FP3
 	@$(PDP10_DLINK) --daimos-uuo-relax -b 020 -o $@ -M $(NATIVE_BUILD_DIR)/KPARSE.map \
 		$^
 
-$(NATIVE_KGEN_DXR): $(NATIVE_BACKEND_RUNTIME) $(NATIVE_KGEN_OBJS) $(NATIVE_FP36_ARCHIVE) $(NATIVE_DAIMOS_LIBC)
+$(NATIVE_KGEN_DXR): $(NATIVE_GEN_RUNTIME) $(NATIVE_KGEN_OBJS) $(NATIVE_FP36_ARCHIVE) $(NATIVE_DAIMOS_LIBC)
 	@echo "LINK $@"
 	@$(PDP10_DLINK) --daimos-uuo-relax -b 020 -o $@ -M $(NATIVE_BUILD_DIR)/KGEN.map \
 		$^
@@ -197,7 +214,8 @@ $(NATIVE_CORE_ASMS): $(KCC)
 NATIVE_GEN_ASMS = \
 	$(NATIVE_BUILD_DIR)/cckgen-gen.s $(NATIVE_BUILD_DIR)/ccdata-gen.s $(NATIVE_BUILD_DIR)/cccode-gen.s $(NATIVE_BUILD_DIR)/ccnode-gen.s $(NATIVE_BUILD_DIR)/ccsym-gen.s $(NATIVE_BUILD_DIR)/cckirread-gen.s \
 	$(NATIVE_BUILD_DIR)/ccerr-gen.s $(NATIVE_BUILD_DIR)/ccevalgen.s $(NATIVE_BUILD_DIR)/ccgen1-gen.s $(NATIVE_BUILD_DIR)/ccgen2-gen.s $(NATIVE_BUILD_DIR)/ccgswi-gen.s $(NATIVE_BUILD_DIR)/ccgen-gen.s \
-	$(NATIVE_BUILD_DIR)/ccppin-gen.s $(NATIVE_BUILD_DIR)/cckpout-gen.s $(NATIVE_BUILD_DIR)/cckpwrite-gen.s
+	$(NATIVE_BUILD_DIR)/ccppin-gen.s $(NATIVE_BUILD_DIR)/cckpout-gen.s $(NATIVE_BUILD_DIR)/cckpwrite-gen.s $(NATIVE_BUILD_DIR)/ccoututil-gen.s $(NATIVE_BUILD_DIR)/ccvla-gen.s \
+	$(NATIVE_BUILD_DIR)/cccreg-gen.s $(NATIVE_BUILD_DIR)/cccse-gen.s $(NATIVE_BUILD_DIR)/ccjskp-gen.s $(NATIVE_BUILD_DIR)/ccreg-gen.s $(NATIVE_BUILD_DIR)/ccopt-gen.s
 
 $(NATIVE_GEN_ASMS): $(KCC)
 	@mkdir -p $(NATIVE_BUILD_DIR)

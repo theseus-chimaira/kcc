@@ -1667,9 +1667,7 @@ ridlsym(struct symbol * prevptr)
 	    case SC_LABEL:
 		if (loctail->Srefs == 0)
 		    if (loctail->Sname[0] != '%'
-#if !__MSDOS__
 	     || !isdigit(loctail->Sname[1])
-#endif
 			    )
 			note("Label %S never used", loctail);
 
@@ -1893,13 +1891,6 @@ mapextsym (SYMBOL* s)
 
 
 
-#if __MSDOS__
-INT	    rad50 (char *);
-#ifdef	sixbit							/* FW KCC-NT */
- #undef	sixbit
-#endif
-#define sixbit(c) rad50(c)
-#endif
 
 /*
  * mapintsym
@@ -3032,6 +3023,36 @@ sizetype(TYPE *t)
 	}
     return s * t->Tsize;	/* return final number of words */
 }
+
+#if KCC_PHASE_GEN || KCC_PHASE_PARSE
+int
+tisptrflags_v66z(TYPE *t, INT flags)
+{
+    return t && t->Tspec == TS_PTR && (t->Tflag & flags);
+}
+
+int
+tispacked_v66z(TYPE *t)
+{
+    return t && (t->Tspec == TS_STRUCT || t->Tspec == TS_UNION)
+        && t->Tbytes != 0;
+}
+
+int
+tisvla_v66z(TYPE *t)
+{
+    return t && t->Tspec == TS_ARRAY && (t->Tflag & TF_VLA);
+}
+#endif
+
+#if KCC_PHASE_GEN || KCC_PHASE_PARSE
+/* Preserve the full type predicate, including its null guard. */
+int
+tisdimode_v66y(TYPE *t)
+{
+    return t && tisinteg(t) && sizetype(t) == 2 && !tisfloat(t);
+}
+#endif
 
 /* SIZEPTOBJ - Find size of object that a pointer points to.
 **	This helps determine how much to increment/decrement pointers by.

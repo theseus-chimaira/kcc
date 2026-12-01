@@ -83,6 +83,7 @@ adjboffset(INT boff, INT *awoff, int bpw)
 
 #endif
 
+#if !defined(__COMPILER_KCC__) || !KCC_PHASE_GEN
 /* BINEXP - floor(log2(n)); historical zero result is -1. */
 INT
 binexp(unsigned INT n)
@@ -96,6 +97,8 @@ binexp(unsigned INT n)
     } while (n != 0);
     return e;
 }
+
+#endif
 
 /* Hosted target-precision floating conversion shared by KPARSE, KGEN,
 ** KOPT and the integrated compiler.  These helpers add no PDP-6 runtime

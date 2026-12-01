@@ -51,9 +51,7 @@ main(int argc, char **argv)
 #endif
     optimize = 1;
     for (i = 1; i < argc; ++i) {
-        if (!strcmp(argv[i], "-n")) {
-            optimize = 0;
-        } else if (!strcmp(argv[i], "-N")) {
+        if (!strcmp(argv[i], "-n") || !strcmp(argv[i], "-N")) {
             optimize = 0;
         } else if (!strcmp(argv[i], "-o") && i + 1 < argc) {
             outname = argv[++i];

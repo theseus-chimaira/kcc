@@ -87,7 +87,7 @@ release_symbols_v64s(void)
 static int
 apply_symbol(const INT *w, unsigned int n)
 {
-    SYMBOL tmp, *s;
+    SYMBOL *s;
     SYMBOL *next, *prev, *related;
     unsigned int id;
 
@@ -96,18 +96,29 @@ apply_symbol(const INT *w, unsigned int n)
     id = (unsigned int)w[0];
     if (ensure_id(id) != 0) return -1;
     s = idtab[id];
-    if (kpcode_decode_symbol(w, n, &tmp) != 0)
-        return -1;
     next = s->Snext;
     prev = s->Sprev;
     related = s->Ssym;
-    *s = tmp;
+    if (kpcode_decode_symbol(w, n, s) != 0) return -1;
     s->Snext = next;
     s->Sprev = prev;
     if (s->Sclass == SC_ISTATIC)
         s->Ssym = related;
     return 0;
 }
+
+/* The largest record is a nonlinear switch. Reuse its wire storage
+** for the resolved case vector, just as the short-record block reuses
+** the same workspace. The case conversion runs toward higher addresses;
+** the five-word header provides slack ahead of every unread input. */
+union replay_storage_v67b {
+    INT words[KPCODE_MAX_RECORD_WORDS];
+    struct lablist cases[MAXCASE];
+    struct {
+        INT words[32];
+        PCODE code[KPCODE_MAX_FLUSH_SLOTS];
+    } block;
+};
 
 /* Validate all case and label operands before producing any output.
 ** Do not create symbols for unknown references in a malformed record. */
@@ -121,13 +132,14 @@ switch_sym_v63p(INT id)
 }
 
 static int
-replay_switch_v63p(const INT *w, unsigned int n)
+replay_switch_v63p(union replay_storage_v67b *storage, unsigned int n)
 {
-    int i,count;
-    struct lablist *c;
+    int i, count, ac, tmp, first;
+    INT *w = storage->words;
+    struct lablist item;
     SYMBOL *def;
 
-    if (n<SWITCH_HEAD_V63P || w[0]<1 || w[0]>014 ||
+    if (sizeof(item) > 2 * sizeof(INT) || n<SWITCH_HEAD_V63P || w[0]<1 || w[0]>014 ||
         w[1]<1 || w[1]>013 || w[0]==w[1] || w[0]==w[1]+1 ||
         w[2]<1 || w[4]<6 || w[4]>MAXCASE ||
         w[2]>(INT)INT_MAX-w[4] || n!=SWITCH_HEAD_V63P+2*w[4])
@@ -135,32 +147,33 @@ replay_switch_v63p(const INT *w, unsigned int n)
     def=switch_sym_v63p(w[3]);
     if (!def) return -1;
     count=(int)w[4];
-    c=(struct lablist *)malloc(count*sizeof(*c));
-    if (!c) return -1;
+    ac=(int)w[0]; tmp=(int)w[1]; first=(int)w[2];
     for (i=0;i<count;++i) {
-        c[i].caseval=w[SWITCH_HEAD_V63P+2*i];
-        c[i].label=switch_sym_v63p(w[SWITCH_HEAD_V63P+2*i+1]);
-        if (!c[i].label) { free(c); return -1; }
+        item.caseval=w[SWITCH_HEAD_V63P+2*i];
+        item.label=switch_sym_v63p(w[SWITCH_HEAD_V63P+2*i+1]);
+        if (!item.label) return -1;
+        memcpy(&storage->cases[i], &item, sizeof(item));
     }
-    switch_emit_v63p((int)w[0],(int)w[1],(int)w[2],def,c,count);
-    free(c);
+    switch_emit_v63p(ac,tmp,first,def,storage->cases,count);
     return 0;
 }
 
 static char *
-unpack_string(const INT *w, unsigned int n, unsigned int prefix)
+unpack_string(INT *w, unsigned int n, unsigned int prefix)
 {
-    char *s;
+    char *s = (char *)w;
     unsigned int len, i, j;
     unsigned INT packed;
 
-    if (prefix >= n || w[prefix] < 0)
+    /* Character accesses may alias the input words. Read each packed
+    ** word before overwriting its storage, and decode forward into the
+    ** header/payload space. The terminator fits in the header slack.
+    ** No pointer into this workspace survives the synchronous emitter. */
+    if (prefix >= n || w[prefix] < 0 ||
+        (unsigned INT)w[prefix] > 4U * (n - prefix - 1U))
         return NULL;
     len = (unsigned int)w[prefix];
-    if (prefix + 1U + (len + 3U)/4U > n)
-        return NULL;
-    s = (char *)calloc(len + 1U, sizeof(char));
-    if (s == NULL)
+    if (n != prefix + 1U + (len + 3U)/4U)
         return NULL;
     for (i = 0; i < len; i += 4U) {
         packed = (unsigned INT)w[prefix + 1U + i/4U];
@@ -201,13 +214,7 @@ replay(FILE *fp)
      * processes only one record at a time. */
     /* A finalized block needs only short PCODE/symbol records. Reuse
     ** the ordinary large record buffer for that block's storage. */
-    static union {
-        INT words[KPCODE_MAX_RECORD_WORDS];
-        struct {
-            INT words[32];
-            PCODE code[KPCODE_MAX_FLUSH_SLOTS];
-        } block;
-    } storage;
+    static union replay_storage_v67b storage;
     INT *w;
     unsigned int capacity;
     unsigned int kind, n;
@@ -259,7 +266,6 @@ replay(FILE *fp)
             s = unpack_string(w, n, 1);
             if (s == NULL || strlen(s) >= FNAMESIZE) return -1;
             strcpy(inpfname, s);
-            free(s);
             outinit();
             break;
         case KPCODE_REC_SYMBOL:
@@ -304,7 +310,7 @@ replay(FILE *fp)
             } else realcode(&p);
             break;
         case KPCODE_REC_SWITCH_V63P:
-            if (replay_switch_v63p(w,n)!=0) return -1;
+            if (replay_switch_v63p(&storage,n)!=0) return -1;
             break;
         case KPCODE_REC_PACKED_V63D:
             if (n != PACKED_RECORD_WORDS_V63D || packed_emit_v63d(w) != 0)
@@ -343,7 +349,9 @@ replay(FILE *fp)
             }
             break;
         case KPCODE_REC_ASM_V63B:
-            if (asm_emit_v63b(w, n) != 0) return -1;
+            if (!n || (h.version < 33 &&
+                (w[0] == ASM_POWER2_V67A || w[0] == ASM_STORE_PAIR_V67A)) ||
+                asm_emit_v63b(w, n) != 0) return -1;
             break;
         case KPCODE_REC_WIDE_V63A:
             if (n != WIDE_WORDS_V63A || wide_emit_v63a(w) != 0)
@@ -380,14 +388,17 @@ replay(FILE *fp)
             s = unpack_string(w, n, 0);
             if (s == NULL) return -1;
             if (kind == KPCODE_REC_OUTID) outid(s); else outstr(s);
-            free(s);
             break;
         case KPCODE_REC_OUTSCON:
-            if (n < 3U) return -1;
-            s = unpack_string(w, n, 2);
-            if (s == NULL) return -1;
-            outscon(s, (int)w[0], (int)w[1]);
-            free(s);
+            {
+                int len, bits;
+                if (n < 3U || w[0] != w[2] || w[1] < 1 ||
+                    w[1] > TGSIZ_WORD) return -1;
+                len = (int)w[0]; bits = (int)w[1];
+                s = unpack_string(w, n, 2);
+                if (s == NULL) return -1;
+                outscon(s, len, bits);
+            }
             break;
         case KPCODE_REC_OUTNUM:
             if (n != KPCODE_INT_CHUNKS) return -1;

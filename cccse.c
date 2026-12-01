@@ -13,7 +13,6 @@
 
 /* Exported functions */
 void foldmove(PCODE *p), foldidx(PCODE *p), folddiv(VREG *vr);
-int foldrcse(int r, PCODE *p);
 int sameaddr(PCODE *p, PCODE *q, INT stkoffset), 
     alias(PCODE *p, PCODE *q, INT soff);	/* for CCOPT */
 
@@ -363,15 +362,6 @@ foldidx(struct pcode * p)
 	    p->Pindex = s;		/* Won, set new index reg */
 }
 
-/* FOLDRCSE - Folds a CSE paying no attention to whether phys regs are
-**	still assigned to virtual regs or not.
-**	Returns phys register # containing value, or 0 if no folding done.
-*/
-int
-foldrcse(int r, struct pcode * p)
-{
-    return findcse(r, p, 1);
-}
 
 /* CSEINIT - auxiliary for FINDCSE to set things up
 */

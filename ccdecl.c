@@ -693,209 +693,92 @@ fn_abi_cast_call(NODE *n)
 ** nodes, inline assembly, calls, an overfull work stack, or more than 4096
 ** visited nodes all disable the optimization.
 */
+enum abi_scan_v67d {
+    ABI_LEAF_V67D, ABI_DIMODE_V67D, ABI_REFS_V67D
+};
+
+/* Classify only the node layouts accepted by the existing ABI scans.
+** Do not interpret constant/symbol payloads as child pointers. */
+/* A zero entry rejects an unknown opcode. Store one byte per token
+** rather than emitting a separate switch dispatch for each scan. */
+static const unsigned char abi_edges_v67d[NTOKDEFS] = {
+    [Q_IDENT] = 1, [N_ICONST] = 1, [N_PCONST] = 1,
+    [N_ECONST] = 1, [N_FCONST] = 1, [N_SCONST] = 1,
+    [N_VCONST] = 1, [Q_BREAK] = 1, [Q_CONTINUE] = 1,
+    [Q_RETURN] = 3, [Q_GOTO] = 2, [Q_CASE] = 2,
+    [Q_DEFAULT] = 2, [N_LABEL] = 2, [N_CAST] = 2,
+    [N_ADDR] = 2, [N_PTR] = 2, [N_NEG] = 2,
+    [N_PREINC] = 2, [N_PREDEC] = 2, [N_POSTINC] = 2,
+    [N_POSTDEC] = 2, [Q_COMPL] = 2, [Q_NOT] = 2,
+    [N_FNCALL] = 4, [N_NODE] = 4, [N_STATEMENT] = 4,
+    [N_EXPRLIST] = 4, [Q_IF] = 4, [Q_FOR] = 4,
+    [Q_DO] = 4, [Q_WHILE] = 4, [Q_SWITCH] = 4,
+    [Q_DOT] = 4, [Q_MEMBER] = 4, [Q_PLUS] = 4,
+    [Q_MINUS] = 4, [Q_MPLY] = 4, [Q_DIV] = 4,
+    [Q_MOD] = 4, [Q_LSHFT] = 4, [Q_RSHFT] = 4,
+    [Q_LESS] = 4, [Q_GREAT] = 4, [Q_LEQ] = 4,
+    [Q_GEQ] = 4, [Q_EQUAL] = 4, [Q_NEQ] = 4,
+    [Q_ANDT] = 4, [Q_XORT] = 4, [Q_OR] = 4,
+    [Q_LAND] = 4, [Q_LOR] = 4, [Q_QUERY] = 4,
+    [Q_ASGN] = 4, [Q_ASPLUS] = 4, [Q_ASMINUS] = 4,
+    [Q_ASMPLY] = 4, [Q_ASDIV] = 4, [Q_ASMOD] = 4,
+    [Q_ASLSH] = 4, [Q_ASRSH] = 4, [Q_ASAND] = 4,
+    [Q_ASXOR] = 4, [Q_ASOR] = 4
+};
+
+static int
+abi_children_v67d(int op)
+{
+    if (op < 0 || op >= NTOKDEFS) return -1;
+    return (int)abi_edges_v67d[op] - 1;
+}
+
+/* A positive result is a conservative rejection for leaf/width scans,
+** or a saturated reference count for reference scans. Preserve the
+** original 128-entry worklist, 4096 visit bound and right-first order. */
+static int
+abi_scan_v67d(NODE *root, int mode, SYMBOL *sym, int limit, int *has_query)
+{
+    NODE *work[128], *n;
+    int sp = 0, visits = 0, count = 0, op, children;
+    if (has_query) *has_query = 0;
+    if (root) work[sp++] = root;
+    while (sp) {
+        n = work[--sp];
+        if (++visits > 4096) return limit;
+        op = n->Nop;
+        if (mode == ABI_LEAF_V67D) {
+            if (op == N_FNCALL || fn_abi_cast_call(n)) return limit;
+            if (op == Q_QUERY && has_query) *has_query = 1;
+        } else if (mode == ABI_DIMODE_V67D) {
+            if (tisdimode(n->Ntype)) return limit;
+        } else if (op == Q_IDENT && n->Nid == sym) {
+            if (++count >= limit) return limit;
+        }
+        children = abi_children_v67d(op);
+        if (children < 0) return limit;
+        if ((children & 1) && n->Nleft) {
+            if (sp >= 128) return limit;
+            work[sp++] = n->Nleft;
+        }
+        if ((children & 2) && n->Nright) {
+            if (sp >= 128) return limit;
+            work[sp++] = n->Nright;
+        }
+    }
+    return count;
+}
+
 static int
 fn_abi_leaf(NODE *root, int *has_query)
 {
-    NODE *work[128], *n;
-    NODE *left, *right;
-    int sp, visits, op;
-
-    if (has_query)
-        *has_query = 0;
-    if (root == NULL)
-        return 1;
-    sp = 0;
-    visits = 0;
-    work[sp++] = root;
-    while (sp > 0) {
-        n = work[--sp];
-        if (n == NULL)
-            continue;
-        if (++visits > 4096)
-            return 0;
-        op = n->Nop;
-        left = right = NULL;
-
-        if (op == N_FNCALL || op == Q_ASM || fn_abi_cast_call(n)
-#if SYS_CSI
-            || op == Q_MUUO
-#endif
-            )
-            return 0;
-
-        switch (op) {
-        /* Terminals and statements without expression children. */
-        case Q_IDENT:
-        case N_ICONST:
-        case N_PCONST:
-        case N_ECONST:
-        case N_FCONST:
-        case N_SCONST:
-        case N_VCONST:
-        case Q_BREAK:
-        case Q_CONTINUE:
-            break;
-
-        /* Statement nodes with one specifically defined child. */
-        case Q_RETURN:
-            right = n->Nright;
-            break;
-        case Q_GOTO:
-        case Q_CASE:
-        case Q_DEFAULT:
-        case N_LABEL:
-            left = n->Nleft;
-            break;
-
-        /* Unary expression nodes. */
-        case N_CAST:
-        case N_ADDR:
-        case N_PTR:
-        case N_NEG:
-        case N_PREINC:
-        case N_PREDEC:
-        case N_POSTINC:
-        case N_POSTDEC:
-        case Q_COMPL:
-        case Q_NOT:
-            left = n->Nleft;
-            break;
-
-        /* Nodes whose normal representation has two node children. */
-        case N_NODE:
-        case N_STATEMENT:
-        case N_EXPRLIST:
-        case Q_IF:
-        case Q_FOR:
-        case Q_DO:
-        case Q_WHILE:
-        case Q_SWITCH:
-        case Q_DOT:
-        case Q_MEMBER:
-        case Q_PLUS:
-        case Q_MINUS:
-        case Q_MPLY:
-        case Q_DIV:
-        case Q_MOD:
-        case Q_LSHFT:
-        case Q_RSHFT:
-        case Q_LESS:
-        case Q_GREAT:
-        case Q_LEQ:
-        case Q_GEQ:
-        case Q_EQUAL:
-        case Q_NEQ:
-        case Q_ANDT:
-        case Q_XORT:
-        case Q_OR:
-        case Q_LAND:
-        case Q_LOR:
-            left = n->Nleft;
-            right = n->Nright;
-            break;
-        case Q_QUERY:
-            if (has_query)
-                *has_query = 1;
-            left = n->Nleft;
-            right = n->Nright;
-            break;
-        case Q_ASGN:
-        case Q_ASPLUS:
-        case Q_ASMINUS:
-        case Q_ASMPLY:
-        case Q_ASDIV:
-        case Q_ASMOD:
-        case Q_ASLSH:
-        case Q_ASRSH:
-        case Q_ASAND:
-        case Q_ASXOR:
-        case Q_ASOR:
-            left = n->Nleft;
-            right = n->Nright;
-            break;
-
-        default:
-            return 0;
-        }
-
-        if (left) {
-            if (sp >= (int)(sizeof(work) / sizeof(work[0])))
-                return 0;
-            work[sp++] = left;
-        }
-        if (right) {
-            if (sp >= (int)(sizeof(work) / sizeof(work[0])))
-                return 0;
-            work[sp++] = right;
-        }
-    }
-    return 1;
+    return !abi_scan_v67d(root, ABI_LEAF_V67D, NULL, 1, has_query);
 }
 
-/* Return nonzero when a function body contains a two-word integer expression.
-** Directly reserving three or four incoming ABI ACs leaves too little room for
-** DImode pair reloads, so such functions should use the preserved-argument
-** path instead of the leaf fast path. */
 static int
 fn_abi_has_dimode(NODE *root)
 {
-    NODE *work[128], *n, *left, *right;
-    int sp, visits, op;
-
-    if (root == NULL)
-        return 0;
-    sp = visits = 0;
-    work[sp++] = root;
-    while (sp > 0) {
-        n = work[--sp];
-        if (n == NULL)
-            continue;
-        if (++visits > 4096)
-            return 1;
-        if (n->Ntype != NULL && tisdimode(n->Ntype))
-            return 1;
-        op = n->Nop;
-        left = right = NULL;
-        switch (op) {
-        case Q_IDENT: case N_ICONST: case N_PCONST: case N_ECONST:
-        case N_FCONST: case N_SCONST: case N_VCONST:
-        case Q_BREAK: case Q_CONTINUE:
-            break;
-        case Q_RETURN:
-            right = n->Nright;
-            break;
-        case Q_GOTO: case Q_CASE: case Q_DEFAULT: case N_LABEL:
-        case N_CAST: case N_ADDR: case N_PTR: case N_NEG:
-        case N_PREINC: case N_PREDEC: case N_POSTINC: case N_POSTDEC:
-        case Q_COMPL: case Q_NOT:
-            left = n->Nleft;
-            break;
-        case N_FNCALL: case N_NODE: case N_STATEMENT: case N_EXPRLIST:
-        case Q_IF: case Q_FOR: case Q_DO: case Q_WHILE: case Q_SWITCH:
-        case Q_DOT: case Q_MEMBER: case Q_PLUS: case Q_MINUS: case Q_MPLY:
-        case Q_DIV: case Q_MOD: case Q_LSHFT: case Q_RSHFT:
-        case Q_LESS: case Q_GREAT: case Q_LEQ: case Q_GEQ:
-        case Q_EQUAL: case Q_NEQ: case Q_ANDT: case Q_XORT: case Q_OR:
-        case Q_LAND: case Q_LOR: case Q_QUERY: case Q_ASGN:
-        case Q_ASPLUS: case Q_ASMINUS: case Q_ASMPLY: case Q_ASDIV:
-        case Q_ASMOD: case Q_ASLSH: case Q_ASRSH: case Q_ASAND:
-        case Q_ASXOR: case Q_ASOR:
-            left = n->Nleft;
-            right = n->Nright;
-            break;
-        default:
-            return 1;
-        }
-        if (left) {
-            if (sp >= (int)(sizeof(work) / sizeof(work[0]))) return 1;
-            work[sp++] = left;
-        }
-        if (right) {
-            if (sp >= (int)(sizeof(work) / sizeof(work[0]))) return 1;
-            work[sp++] = right;
-        }
-    }
-    return 0;
+    return abi_scan_v67d(root, ABI_DIMODE_V67D, NULL, 1, NULL);
 }
 
 /* FN_ABI_QUERY_NORMAL - Is this scalar ?: safe to merge in a normal AC?
@@ -915,45 +798,15 @@ fn_abi_query_normal_expr(NODE *n, int depth)
     if (depth > 128)
         return 0;
     op = n->Nop;
-    switch (op) {
-    case Q_IDENT:
-    case N_ICONST:
-    case N_PCONST:
-    case N_ECONST:
-    case N_FCONST:
-    case N_SCONST:
-    case N_VCONST:
+    if (op == Q_IDENT || (op >= N_ICONST && op <= N_ECONST))
         return 1;
-    case N_CAST:
-    case N_ADDR:
-    case N_PTR:
-    case N_NEG:
-    case Q_COMPL:
-    case Q_NOT:
+    if (op >= N_CAST && op <= N_PTR)
         return fn_abi_query_normal_expr(n->Nleft, depth + 1);
-    case Q_DOT:
-    case Q_MEMBER:
-    case Q_PLUS:
-    case Q_MINUS:
-    case Q_MPLY:
-    case Q_LSHFT:
-    case Q_RSHFT:
-    case Q_LESS:
-    case Q_GREAT:
-    case Q_LEQ:
-    case Q_GEQ:
-    case Q_EQUAL:
-    case Q_NEQ:
-    case Q_ANDT:
-    case Q_XORT:
-    case Q_OR:
-    case Q_LAND:
-    case Q_LOR:
+    if (op == Q_DOT || op == Q_MEMBER || op == Q_MPLY ||
+        (op >= Q_PLUS && op <= Q_LOR))
         return fn_abi_query_normal_expr(n->Nleft, depth + 1)
             && fn_abi_query_normal_expr(n->Nright, depth + 1);
-    default:
-        return 0;
-    }
+    return 0;
 }
 
 int
@@ -1044,39 +897,6 @@ fn_abi_param_after_query_1(NODE *n, SYMBOL *sym, int seen, int depth,
         return (seen & (1 << sym->Svalue)) && n->Nid == sym;
 
     switch (op) {
-    case N_ICONST:
-    case N_PCONST:
-    case N_ECONST:
-    case N_FCONST:
-    case N_SCONST:
-    case N_VCONST:
-    case Q_BREAK:
-    case Q_CONTINUE:
-        return 0;
-
-    case Q_RETURN:
-        right = n->Nright;
-        break;
-    case Q_GOTO:
-    case Q_CASE:
-    case Q_DEFAULT:
-    case N_LABEL:
-        left = n->Nleft;
-        break;
-
-    case N_CAST:
-    case N_ADDR:
-    case N_PTR:
-    case N_NEG:
-    case N_PREINC:
-    case N_PREDEC:
-    case N_POSTINC:
-    case N_POSTDEC:
-    case Q_COMPL:
-    case Q_NOT:
-        left = n->Nleft;
-        break;
-
     case Q_QUERY:
         if (fn_abi_param_after_query_1(n->Nleft, sym, seen, depth + 1, &cm))
             return 1;
@@ -1119,45 +939,12 @@ fn_abi_param_after_query_1(NODE *n, SYMBOL *sym, int seen, int depth,
             *clobbers = lm | rm;
         return 0;
 
-    case N_NODE:
-    case N_STATEMENT:
-    case N_EXPRLIST:
-    case Q_IF:
-    case Q_FOR:
-    case Q_DO:
-    case Q_WHILE:
-    case Q_SWITCH:
-    case Q_DOT:
-    case Q_MEMBER:
-    case Q_PLUS:
-    case Q_MINUS:
-    case Q_MPLY:
-    case Q_DIV:
-    case Q_MOD:
-    case Q_LSHFT:
-    case Q_RSHFT:
-    case Q_LESS:
-    case Q_GREAT:
-    case Q_LEQ:
-    case Q_GEQ:
-    case Q_EQUAL:
-    case Q_NEQ:
-    case Q_ANDT:
-    case Q_XORT:
-    case Q_OR:
-    case Q_LAND:
-    case Q_LOR:
-        left = n->Nleft;
-        right = n->Nright;
-        break;
-
-    case N_FNCALL:
-    case Q_ASM:
-#if SYS_CSI
-    case Q_MUUO:
-#endif
     default:
-        return 1;
+        own = abi_children_v67d(op);
+        if (op == N_FNCALL || own < 0) return 1;
+        if (own == 0) return 0;
+        if (own & 1) left = n->Nleft;
+        if (own & 2) right = n->Nright;
     }
 
     if (fn_abi_param_after_query_1(left, sym, seen, depth + 1, &lm))
@@ -1219,94 +1006,17 @@ fn_abi_tailonly(NODE *root)
             left = n->Nleft;
             right = n->Nright;
             tail = 0;
-        } else switch (op) {
-        case Q_IDENT:
-        case N_ICONST:
-        case N_PCONST:
-        case N_ECONST:
-        case N_FCONST:
-        case N_SCONST:
-        case N_VCONST:
-        case Q_BREAK:
-        case Q_CONTINUE:
-            break;
-
-        case Q_RETURN:
-            if (n->Nright && n->Nright->Nop == N_FNCALL) {
-                if (sp >= (int)(sizeof(work) / sizeof(work[0])))
-                    return 0;
+        } else {
+            int children = abi_children_v67d(op);
+            if (children < 0) return 0;
+            if (op == Q_RETURN && n->Nright && n->Nright->Nop == N_FNCALL) {
+                if (sp >= 128) return 0;
                 work[sp].n = n->Nright;
                 work[sp++].tail = 1;
                 continue;
             }
-            right = n->Nright;
-            break;
-        case Q_GOTO:
-        case Q_CASE:
-        case Q_DEFAULT:
-        case N_LABEL:
-            left = n->Nleft;
-            break;
-
-        case N_CAST:
-        case N_ADDR:
-        case N_PTR:
-        case N_NEG:
-        case N_PREINC:
-        case N_PREDEC:
-        case N_POSTINC:
-        case N_POSTDEC:
-        case Q_COMPL:
-        case Q_NOT:
-            left = n->Nleft;
-            break;
-
-        case N_NODE:
-        case N_STATEMENT:
-        case N_EXPRLIST:
-        case Q_IF:
-        case Q_FOR:
-        case Q_DO:
-        case Q_WHILE:
-        case Q_SWITCH:
-        case Q_DOT:
-        case Q_MEMBER:
-        case Q_PLUS:
-        case Q_MINUS:
-        case Q_MPLY:
-        case Q_DIV:
-        case Q_MOD:
-        case Q_LSHFT:
-        case Q_RSHFT:
-        case Q_LESS:
-        case Q_GREAT:
-        case Q_LEQ:
-        case Q_GEQ:
-        case Q_EQUAL:
-        case Q_NEQ:
-        case Q_ANDT:
-        case Q_XORT:
-        case Q_OR:
-        case Q_LAND:
-        case Q_LOR:
-        case Q_QUERY:
-        case Q_ASGN:
-        case Q_ASPLUS:
-        case Q_ASMINUS:
-        case Q_ASMPLY:
-        case Q_ASDIV:
-        case Q_ASMOD:
-        case Q_ASLSH:
-        case Q_ASRSH:
-        case Q_ASAND:
-        case Q_ASXOR:
-        case Q_ASOR:
-            left = n->Nleft;
-            right = n->Nright;
-            break;
-
-        default:
-            return 0;
+            if (children & 1) left = n->Nleft;
+            if (children & 2) right = n->Nright;
         }
 
         if (left) {
@@ -1335,128 +1045,7 @@ fn_abi_tailonly(NODE *root)
 static int
 fn_abi_param_used(NODE *root, SYMBOL *sym)
 {
-    NODE *work[128], *n, *left, *right;
-    int sp, visits, op;
-
-    if (root == NULL)
-        return 0;
-    sp = 0;
-    visits = 0;
-    work[sp++] = root;
-    while (sp > 0) {
-        n = work[--sp];
-        if (n == NULL)
-            continue;
-        if (++visits > 4096)
-            return 1;
-        op = n->Nop;
-        left = right = NULL;
-
-        if (op == Q_IDENT) {
-            if (n->Nid == sym)
-                return 1;
-            continue;
-        }
-
-        switch (op) {
-        case N_ICONST:
-        case N_PCONST:
-        case N_ECONST:
-        case N_FCONST:
-        case N_SCONST:
-        case N_VCONST:
-        case Q_BREAK:
-        case Q_CONTINUE:
-            break;
-
-        case Q_RETURN:
-            right = n->Nright;
-            break;
-        case Q_GOTO:
-        case Q_CASE:
-        case Q_DEFAULT:
-        case N_LABEL:
-            left = n->Nleft;
-            break;
-
-        case N_CAST:
-        case N_ADDR:
-        case N_PTR:
-        case N_NEG:
-        case N_PREINC:
-        case N_PREDEC:
-        case N_POSTINC:
-        case N_POSTDEC:
-        case Q_COMPL:
-        case Q_NOT:
-            left = n->Nleft;
-            break;
-
-        case N_FNCALL:
-        case N_NODE:
-        case N_STATEMENT:
-        case N_EXPRLIST:
-        case Q_IF:
-        case Q_FOR:
-        case Q_DO:
-        case Q_WHILE:
-        case Q_SWITCH:
-        case Q_DOT:
-        case Q_MEMBER:
-        case Q_PLUS:
-        case Q_MINUS:
-        case Q_MPLY:
-        case Q_DIV:
-        case Q_MOD:
-        case Q_LSHFT:
-        case Q_RSHFT:
-        case Q_LESS:
-        case Q_GREAT:
-        case Q_LEQ:
-        case Q_GEQ:
-        case Q_EQUAL:
-        case Q_NEQ:
-        case Q_ANDT:
-        case Q_XORT:
-        case Q_OR:
-        case Q_LAND:
-        case Q_LOR:
-        case Q_QUERY:
-        case Q_ASGN:
-        case Q_ASPLUS:
-        case Q_ASMINUS:
-        case Q_ASMPLY:
-        case Q_ASDIV:
-        case Q_ASMOD:
-        case Q_ASLSH:
-        case Q_ASRSH:
-        case Q_ASAND:
-        case Q_ASXOR:
-        case Q_ASOR:
-            left = n->Nleft;
-            right = n->Nright;
-            break;
-
-        case Q_ASM:
-#if SYS_CSI
-        case Q_MUUO:
-#endif
-        default:
-            return 1;
-        }
-
-        if (left) {
-            if (sp >= (int)(sizeof(work) / sizeof(work[0])))
-                return 1;
-            work[sp++] = left;
-        }
-        if (right) {
-            if (sp >= (int)(sizeof(work) / sizeof(work[0])))
-                return 1;
-            work[sp++] = right;
-        }
-    }
-    return 0;
+    return abi_scan_v67d(root, ABI_REFS_V67D, sym, 1, NULL);
 }
 
 /* FN_ABI_DROP_FIRST_CALL - Parameter dies at the first bare call.
@@ -1598,114 +1187,7 @@ fn_abi_simple_call_v66g(NODE *body, SYMBOL *sym)
 static int
 fn_abi_param_refs(NODE *root, SYMBOL *sym)
 {
-    NODE *work[128], *n, *left, *right;
-    int sp, visits, count, op;
-
-    if (root == NULL)
-        return 0;
-    sp = visits = count = 0;
-    work[sp++] = root;
-    while (sp > 0) {
-        n = work[--sp];
-        if (n == NULL)
-            continue;
-        if (++visits > 4096)
-            return 2;
-        op = n->Nop;
-        left = right = NULL;
-        if (op == Q_IDENT) {
-            if (n->Nid == sym && ++count > 1)
-                return count;
-            continue;
-        }
-        switch (op) {
-        case N_ICONST:
-        case N_PCONST:
-        case N_ECONST:
-        case N_FCONST:
-        case N_SCONST:
-        case N_VCONST:
-        case Q_BREAK:
-        case Q_CONTINUE:
-            break;
-        case Q_RETURN:
-            right = n->Nright;
-            break;
-        case Q_GOTO:
-        case Q_CASE:
-        case Q_DEFAULT:
-        case N_LABEL:
-        case N_CAST:
-        case N_ADDR:
-        case N_PTR:
-        case N_NEG:
-        case N_PREINC:
-        case N_PREDEC:
-        case N_POSTINC:
-        case N_POSTDEC:
-        case Q_COMPL:
-        case Q_NOT:
-            left = n->Nleft;
-            break;
-        case N_FNCALL:
-        case N_NODE:
-        case N_STATEMENT:
-        case N_EXPRLIST:
-        case Q_IF:
-        case Q_FOR:
-        case Q_DO:
-        case Q_WHILE:
-        case Q_SWITCH:
-        case Q_DOT:
-        case Q_MEMBER:
-        case Q_PLUS:
-        case Q_MINUS:
-        case Q_MPLY:
-        case Q_DIV:
-        case Q_MOD:
-        case Q_LSHFT:
-        case Q_RSHFT:
-        case Q_LESS:
-        case Q_GREAT:
-        case Q_LEQ:
-        case Q_GEQ:
-        case Q_EQUAL:
-        case Q_NEQ:
-        case Q_ANDT:
-        case Q_XORT:
-        case Q_OR:
-        case Q_LAND:
-        case Q_LOR:
-        case Q_QUERY:
-        case Q_ASGN:
-        case Q_ASPLUS:
-        case Q_ASMINUS:
-        case Q_ASMPLY:
-        case Q_ASDIV:
-        case Q_ASMOD:
-        case Q_ASLSH:
-        case Q_ASRSH:
-        case Q_ASAND:
-        case Q_ASXOR:
-        case Q_ASOR:
-            left = n->Nleft;
-            right = n->Nright;
-            break;
-        default:
-            return 2;
-        }
-        if (left) {
-            if (sp >= (int)(sizeof(work) / sizeof(work[0])))
-                return 2;
-            work[sp++] = left;
-        }
-        if (right) {
-            if (sp >= (int)(sizeof(work) / sizeof(work[0])))
-                return 2;
-            work[sp++] = right;
-        }
-    }
-    return count;
+    return abi_scan_v67d(root, ABI_REFS_V67D, sym, 2, NULL);
 }
 
 /* FN_ABI_DIRECT_PEER_SIMPLE - True when the operand opposite a direct
@@ -1718,27 +1200,12 @@ fn_abi_direct_peer_simple(NODE *n)
 {
     if (n == NULL)
         return 1;
-    switch (n->Nop) {
-    case Q_IDENT:
-    case N_ICONST:
-    case N_PCONST:
-    case N_ECONST:
-    case N_FCONST:
-    case N_SCONST:
-    case N_VCONST:
-    case N_CAST:
-    case N_PTR:
-    case Q_DOT:
-    case Q_MEMBER:
+    if (n->Nop == Q_IDENT || (n->Nop >= N_ICONST && n->Nop <= N_ECONST)
+        || n->Nop == N_CAST || n->Nop == N_PTR
+        || n->Nop == Q_DOT || n->Nop == Q_MEMBER)
         return 1;
-    default:
-        /* Statement/control nodes (including Q_SWITCH) have no result
-        ** type.  They cannot be scalar peers of a direct ABI pair.
-        ** Reject them conservatively instead of asking sizetype(NULL). */
-        if (n->Ntype == NULL)
-            return 0;
-        return sizetype(n->Ntype) != 2;
-    }
+    /* Control nodes have no result type. */
+    return n->Ntype != NULL && sizetype(n->Ntype) != 2;
 }
 
 /* FN_ABI_PARAM_DIRECT_USE - Limit in-place ABI-pair consumption to node
@@ -1754,82 +1221,10 @@ fn_abi_param_direct_use(NODE *n, SYMBOL *sym)
     if (n == NULL || n->Nop == Q_IDENT)
         return 0;
     left = right = NULL;
-    switch (n->Nop) {
-    case N_ICONST:
-    case N_PCONST:
-    case N_ECONST:
-    case N_FCONST:
-    case N_SCONST:
-    case N_VCONST:
-    case Q_BREAK:
-    case Q_CONTINUE:
-        return 0;
-    case Q_RETURN:
-        right = n->Nright;
-        break;
-    case Q_GOTO:
-    case Q_CASE:
-    case Q_DEFAULT:
-    case N_LABEL:
-    case N_CAST:
-    case N_ADDR:
-    case N_PTR:
-    case N_NEG:
-    case N_PREINC:
-    case N_PREDEC:
-    case N_POSTINC:
-    case N_POSTDEC:
-    case Q_COMPL:
-    case Q_NOT:
-        left = n->Nleft;
-        break;
-    case N_FNCALL:
-    case N_NODE:
-    case N_STATEMENT:
-    case N_EXPRLIST:
-    case Q_IF:
-    case Q_FOR:
-    case Q_DO:
-    case Q_WHILE:
-    case Q_SWITCH:
-    case Q_DOT:
-    case Q_MEMBER:
-    case Q_PLUS:
-    case Q_MINUS:
-    case Q_MPLY:
-    case Q_DIV:
-    case Q_MOD:
-    case Q_LSHFT:
-    case Q_RSHFT:
-    case Q_LESS:
-    case Q_GREAT:
-    case Q_LEQ:
-    case Q_GEQ:
-    case Q_EQUAL:
-    case Q_NEQ:
-    case Q_ANDT:
-    case Q_XORT:
-    case Q_OR:
-    case Q_LAND:
-    case Q_LOR:
-    case Q_QUERY:
-    case Q_ASGN:
-    case Q_ASPLUS:
-    case Q_ASMINUS:
-    case Q_ASMPLY:
-    case Q_ASDIV:
-    case Q_ASMOD:
-    case Q_ASLSH:
-    case Q_ASRSH:
-    case Q_ASAND:
-    case Q_ASXOR:
-    case Q_ASOR:
-        left = n->Nleft;
-        right = n->Nright;
-        break;
-    default:
-        return 0;
-    }
+    lhit = abi_children_v67d(n->Nop);
+    if (lhit <= 0) return 0;
+    if (lhit & 1) left = n->Nleft;
+    if (lhit & 2) right = n->Nright;
     lhit = left != NULL && left->Nop == Q_IDENT && left->Nid == sym;
     rhit = right != NULL && right->Nop == Q_IDENT && right->Nid == sym;
     if (lhit || rhit) {
@@ -1867,22 +1262,10 @@ fn_abi_param_modified(NODE *n, SYMBOL *sym)
     if (n == NULL)
         return 0;
     l = r = NULL;
+    if (n->Nop >= Q_ASGN && n->Nop <= Q_ASOR)
+        return fn_abi_param_used(n->Nleft, sym)
+            || fn_abi_param_modified(n->Nright, sym);
     switch (n->Nop) {
-    case Q_ASGN:
-    case Q_ASPLUS:
-    case Q_ASMINUS:
-    case Q_ASMPLY:
-    case Q_ASDIV:
-    case Q_ASMOD:
-    case Q_ASLSH:
-    case Q_ASRSH:
-    case Q_ASAND:
-    case Q_ASXOR:
-    case Q_ASOR:
-        if (fn_abi_param_used(n->Nleft, sym))
-            return 1;
-        r = n->Nright;
-        break;
     case N_PREINC:
     case N_PREDEC:
     case N_POSTINC:
@@ -1891,65 +1274,14 @@ fn_abi_param_modified(NODE *n, SYMBOL *sym)
         if (fn_abi_param_used(n->Nleft, sym))
             return 1;
         break;
-    case Q_IDENT:
-    case N_ICONST:
-    case N_PCONST:
-    case N_ECONST:
-    case N_FCONST:
-    case N_SCONST:
-    case N_VCONST:
-    case Q_BREAK:
-    case Q_CONTINUE:
-        break;
-    case Q_RETURN:
-        r = n->Nright;
-        break;
-    case Q_GOTO:
-    case Q_CASE:
-    case Q_DEFAULT:
-    case N_LABEL:
-    case N_CAST:
-    case N_PTR:
-    case N_NEG:
-    case Q_COMPL:
-    case Q_NOT:
-        l = n->Nleft;
-        break;
-    case N_FNCALL:
-    case N_NODE:
-    case N_STATEMENT:
-    case N_EXPRLIST:
-    case Q_IF:
-    case Q_FOR:
-    case Q_DO:
-    case Q_WHILE:
-    case Q_SWITCH:
-    case Q_DOT:
-    case Q_MEMBER:
-    case Q_PLUS:
-    case Q_MINUS:
-    case Q_MPLY:
-    case Q_DIV:
-    case Q_MOD:
-    case Q_LSHFT:
-    case Q_RSHFT:
-    case Q_LESS:
-    case Q_GREAT:
-    case Q_LEQ:
-    case Q_GEQ:
-    case Q_EQUAL:
-    case Q_NEQ:
-    case Q_ANDT:
-    case Q_XORT:
-    case Q_OR:
-    case Q_LAND:
-    case Q_LOR:
-    case Q_QUERY:
-        l = n->Nleft;
-        r = n->Nright;
-        break;
     default:
-        return 1;
+        {
+            int children = abi_children_v67d(n->Nop);
+            if (children < 0) return 1;
+            if (children & 1) l = n->Nleft;
+            if (children & 2) r = n->Nright;
+        }
+        break;
     }
     return fn_abi_param_modified(l, sym)
         || fn_abi_param_modified(r, sym);
@@ -1977,15 +1309,9 @@ fn_abi_terminal_wide_v66b(NODE *body)
     n = n->Nright;
     if (!n)
         return 0;
-    switch (n->Nop) {
-    case Q_DIV: case Q_MOD:
-        break;
-    case Q_LESS: case Q_LEQ: case Q_GREAT: case Q_GEQ:
-    case Q_EQUAL: case Q_NEQ:
-        break;
-    default:
+    if (n->Nop != Q_DIV && n->Nop != Q_MOD
+      && !(n->Nop >= Q_LESS && n->Nop <= Q_NEQ))
         return 0;
-    }
     l = n->Nleft;
     r = n->Nright;
     if (!l || !r || l->Nop != Q_IDENT || !l->Ntype || !r->Ntype
@@ -3125,8 +2451,8 @@ isdecl(void)
 {
     return ((token == T_STATIC_ASSERT || token == T_STATIC_ASSERT2
         || token == T_ALIGNAS)
-        || tok[token].tktype == TKTY_RWSC
-        || tok[token].tktype == TKTY_RWTYPE
+        || TOKTYPE_V67C(token) == TKTY_RWSC
+        || TOKTYPE_V67C(token) == TKTY_RWTYPE
         || istypedef_v61n());
 }
 
@@ -3173,7 +2499,7 @@ typeofspec(void)
     nextoken();
     expect(T_LPAREN);
 
-    if (tok[token].tktype == TKTY_RWTYPE || istypedef_v61n())
+    if (TOKTYPE_V67C(token) == TKTY_RWTYPE || istypedef_v61n())
         {
         t = typename();
         expect(T_RPAREN);
@@ -3223,7 +2549,7 @@ palignas_v5(SYMBOL *symp)
         }
     nextoken();
 
-    if (tok[token].tktype == TKTY_RWTYPE || istypedef_v61n())
+    if (TOKTYPE_V67C(token) == TKTY_RWTYPE || istypedef_v61n())
         {
         t = typename();
         a = alignoftype_v1(t);
@@ -3341,7 +2667,7 @@ pbase(SYMBOL *symp)
             palignas_v5(symp);
             continue;
             }
-        if (tok[token].tktype == TKTY_RWTYPE)
+        if (TOKTYPE_V67C(token) == TKTY_RWTYPE)
             {
             /* Look for reserved word type-qualifiers or type-specifiers */
 
@@ -3591,7 +2917,7 @@ pbase(SYMBOL *symp)
             nextoken();                 /* On to next token */
             continue;
             }
-        else if (tok[token].tktype == TKTY_RWSC)
+        else if (TOKTYPE_V67C(token) == TKTY_RWSC)
             {
             /* Check storage class */
             if (!symp)
@@ -3666,99 +2992,59 @@ pbase(SYMBOL *symp)
     */
     if (!t)
         {
-        switch ((int) tflags)
-            {
-            case 0:
-                if (!qflags && !restricted && (!symp || symp->Sclass == SC_UNDEF))
-                    return 0;           /* Nothing read at all */
-                t = deftype;            /* OK to default to "int" */
-                break;
+        int sign = (int)tflags & (PF_SIGNED | PF_UNSIGNED);
+        int base = (int)tflags & ~(PF_SIGNED | PF_UNSIGNED);
 
-        /* Chars have special KCC extension case */
-            case PF_CHAR:
-                if (!chrsiz)
-                    {
-                    t = chartype;
-                    break;
-                    }
+        /* The signedness and optional int specifier are orthogonal
+        ** for short/long, but not for char or double. */
+        if (sign == (PF_SIGNED | PF_UNSIGNED))
+            goto badspec_v67d;
+        switch (base) {
+        case 0:
+            if (!sign && !qflags && !restricted
+              && (!symp || symp->Sclass == SC_UNDEF))
+                return 0;
             /* FALLTHROUGH */
-            case PF_SIGNED|PF_CHAR:
-                if (!chrsiz)
-                    {
-                    t = schartype;
-                    break;
-                    }
-            /* FALLTHROUGH */
-            case PF_UNSIGNED|PF_CHAR:
-                if (!chrsiz)
-                    {
-                    t = uchartype;
-                    break;
-                    }
-            /* Special extension, drop thru to handle */
-
-                t = findctype((tflags&PF_SIGNED) ? TS_CHAR : TS_UCHAR,
-                                    qflags | chrsiz, 1, (TYPE *)NULL);
-                qflags = 0;             /* Don't re-do these */
-                break;
-
-            case PF_SHORT:
-            case PF_SIGNED|PF_SHORT:
-            case PF_SHORT|PF_INT:
-            case PF_SIGNED|PF_SHORT|PF_INT:
-                t = shrttype;
-                break;
-            case PF_UNSIGNED|PF_SHORT:
-            case PF_UNSIGNED|PF_SHORT|PF_INT:
-                t = ushrttype;
-                break;
-            case PF_INT:
-            case PF_SIGNED:
-            case PF_SIGNED|PF_INT:
-                if (intsiz) {
-                    t = findctype(TS_INT, qflags | intsiz, 1, (TYPE *)NULL);
-                    qflags = 0;
-                } else
-                    t = inttype;
-                break;
-            case PF_UNSIGNED:
-            case PF_UNSIGNED|PF_INT:
-                if (intsiz) {
-                    t = findctype(TS_UINT, qflags | intsiz, 1, (TYPE *)NULL);
-                    qflags = 0;
-                } else
-                    t = uinttype;
-                break;
-            case PF_LONG:
-            case PF_SIGNED|PF_LONG:
-            case PF_LONG|PF_INT:
-            case PF_SIGNED|PF_LONG|PF_INT:
-                if (longcnt >= 2)
-                    t = longlongtype;
-                else
-                    t = longtype;
-                break;
-            case PF_UNSIGNED|PF_LONG:
-            case PF_UNSIGNED|PF_LONG|PF_INT:
-                if (longcnt >= 2)
-                    t = ulonglongtype;
-                else
-                    t = ulongtype;
-                break;
-            case PF_DOUBLE:
-                t = dbltype;
-                break;
-            case PF_LONG|PF_DOUBLE:
-                t = lngdbltype;
-                break;
-
-            default:
-                error(errmsg);  /* Say bad typespec combo */
-                if (nt == flttype || (tflags&PF_DOUBLE))
-                    t = dbltype;
-                else
-                    t = inttype;
+        case PF_INT:
+            if (intsiz) {
+                t = findctype(sign == PF_UNSIGNED ? TS_UINT : TS_INT,
+                              qflags | intsiz, 1, (TYPE *)NULL);
+                qflags = 0;
+            } else
+                t = sign == PF_UNSIGNED ? uinttype : inttype;
+            break;
+        case PF_CHAR:
+            if (!chrsiz)
+                t = sign == PF_UNSIGNED ? uchartype :
+                    sign == PF_SIGNED ? schartype : chartype;
+            else {
+                t = findctype(sign == PF_SIGNED ? TS_CHAR : TS_UCHAR,
+                              qflags | chrsiz, 1, (TYPE *)NULL);
+                qflags = 0;
             }
+            break;
+        case PF_SHORT:
+        case PF_SHORT | PF_INT:
+            t = sign == PF_UNSIGNED ? ushrttype : shrttype;
+            break;
+        case PF_LONG:
+        case PF_LONG | PF_INT:
+            if (longcnt >= 2)
+                t = sign == PF_UNSIGNED ? ulonglongtype : longlongtype;
+            else
+                t = sign == PF_UNSIGNED ? ulongtype : longtype;
+            break;
+        case PF_DOUBLE:
+        case PF_LONG | PF_DOUBLE:
+            if (sign) goto badspec_v67d;
+            t = base == PF_DOUBLE ? dbltype : lngdbltype;
+            break;
+        default:
+        badspec_v67d:
+            error(errmsg);
+            t = nt == flttype || (tflags & PF_DOUBLE) ? dbltype : inttype;
+            break;
+        }
         }
 
     t = gnusizetype_v61n(t, gnusize);

@@ -542,9 +542,6 @@ char *bkstrs[MAXBKSTRS];
 #define MACF_SYMV (-10)	/* "_KCCsymval("file","sym")" macro. No body. */
 #define MACF_COUNTER (-11)	/* "__COUNTER__" macro. No body. */
 
-#if __MSDOS__ /* KAR-8/92, Add predefined macro __KCCDOS__ if KCCDOS */
-#define MACF_DOS  (-12) /* "__KCCDOS__ macro. No body. evals to 1;only if KCCDOS */
-#endif
 /* All special macros other than MACF_ATOM cannot be redefined or
 ** undefined except by the command-line -U or -D switches.
 */
@@ -742,9 +739,6 @@ ppinit(void)
     mdefstr("CENV_DFL_H",	MACF_ATOM,
 	    (tgcpu != TGCPU_PDP6 && tgcpu != TGCPU_KA) ? "1" : "0");
 
-#if __MSDOS__ /* KAR-8/92, predefine __KCCDOS__ if KCCDOS */
-    mdefstr("__KCCDOS__", MACF_DOS, "1");
-#endif
 
     if (clevel >= CLEV_CARM)
 	{
@@ -3481,9 +3475,6 @@ mexpsym(struct symbol * sym, int hs)
 	switch (mf.mf_nargs)
 	    {
 
-#if __MSDOS__ /* KAR-8/92, predefine __KCCDOS__ for KCCDOS only */
-	    case MACF_DOS:
-#endif
 	    case MACF_ATOM:	/* Simple case, normal macro without arglist */
 	    case MACF_STDC:
 		mf.mf_body = sym->Smacptr;

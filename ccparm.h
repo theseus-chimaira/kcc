@@ -96,16 +96,16 @@ enum systype {
 /* 5/91 make dynamic later, see cclex if 0...endif */
  #if HOST_DAIMOS
   #define CPOOLSIZE 4096
- #elif __MSDOS__
-  #define CPOOLSIZE 6000
  #else
   #define CPOOLSIZE 16000
  #endif
 #endif
 #ifndef THASHSIZE	/* CCSYM: Size of type hash table */
 #if HOST_DAIMOS
-# if KCC_PHASE_GEN
- #  define THASHSIZE 251 /* Split KGEN: types are dynamic; keep only cache buckets */
+# if KCC_PHASE_PARSE && !DEBUG_KCC
+ #  define THASHSIZE 127 /* Chained parser type cache, not a type limit. */
+# elif KCC_PHASE_GEN
+ #  define THASHSIZE 251 /* Split parser/generator: types are dynamic; keep only cache buckets */
 # else
  #  define THASHSIZE 509 /* Native bootstrap: buckets only, types are dynamic */
 # endif
@@ -121,8 +121,10 @@ enum systype {
 #endif
 #ifndef MAXHSH		/* CCSYM: Symbol hashtable size */
 #if HOST_DAIMOS
-# if KCC_PHASE_GEN
- #  define MAXHSH (1<<8) /* Split KGEN: symbols are dynamic; smaller hash cache */
+# if KCC_PHASE_PARSE && !DEBUG_KCC
+ #  define MAXHSH (1<<7) /* Chained parser symbol cache, not a symbol limit. */
+# elif KCC_PHASE_GEN
+ #  define MAXHSH (1<<8) /* Split parser/generator: symbols are dynamic; smaller hash cache */
 # else
  #  define MAXHSH (1<<9) /* Native bootstrap: symbols themselves are dynamic */
 # endif
@@ -131,8 +133,10 @@ enum systype {
 #endif
 #endif
 #ifndef MAXNODE		/* CCSTMT: # of nodes in initial static table */
-#if HOST_DAIMOS && KCC_PHASE_GEN
- #define MAXNODE 32	/* Split KGEN spills excess nodes to dynamic blocks. */
+#if HOST_DAIMOS && KCC_PHASE_PARSE && !DEBUG_KCC
+ #define MAXNODE 16 /* Small declarations stay static; overflow uses compact blocks. */
+#elif HOST_DAIMOS && KCC_PHASE_GEN
+ #define MAXNODE 32	/* Split parser/generator spills excess nodes to dynamic blocks. */
 #else
  #define MAXNODE 100	/* 5/91 changed 4000 to 100, see PPS 4232 */
 #endif

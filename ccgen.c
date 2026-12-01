@@ -48,6 +48,7 @@ extern void vrinit(void);			/* CCREG.C */
 extern void vrendchk (void);
 extern void vrfree (VREG *);
 extern void gccabi_dimode_normalize_reg(int);
+extern void gccabi_frame_save_v66w(INT);
 extern void gccabi_dimode_encode_regs(int, int);
 
 #if SYS_CSI
@@ -548,18 +549,8 @@ genfunct (NODE* n)
         bltsave = !isr && nsave == 4 && maxauto > 0;
 	if (bltsave)
 	    {
-	    int first = 1 - nsave - maxauto;
-	    int last = -maxauto;
-
 	    code8(P_ADJSP, VR_SP, nsave + maxauto);
-	    flushcode();
-	    outstr("\tMOVEI\t0,");
-	    outnum(first);
-	    outstr("(17)\n\tHRLI\t0,");
-	    outnum(r_maxnopreserve + 1);
-	    outstr("\n\tBLT\t0,");
-	    outnum(last);
-	    outstr("(17)\n");
+	    gccabi_frame_save_v66w(maxauto);
 	    stackoffset += nsave + maxauto;
 	    fnframesave += nsave;
 	    }
@@ -868,14 +859,7 @@ gizconst(NODE *e)
 	    /* Normal word value, drop through */
 	/* FALLTHROUGH */
 	case N_PCONST:
-#if __MSDOS__
-	    if (e->Ntype->Tflag & TF_UNSIGN)
-		unsign_int = 1;	   /* used in outnum() called by outval() */
 	    outval(e->Niconst);		/* Just emit integer constant */
-	    unsign_int = 0;
-#else    
-	    outval(e->Niconst);		/* Just emit integer constant */
-#endif
 	    return CT_CON;		/* Say simple constant generated */
 
 	case N_FCONST:			/* Invoke rtn from CCOUT */
@@ -931,15 +915,7 @@ gizconst(NODE *e)
 static int
 gizstatic_v64w(SYMBOL *s)
 {
-    switch (s->Sclass) {
-    case SC_XEXTREF: case SC_EXLINK:
-    case SC_EXTDEF: case SC_EXTREF:
-    case SC_INTDEF: case SC_INTREF:
-    case SC_INLINK: case SC_ISTATIC:
-        return 1;
-    default:
-        return 0;
-    }
+    return static_storage_v66z(s->Sclass);
 }
 
 /* GIZPTR - auxiliary for GIZCONST */
@@ -1355,7 +1331,7 @@ gizlist(NODE *n, TYPE *t, SYMBOL *s)	/* N_IZLIST to initialize from */
     ** stream; otherwise the ordinary recursive initializer would word-align
     ** every element and destroy the packed array stride.
     */
-    if ((tispacked(t) && (t->Tspec == TS_STRUCT || t->Tspec == TS_UNION))
+    if (tispacked(t)
       || (t->Tspec == TS_ARRAY && gizpackedtype(t->Tsubt))) {
         init_event_v64q(INIT_LAYOUT_SCOPE_V64Q, TGSIZ_CHAR, 1);
         gizpacked(n, t, s);
@@ -1649,7 +1625,7 @@ gizpacked(NODE *n, TYPE *t, SYMBOL *s)
         return;
     }
 
-    if (!tispacked(t) || (t->Tspec != TS_STRUCT && t->Tspec != TS_UNION)) {
+    if (!tispacked(t)) {
         gizpackedscalar(n, t, s);
         return;
     }

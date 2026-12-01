@@ -1038,7 +1038,8 @@ code00_flags_v65i(int op, int r, int s, int flags)
     */
     if (prev != NULL &&
 	    Register_Nopreserve(p->Preg) && Register_Nopreserve(p->Pr2) &&
-	    Register_Nopreserve(prev->Preg) && Register_Nopreserve(prev->Pr2))
+	    Register_Nopreserve(prev->Preg) &&
+	    (!PCODE_REG2_VALID_V66X(prev) || Register_Nopreserve(prev->Pr2)))
 	if (optobj)
 	    switch (op)
 		{
@@ -3110,7 +3111,7 @@ rrpopt(struct pcode * p)
 
     p->Ptype &= ~PTF_EA_SAFE;
 
-    if (Register_Preserve(p->Pr2))    /* Avoids faulty optimizations  */
+    if (PCODE_REG2_VALID_V66X(p) && Register_Preserve(p->Pr2))
 	return;
 
     /* P_CAML for an immediate type needs to become P_CAIL... */
@@ -3288,7 +3289,7 @@ rrpop2(struct pcode * p)
 {
     int ea = p->Ptype & PTF_EA_SAFE;
     p->Ptype &= ~PTF_EA_SAFE;
-    if (Register_Preserve(p->Pr2))    /* Avoids faulty optimizations  */
+    if (PCODE_REG2_VALID_V66X(p) && Register_Preserve(p->Pr2))
 	return;
 
     switch (p->Pop & POF_OPCODE)

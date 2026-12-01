@@ -9,6 +9,13 @@
 */
 
 #include "cc.h"
+
+/* Common invalid-expression recovery; preserve the diagnostic text. */
+static NODE *expr_error_v67f(const char *msg)
+{
+    error("%s", msg);
+    return ndeficonst(0);
+}
 #include "ccvla.h"
 #include "cclex.h"	/* For reference to "constant" structure */
 #include <string.h>
@@ -1316,8 +1323,7 @@ exprcntrl(void)
 
 		if (!tisscalar(e->Ntype))
 		    {
-		    error("Control expression must be scalar type");
-		    return ndeficonst(0);
+		    return expr_error_v67f("Control expression must be scalar type");
 		    }
 		return evalifok(e);
 }
@@ -1466,7 +1472,7 @@ asgnexpr(void)
     int op;
 
     b = condexpr();			/* parse lower priority part of expr */
-    if (tok[token].tktype == TKTY_ASOP) /* if we now have an assignment op */
+    if (TOKTYPE_V67C(token) == TKTY_ASOP) /* if we now have an assignment op */
 	{
 	if (constexpr)
 	    error("Assignment op in constant expression");
@@ -1501,72 +1507,31 @@ asgnexpr(void)
 	if (l->Nop == Q_IDENT)
 	    l->Nid->Sinit = 1;		/* Set flag to show initialization */
 
-        /* Preserve a representation-polymorphic function-boundary pointer
-        ** in an automatic local without changing its raw pointer word.
-        */
-        if (op == Q_ASGN && tismaybitptr(r->Ntype)
-          && !tismaybitptr(l->Ntype))
-            {
-            if (l->Nop == Q_IDENT && l->Ntype->Tspec == TS_PTR
-              && l->Ntype->Tsubt != NULL && r->Ntype->Tsubt != NULL
-              && cmputype(l->Ntype->Tsubt, r->Ntype->Tsubt)
-              && (l->Nid->Sclass == SC_AUTO || l->Nid->Sclass == SC_RAUTO
-                  || l->Nid->Sclass == SC_ISTATIC
-                  || l->Nid->Sclass == SC_INTDEF
-                  || l->Nid->Sclass == SC_INLINK))
-                {
-                TYPE *mt = findctype(TS_PTR,
-                                     l->Ntype->Tflag | TF_MAYBITPTR,
-                                     l->Ntype->Tsize, l->Ntype->Tsubt);
-                l->Ntype = mt;
-                l->Nid->Stype = mt;
-                }
-            }
-
-        /* A known S=1 logical pointer can safely be stored in a local
-        ** void pointer without changing its raw pointer word.  Preserve the
-        ** representation flag so a later explicit cast can recover it.
-        ** TF_MAYBITPTR is deliberately excluded: a native runtime value
-        ** would lose the element-width information required to reinterpret
-        ** the pointer safely after passing through void *.
-        */
+        /* Preserve representation flags in compatible local pointers.
+        ** A known logical bit pointer may also pass through void *, but
+        ** a representation-polymorphic pointer must retain its width. */
         if (op == Q_ASGN && l->Nop == Q_IDENT
-          && tisbitptr(r->Ntype) && !tisbitptr(l->Ntype)
-          && l->Ntype->Tspec == TS_PTR
-          && l->Ntype->Tsubt != NULL && r->Ntype->Tsubt != NULL
-          && l->Ntype->Tsubt->Tspec == TS_VOID
+          && l->Ntype->Tspec == TS_PTR && l->Ntype->Tsubt
+          && (tismaybitptr(r->Ntype) || tisbitptr(r->Ntype))
+          && r->Ntype->Tsubt
           && (l->Nid->Sclass == SC_AUTO || l->Nid->Sclass == SC_RAUTO
               || l->Nid->Sclass == SC_ISTATIC
               || l->Nid->Sclass == SC_INTDEF
-              || l->Nid->Sclass == SC_INLINK))
-            {
-            TYPE *bt = findctype(TS_PTR,
-                                 l->Ntype->Tflag | TF_PACKEDPTR | TF_BITPTR,
-                                 l->Ntype->Tsize, l->Ntype->Tsubt);
-            l->Ntype = bt;
-            l->Nid->Stype = bt;
+              || l->Nid->Sclass == SC_INLINK)) {
+            if (tismaybitptr(r->Ntype) && !tismaybitptr(l->Ntype)
+              && cmputype(l->Ntype->Tsubt, r->Ntype->Tsubt)) {
+                l->Nid->Stype = l->Ntype = findctype(TS_PTR,
+                    l->Ntype->Tflag | TF_MAYBITPTR,
+                    l->Ntype->Tsize, l->Ntype->Tsubt);
             }
-
-        /* Keep an S=1 logical packed pointer through assignment to an
-        ** automatic local pointer.  The symbol type is promoted so later
-        ** references in this function retain the representation.
-        */
-        if (op == Q_ASGN && l->Nop == Q_IDENT
-          && tisbitptr(r->Ntype) && !tisbitptr(l->Ntype)
-          && l->Ntype->Tspec == TS_PTR
-          && l->Ntype->Tsubt != NULL && r->Ntype->Tsubt != NULL
-          && cmputype(l->Ntype->Tsubt, r->Ntype->Tsubt)
-          && (l->Nid->Sclass == SC_AUTO || l->Nid->Sclass == SC_RAUTO
-              || l->Nid->Sclass == SC_ISTATIC
-              || l->Nid->Sclass == SC_INTDEF
-              || l->Nid->Sclass == SC_INLINK))
-            {
-            TYPE *bt = findctype(TS_PTR,
-                                 l->Ntype->Tflag | TF_PACKEDPTR | TF_BITPTR,
-                                 l->Ntype->Tsize, l->Ntype->Tsubt);
-            l->Ntype = bt;
-            l->Nid->Stype = bt;
+            if (tisbitptr(r->Ntype) && !tisbitptr(l->Ntype)
+              && (l->Ntype->Tsubt->Tspec == TS_VOID
+                  || cmputype(l->Ntype->Tsubt, r->Ntype->Tsubt))) {
+                l->Nid->Stype = l->Ntype = findctype(TS_PTR,
+                    l->Ntype->Tflag | TF_PACKEDPTR | TF_BITPTR,
+                    l->Ntype->Tsize, l->Ntype->Tsubt);
             }
+        }
 
 	restype = l->Ntype;		/* Remember what result type shd be */
 	b = ndef(op, restype, 0, l, r);	/* Set up operator node */
@@ -1580,22 +1545,19 @@ asgnexpr(void)
 	    */
 		if (!tisscalar(l->Ntype))
 		    {
-		    error("Left operand must have scalar type");
-		    return ndeficonst(0);
+		    return expr_error_v67f("Left operand must have scalar type");
 		    }
 		if (!tisarith(l->Ntype))	/* Pointer or enum? */
 		    {
 		    if (!tisinteg(r->Ntype))
 			{
-			error("Right operand must have integral type");
-			return ndeficonst(0);
+			return expr_error_v67f("Right operand must have integral type");
 			}
 		    b = chkadd(op == Q_ASPLUS ? Q_PLUS : Q_MINUS, b);
 		    }
 		else if (!tisarith(r->Ntype))
 		    {
-		    error("Right operand must have arithmetic type");
-		    return ndeficonst(0);
+		    return expr_error_v67f("Right operand must have arithmetic type");
 		    }
 		else
 		    b = convbinary(b);		/* Normal binary conversions */
@@ -1605,8 +1567,7 @@ asgnexpr(void)
 	    case Q_ASDIV:			/* /=	*/
 		if (!tisarith(l->Ntype) || !tisarith(r->Ntype))
 		    {
-		    error("Operands must have arithmetic type");
-		    return ndeficonst(0);
+		    return expr_error_v67f("Operands must have arithmetic type");
 		    }
 		b = convbinary(b);		/* Apply binary convs */
 		break;
@@ -1619,8 +1580,7 @@ asgnexpr(void)
 	    case Q_ASOR:			/* |=	*/
 		if (!tisinteg(l->Ntype) || !tisinteg(r->Ntype))
 		    {
-		    error("Operands must have integral type");
-		    return ndeficonst(0);
+		    return expr_error_v67f("Operands must have integral type");
 		    }
 		b = convbinary(b);		/* Apply binary convs */
 		break;
@@ -1779,9 +1739,9 @@ binary(int prec)
     lx = castexpr();	/* First get a left-hand <cast-expr> expression */
 
     /* Then, if a binary operator follows it, handle the binary expression */
-    while ((typ = tok[token].tktype) == TKTY_BINOP || typ == TKTY_BOOLOP)
+    while ((typ = TOKTYPE_V67C(token)) == TKTY_BINOP || typ == TKTY_BOOLOP)
 	{
-	if ((nprec = tok[token].tkprec) <= prec)
+	if ((nprec = TOKPREC_V67F(token)) <= prec)
 	    break;		/* New op has lower prec than current, stop */
 	op = token;		/* Save op */
 	function_eq = -1;
@@ -2115,7 +2075,7 @@ castexpr(void)
     if (token == T_LBRACE)
 	return stmtexpr();	/* GNU statement expression */
     /* __extension__ may introduce an expression, not a type-name. */
-    if (token != T_EXTENSION && (tok[token].tktype == TKTY_RWTYPE
+    if (token != T_EXTENSION && (TOKTYPE_V67C(token) == TKTY_RWTYPE
 			|| istypedef_v61n()))
 	{
 	t = typename();		/* Parse the type-name */
@@ -2281,14 +2241,12 @@ unary(void)
 	    nextoken();
 	    if (token != Q_IDENT)
 		{
-		error("Label expected after &&");
-		return ndeficonst(0);
+		return expr_error_v67f("Label expected after &&");
 		}
 	    lab = csymbol;
 	    nextoken();
         if (!curfn || !clevkcc) {
-            error("GNU label address requires a function in GNU mode");
-            return ndeficonst(0);
+            return expr_error_v67f("GNU label address requires a function in GNU mode");
         }
 	    n = ndeft(N_ACONST, voidptrtype);
 	    n->Nxfsym = plabel(lab, 0);
@@ -2312,8 +2270,7 @@ unary(void)
 	case Q_COMPL:		/* ~()  Bitwise not */
 	    if (!tisinteg(n->Ntype))	/* Check for integral type */
 		{
-		error("Operand of ~ must have integral type");
-		return ndeficonst(0);
+		return expr_error_v67f("Operand of ~ must have integral type");
 		}
 	    n = convunary(n);			/* Convert if needed */
 	    return ndef(op, n->Ntype, 0, n, (NODE*)NULL);	/* Result has converted type */
@@ -2322,8 +2279,7 @@ unary(void)
 	    n = convunary(n);		/* Apply conversions */
 	    if (!tisscalar(n->Ntype))	/* Check for scalar type */
 		{
-		error("Operand of ! must have scalar type");
-		return ndeficonst(0);
+		return expr_error_v67f("Operand of ! must have scalar type");
 		}
 					/* Note result type is always int! */
 	    return ndef(op, inttype, 0, n, (NODE*)NULL);
@@ -2331,16 +2287,14 @@ unary(void)
 	case Q_PLUS:		/* +() Unary plus */
 	    if (!tisarith(n->Ntype))	/* Check for arithmetic type */
 		{
-		error("Operand of + must have arithmetic type");
-		return ndeficonst(0);
+		return expr_error_v67f("Operand of + must have arithmetic type");
 		}
 	    return convunary(n);		/* Apply integral promotions */
 
 	case N_NEG:			/* -() Arithmetic negation */
 	    if (!tisarith(n->Ntype))	/* Check for arithmetic type */
 		{
-		error("Operand of - must have arithmetic type");
-		return ndeficonst(0);
+		return expr_error_v67f("Operand of - must have arithmetic type");
 		}
 				/* Apply the usual unary conversions */
 	    n = convunary(n);			/* Convert if needed */
@@ -2604,7 +2558,7 @@ alignexpr_v1(void)
         return n;
         }
     nextoken();
-    if (!((tok[token].tktype == TKTY_RWTYPE || istypedef_v61n())))
+    if (!((TOKTYPE_V67C(token) == TKTY_RWTYPE || istypedef_v61n())))
         {
         if (gnu) {
             tokpush(T_LPAREN, (SYMBOL *)NULL);
@@ -2704,7 +2658,7 @@ sizeexpr(void)
     if (nextoken() == T_LPAREN)	/* Check for possible type-name */
 	{
 	nextoken();
-	if(token != T_EXTENSION && (tok[token].tktype == TKTY_RWTYPE
+	if(token != T_EXTENSION && (TOKTYPE_V67C(token) == TKTY_RWTYPE
 		|| istypedef_v61n()))
 	    {
 	    t = typename();
@@ -3313,12 +3267,24 @@ pincdec(struct node * n, int op)
 ** their standard library spellings.  Explicit declarations always win.
 */
 static SYMBOL *
+builtin_proto_v67d(SYMBOL *s, TYPE *result, TYPE *params, INT flags)
+{
+    SYMBOL d;
+    memset(&d, 0, sizeof(d));
+    d.Sclass = SC_EXTREF;
+    d.Stype = findftype(result, params);
+    s = funchk(0, SC_EXTREF, &d, s);
+    s->Sflags |= flags;
+    ++s->Srefs;
+    return s;
+}
+
+static SYMBOL *
 gnu_builtin_memlib_v13(SYMBOL *s)
 {
     int is_set, is_compare;
     TYPE *result, *params;
     TYPE *byteptr;
-    SYMBOL d;
 
     if (strcmp(s->Sname, "__builtin_memcpy") == 0
       || (clevkcc && strcmp(s->Sname, "memcpy") == 0))
@@ -3345,12 +3311,7 @@ gnu_builtin_memlib_v13(SYMBOL *s)
                            voidptrtype);
     }
 
-    memset(&d, 0, sizeof(d));
-    d.Sclass = SC_EXTREF;
-    d.Stype = findftype(result, params);
-    s = funchk(0, SC_EXTREF, &d, s);
-    ++s->Srefs;
-    return s;
+    return builtin_proto_v67d(s, result, params, 0);
 }
 
 /* GNU stdio builtins use real library prototypes, including the
@@ -3362,7 +3323,6 @@ gnu_builtin_stdio_v65s(SYMBOL *s)
 {
     const char *name = s->Sname;
     TYPE *params, *str, *stream, *result = inttype;
-    SYMBOL d;
     int op;
 
     if (strncmp(name, "__builtin_", 10)) return s;
@@ -3405,12 +3365,7 @@ gnu_builtin_stdio_v65s(SYMBOL *s)
                     findtype(TS_PTR, findqtype(voidtype, TF_CONST)));
         break;
     }
-    memset(&d, 0, sizeof(d));
-    d.Sclass = SC_EXTREF;
-    d.Stype = findftype(result, params);
-    s = funchk(0, SC_EXTREF, &d, s);
-    ++s->Srefs;
-    return s;
+    return builtin_proto_v67d(s, result, params, 0);
 }
 
 /* Alloca is a caller-frame allocation expression, not an external
@@ -3422,20 +3377,13 @@ gnu_builtin_stdio_v65s(SYMBOL *s)
 static SYMBOL *
 gnu_builtin_alloca_v31(SYMBOL *s)
 {
-    SYMBOL d;
 
     if (strcmp(s->Sname, "alloca") != 0
       && strcmp(s->Sname, "__builtin_alloca") != 0)
         return s;
 
-    memset(&d, 0, sizeof(d));
-    d.Sclass = SC_EXTREF;
-    d.Stype = findftype(voidptrtype,
-                        findptype(TS_PARAM, NULL, siztype));
-    s = funchk(0, SC_EXTREF, &d, s);
-    s->Sflags |= SF_ALLOCA;
-    ++s->Srefs;
-    return s;
+    return builtin_proto_v67d(s, voidptrtype,
+        findptype(TS_PARAM, NULL, siztype), SF_ALLOCA);
 }
 
 /* A compatible external declaration is the standard GNU alloca
@@ -3606,13 +3554,11 @@ gnu_va_v61j(SYMBOL *s)
           || t->Tspec == TS_ARRAY || tisbitf(t)
           || (tisarith(t) && (t->Tspec == TS_FLOAT
                               || tbitsize(t) < TGSIZ_WORD))) {
-            error("Invalid or unpromoted va_arg type");
-            return ndeficonst(0);
+            return expr_error_v67f("Invalid or unpromoted va_arg type");
         }
         words = sizetype(t);
         if (words <= 0 || words > 0777777L) {
-            error("Invalid va_arg size");
-            return ndeficonst(0);
+            return expr_error_v67f("Invalid va_arg size");
         }
         /* Arguments occupy complete physical words, even for packed
         ** aggregates. The cursor is a C byte pointer, not a word address. */
@@ -3639,13 +3585,11 @@ gnu_va_v61j(SYMBOL *s)
         if (!t || t->Tspec != TS_PARINF || arg->Nop != Q_IDENT
           || (arg->Nid->Sclass != SC_ARG && arg->Nid->Sclass != SC_RARG)
           || arg->Nid->Spmnext) {
-            error("va_start requires the last named parameter of a variadic function");
-            return ndeficonst(0);
+            return expr_error_v67f("va_start requires the last named parameter of a variadic function");
         }
         arg = convcast(strcontype, addrapply(arg));
     } else if (!cmputype(arg->Ntype, strcontype) || tismaybitptr(arg->Ntype)) {
-        error("Invalid va_copy source");
-        return ndeficonst(0);
+        return expr_error_v67f("Invalid va_copy source");
     }
     n = ndef(Q_ASGN, ap->Ntype, 0, ap, convasgn(ap->Ntype, arg));
     n->Nascast = CAST_NONE;
@@ -3902,7 +3846,7 @@ genericexpr_v4(void)
             }
         else
             {
-            if (!((tok[token].tktype == TKTY_RWTYPE || istypedef_v61n())))
+            if (!((TOKTYPE_V67C(token) == TKTY_RWTYPE || istypedef_v61n())))
                 {
                 error("Type name or default expected in _Generic");
                 return ndeft(N_UNDEF, deftype);
@@ -4056,16 +4000,14 @@ bin_muuo(void)
     */
     if (!n || !n->Nleft || !n->Nleft->Nleft)
 	{
-	error("Must be exactly five args to \"imuuo\"");
-	return ndeficonst(0);
+	return expr_error_v67f("Must be exactly five args to \"imuuo\"");
 	}
 
     temp = n->Nleft->Nleft;
     if (!temp->Nleft || !temp->Nleft->Nleft
       || temp->Nleft->Nleft->Nleft != NULL)
 	{
-	error("Must be exactly five args to \"imuuo\"");
-	return ndeficonst(0);
+	return expr_error_v67f("Must be exactly five args to \"imuuo\"");
 	}
 
     if (param1->Nop != N_SCONST || (param1->Nflag & (NF_STRWIDE | NF_STR9)))
@@ -4484,8 +4426,7 @@ chkadd(int op, struct node * n)
 	    n->Ntype = rt;
 	    return n;
 	    }
-	error("Bad operand type combination for +");
-	return ndeficonst(0);
+	return expr_error_v67f("Bad operand type combination for +");
 	}
     else	/* Handle Q_MINUS */
 	/* Not both arith, only allow the combinations
@@ -4503,7 +4444,6 @@ chkadd(int op, struct node * n)
 		return n;
 		}
 	    }
-	error("Bad operand type combination for -");
-	return ndeficonst(0);
+	return expr_error_v67f("Bad operand type combination for -");
 	}
 }

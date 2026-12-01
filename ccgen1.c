@@ -36,6 +36,7 @@ extern int for_entry_v64h(NODE *);
 extern NODE *evalexpr(NODE *);
 extern int sideffp(NODE *);
 extern int deadjump(void);		/* CCJSKP */
+extern void gccabi_frame_restore_v66w(int, int);
 extern void killstack(void);	/* CCOPT */
 extern void codemdx(int, int, SYMBOL *, INT, int), code00(int, int, int),
     code4(int, VREG *, VREG *);
@@ -202,7 +203,7 @@ cbbranchsafe(NODE *n, struct constbind *b, int nb)
         return cbbranchsafe(n->Nleft, b, nb);
     }
 
-    typ = tok[n->Nop].tktype;
+    typ = TOKTYPE_V67C(n->Nop);
     switch (typ) {
     case TKTY_UNOP:
     case TKTY_BOOLUN:
@@ -1081,6 +1082,18 @@ indref(NODE *n, SYMBOL *iv, NODE **basep, SYMBOL **basesp)
     return 1;
 }
 
+/* These nodes have no traversable expression children. */
+static int
+indleaf_v67c(NODE *n)
+{
+    switch (n->Nop) {
+    case Q_IDENT: case N_ICONST: case N_FCONST: case N_PCONST:
+    case N_SCONST: case N_VCONST: case N_ECONST: case N_ACONST:
+    case N_RETADDR: case N_UNDEF: return 1;
+    default: return 0;
+    }
+}
+
 /* INDFINDREF - Find one suitable array[i] reference in a loop body. */
 static int
 indfindref(NODE *n, SYMBOL *iv, NODE **basep, SYMBOL **basesp, int *budget)
@@ -1089,10 +1102,7 @@ indfindref(NODE *n, SYMBOL *iv, NODE **basep, SYMBOL **basesp, int *budget)
         return 0;
     if (indref(n, iv, basep, basesp))
         return 1;
-    if (n->Nop == Q_IDENT || n->Nop == N_ICONST || n->Nop == N_FCONST
-      || n->Nop == N_PCONST || n->Nop == N_SCONST || n->Nop == N_VCONST
-      || n->Nop == N_ECONST || n->Nop == N_ACONST || n->Nop == N_RETADDR
-      || n->Nop == N_UNDEF)
+    if (indleaf_v67c(n))
         return 0;
     return indfindref(n->Nleft, iv, basep, basesp, budget)
         || indfindref(n->Nright, iv, basep, basesp, budget);
@@ -1131,10 +1141,7 @@ indbodywrites(NODE *n, SYMBOL *iv)
     default:
         break;
     }
-    if (n->Nop == Q_IDENT || n->Nop == N_ICONST || n->Nop == N_FCONST
-      || n->Nop == N_PCONST || n->Nop == N_SCONST || n->Nop == N_VCONST
-      || n->Nop == N_ECONST || n->Nop == N_ACONST || n->Nop == N_RETADDR
-      || n->Nop == N_UNDEF)
+    if (indleaf_v67c(n))
         return 0;
     return indbodywrites(n->Nleft, iv) || indbodywrites(n->Nright, iv);
 }
@@ -1178,10 +1185,7 @@ indbodyhazards(NODE *n)
     default:
         break;
     }
-    if (n->Nop == Q_IDENT || n->Nop == N_ICONST || n->Nop == N_FCONST
-      || n->Nop == N_PCONST || n->Nop == N_SCONST || n->Nop == N_VCONST
-      || n->Nop == N_ECONST || n->Nop == N_ACONST || n->Nop == N_RETADDR
-      || n->Nop == N_UNDEF)
+    if (indleaf_v67c(n))
         return 0;
     return indbodyhazards(n->Nleft) || indbodyhazards(n->Nright);
 }
@@ -1535,7 +1539,6 @@ genretinit(NODE *body)
 void
 genretepilog(int i)
 {
-    int j;
 
     if (retlabel)
 	{
@@ -1578,49 +1581,8 @@ genretepilog(int i)
             code00(P_MOVE, R_SP, R_MAXREG);
             flushcode();
             }
-	/* Restore allocated call-preserved registers directly from their
-	** fixed save slots before dropping the frame.  The old epilogue first
-	** discarded the frame and then POPed these registers, which read from
-	** the caller's stack instead of the save slots whenever register
-	** variables were actually used.
-	*/
-	if (R_PRESERVE_COUNT >= i) {
-	    if (i == 4) {
-		int off = 1 + fnsavescr + (fnvla_v11 ? 1 : 0) - stackoffset;
-
-		/* Four consecutive preserved ACs are cheaper to restore with
-		** one BLT than with four individual MOVEs.  AC0 is caller-
-		** clobbered and is free at a normal C return boundary.
-		*/
-		flushcode();
-		outstr("\tMOVEI\t0,");
-		outnum(r_maxnopreserve + 1);
-		outstr("\n\tHRLI\t0,");
-		outnum(off);
-		outstr("(17)\n\tBLT\t0,");
-		outnum(r_maxnopreserve + i);
-		outstr("\n");
-	    } else
-		for (j = 0; j < i; ++j) {
-		    codemdx(P_MOVE, j + r_maxnopreserve + 1, (SYMBOL *)NULL,
-			    1 + fnsavescr + (fnvla_v11 ? 1 : 0) + j - stackoffset, R_SP);
-		    flushcode();
-		}
-	}
-
-	if (fnsavescr)
-	    {
-	    /* Restore AC16, saved immediately above the return PC. */
-	    codemdx(P_MOVE, R_SCRREG, (SYMBOL *)NULL,
-		    1 - stackoffset, R_SP);
-	    flushcode();
-	    }
-        if (fnvla_v11)
-            {
-            codemdx(P_MOVE, R_MAXREG, (SYMBOL *)NULL,
-                    1 + fnsavescr - stackoffset, R_SP);
-            flushcode();
-            }
+	/* Fixed save slots are restored before discarding the frame. */
+	gccabi_frame_restore_v66w(i, 1);
 	}
 
     code8 (P_ADJSP, VR_SP, -stackoffset); /* flush local vars from stk */

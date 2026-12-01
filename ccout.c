@@ -890,7 +890,6 @@ ahmacs (void)
     /*
      * KAR-1/92, advent of library version of KCCDBG.REL caused this code to
      * be changed so that any value of debcsi requests KCCDBG.REL.
-     * I removed the #if __MSDOS__ because the code needs to always execute.
      */
     else
 	switch (abs (debcsi))		/* debugging switch for CSI */
@@ -3819,9 +3818,6 @@ void outnl (void)
 void
 outnum (INT n)
 {
-#if __MSDOS__
-    if (!unsign_int)
-#endif
 	if (n < 0)
 	    {
 	    n = -n;

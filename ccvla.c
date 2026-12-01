@@ -73,6 +73,7 @@ vlainfoadd_v12(TYPE *t, NODE *bound, SYMBOL *boundsym, int captured)
     return 0;
 }
 
+#if !defined(__COMPILER_KCC__) || !KCC_PHASE_GEN
 void
 vlaboundsetsym_v12(TYPE *t, SYMBOL *s)
 {
@@ -80,6 +81,7 @@ vlaboundsetsym_v12(TYPE *t, SYMBOL *s)
     if (v != NULL)
         v->boundsym = s;
 }
+#endif
 
 NODE *
 vlaboundexpr_v11(TYPE *t)
@@ -195,6 +197,7 @@ vlabase_v11(SYMBOL *s)
     return v != NULL ? v->base : NULL;
 }
 
+#if !defined(__COMPILER_KCC__) || !KCC_PHASE_GEN
 void
 vlaobjmark_v12(SYMBOL *s, SYMBOL *mark)
 {
@@ -205,6 +208,7 @@ vlaobjmark_v12(SYMBOL *s, SYMBOL *mark)
     }
     int_error("vlaobjmark_v12: missing VLA object");
 }
+#endif
 
 SYMBOL *
 vlaobjmarkget_v12(SYMBOL *s)

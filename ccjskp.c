@@ -181,7 +181,7 @@ foldskip(PCODE *p, int safechange)
 
     if (p == NULL) return;
 
-    if (Register_Preserve (p->Pr2))
+    if (PCODE_REG2_VALID_V66X(p) && Register_Preserve(p->Pr2))
 	return;			/* avoid faulty optimizations */
 
     /*

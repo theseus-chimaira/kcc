@@ -4,24 +4,16 @@
 #include "ccucnid-v66t.h"
 #include <string.h>
 
-static int
-putoctet(FILE *fp, unsigned int v)
-{
-    return fputc((int)(v & 0377U), fp) == EOF ? -1 : 0;
-}
-
 int
 kpcode_write_word(FILE *fp, INT value)
 {
-    unsigned INT v;
+    unsigned INT v = ((unsigned INT)value) & KPCODE_WORD_MASK;
+    int shift;
 
-    v = ((unsigned INT)value) & KPCODE_WORD_MASK;
-    if (putoctet(fp, (unsigned int)(v >> 32)) != 0 ||
-        putoctet(fp, (unsigned int)(v >> 24)) != 0 ||
-        putoctet(fp, (unsigned int)(v >> 16)) != 0 ||
-        putoctet(fp, (unsigned int)(v >> 8)) != 0 ||
-        putoctet(fp, (unsigned int)v) != 0)
-        return -1;
+    /* Avoid five calls through a second octet-writing stack frame. */
+    for (shift = 32; shift >= 0; shift -= 8)
+        if (fputc((int)((v >> shift) & 0377U), fp) == EOF)
+            return -1;
     return 0;
 }
 
@@ -44,7 +36,7 @@ kpcode_write_header(FILE *fp, const struct kpcode_header *h)
     const char *p;
 
     for (p = KPCODE_MAGIC; *p != '\0'; ++p)
-        if (putoctet(fp, (unsigned int)(unsigned char)*p) != 0)
+        if (fputc((unsigned char)*p, fp) == EOF)
             return -1;
     if (kpcode_write_word(fp, (INT)KPCODE_VERSION) != 0 ||
         kpcode_write_word(fp, h->target_cpu) != 0 ||

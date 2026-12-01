@@ -44,10 +44,22 @@ enum asm_kind_v63b {
     ASM_ABI_ENTRY_V64N,
     ASM_ABI_CALL_V64N,
     ASM_ABI_TAIL_V64P,
+    ASM_BYTEPTR_MINUS_V66V,
+    ASM_FRAME_SAVE_V66W,
+    ASM_FRAME_RESTORE_V66W,
+    ASM_POWER2_V67A,
+    ASM_STORE_PAIR_V67A,
 };
 
 /* Pointer cast flags: preserve a logical S=1 address, preserve a
 ** matching native byte size, or convert a logical address to native. */
+#define FRAME_SCR_V66W 1
+#define FRAME_VLA_V66W 2
+#define FRAME_BLT_V66W 4
+
+#define POWER2_UNSIGNED_V67A 1
+#define POWER2_MOD_V67A 2
+
 #define PTR_KEEP_BIT_V64K 1
 #define PTR_KEEP_SIZE_V64K 2
 #define PTR_CONVERT_BIT_V64K 4
@@ -137,6 +149,37 @@ ptr_const_v64l(int op, int ac, INT value)
     realcode(&p);
 }
 
+/* Subtract a constant number of native bytes on early CPUs. The
+** operand AC remains allocated, the stack is balanced, and the only
+** scratch is AC16. Use real stack memory to modify the address half.
+** Divide before rounding so the intermediate cannot overflow a word. */
+static int
+asm_byteptr_minus_v66v(const INT *w)
+{
+    INT words;
+    int ac, bpw, trail;
+
+    if (w[1] < 1 || w[1] > R_MAXREG || w[2] <= 0 ||
+        w[2] > 0377777777777L || w[3] < 1 || w[3] > 36)
+        return -1;
+    ac = (int)w[1];
+    bpw = (int)w[3];
+    words = w[2] / bpw;
+    trail = (int)(w[2] % bpw);
+    if (trail) {
+        ++words;
+        trail = bpw - trail;
+    }
+    ptr_reg_v64l(P_PUSH, R_SP, ac, 0);
+    EMIT("\tHRRZ\t16,0(17)\n");
+    ptr_const_v64l(P_SUB, R_SCRREG, words);
+    EMIT("\tHRRM\t16,0(17)\n");
+    ptr_reg_v64l(P_POP, R_SP, ac, 0);
+    while (trail-- > 0)
+        ptr_reg_v64l(P_IBP, 0, ac, 0);
+    return 0;
+}
+
 static int
 asm_ptrarith_v64l(const INT *w)
 {
@@ -196,6 +239,50 @@ abi_stack_v64n(int op, int ac, int index)
     p.Pindex = R_SP;
     p.Poffset = -index;
     realcode(&p);
+}
+
+/* Fixed-frame save/restore. KGEN owns frame layout and the SP
+** adjustment. The consumer only expands the final physical transfers.
+** Use outnum for signed offsets and the assembler's octal convention. */
+static int
+asm_frame_v66w(const INT *w, unsigned int n)
+{
+    extern void outnum(INT);
+    int first, count, flags, j, index;
+    INT depth;
+
+    if (w[0] == ASM_FRAME_SAVE_V66W) {
+        if (n != 3 || w[1] < 1 || w[1] > R_MAXREG-3 ||
+            w[2] < 1 || w[2] > 0777773)
+            return -1;
+        EMIT("\tMOVEI\t0,"); outnum(-3-w[2]);
+        EMIT("(17)\n\tHRLI\t0,"); outnum(w[1]);
+        EMIT("\n\tBLT\t0,"); outnum(-w[2]);
+        EMIT("(17)\n");
+        return ferror(out) ? -1 : 0;
+    }
+    if (n != 5 || w[1] < 1 || w[1] > R_MAXREG || w[2] < 0 ||
+        w[2] > R_MAXREG-w[1]+1 || w[3] < 0 || w[3] > 0777777 ||
+        w[4] < 0 || w[4] > 7 ||
+        w[3] < w[2]+!!(w[4] & FRAME_SCR_V66W)+!!(w[4] & FRAME_VLA_V66W) ||
+        ((w[4] & FRAME_BLT_V66W) && w[2] != 4) ||
+        ((w[4] & FRAME_VLA_V66W) && w[1]+w[2] > R_MAXREG))
+        return -1;
+    first = (int)w[1]; count = (int)w[2]; depth = w[3]; flags = (int)w[4];
+    index = (int)(depth-1-!!(flags & FRAME_SCR_V66W)-!!(flags & FRAME_VLA_V66W));
+    if (flags & FRAME_BLT_V66W) {
+        EMIT("\tMOVEI\t0,"); outnum(first);
+        EMIT("\n\tHRLI\t0,"); outnum(-index);
+        EMIT("(17)\n\tBLT\t0,"); outnum(first+count-1);
+        EMIT("\n");
+    } else
+        for (j = 0; j < count; ++j)
+            abi_stack_v64n(P_MOVE, first+j, index-j);
+    if (flags & FRAME_SCR_V66W)
+        abi_stack_v64n(P_MOVE, R_SCRREG, (int)depth-1);
+    if (flags & FRAME_VLA_V66W)
+        abi_stack_v64n(P_MOVE, R_MAXREG, (int)depth-1-!!(flags & FRAME_SCR_V66W));
+    return ferror(out) ? -1 : 0;
 }
 
 static int
@@ -830,6 +917,68 @@ asm_emit_v63b(const INT *w, unsigned int n)
             "%%DIINC%d:\n",
             (unsigned int)w[1], (unsigned int)w[1], (int)w[2], (unsigned int)w[1],
             (unsigned int)w[3], (int)w[2]) < 0 ? -1 : 0;
+    case ASM_POWER2_V67A:
+        {
+        INT args[6];
+        int sh, uns, mod;
+        /* These are resolved ACs, a nonzero exponent and a local label.
+        ** Reject noncanonical flags and out-of-range operands before
+        ** emitting anything. No type or virtual-register state is needed. */
+        if (n != 6 || w[1] < 1 || w[1] > R_MAXREG ||
+            w[2] < 1 || w[2] > R_MAXREG || w[1] == w[2] ||
+            w[3] < 1 || w[3] > 70 || w[4] < 0 ||
+            w[4] > INT_MAX || w[5] < 0 || w[5] > 3)
+            return -1;
+        sh = (int)w[3];
+        uns = !!(w[5] & POWER2_UNSIGNED_V67A);
+        mod = !!(w[5] & POWER2_MOD_V67A);
+        if (uns && (sh < 35 || w[4])) return -1;
+        args[1] = w[1];
+        if (uns) {
+            if (!mod) {
+                args[0] = ASM_DIV_HIGH_UNSIGNED_V63B;
+                args[2] = sh;
+                args[3] = w[2];
+                return asm_emit_v63b(args, 4);
+            }
+            if (sh == 35) {
+                args[0] = ASM_ZERO_HIGH_V63B;
+                return asm_emit_v63b(args, 2);
+            }
+            args[0] = ASM_MASK_HIGH_V63B;
+            args[2] = ((unsigned INT)1 << (sh - 35)) - 1;
+            return asm_emit_v63b(args, 3);
+        }
+        args[0] = sh >= 35
+            ? (mod ? ASM_MOD_HIGH_SIGNED_V63B : ASM_DIV_HIGH_SIGNED_V63B)
+            : (mod ? ASM_MOD_LOW_SIGNED_V63B : ASM_DIV_LOW_SIGNED_V63B);
+        args[2] = w[4];
+        args[3] = w[2];
+        args[4] = ((unsigned INT)1 << (sh >= 35 ? sh - 35 : sh)) - 1;
+        args[5] = sh;
+        return asm_emit_v63b(args, mod ? 5 : 6);
+        }
+    case ASM_STORE_PAIR_V67A:
+        if (n != 4 || w[1] < 1 || w[1] > R_MAXREG ||
+            w[2] < 1 || w[2] > R_MAXREG ||
+            w[3] < 1 || w[3] > R_MAXREG ||
+            w[1] == w[2] || w[1] == w[3] || w[2] == w[3])
+            return -1;
+        return fprintf(out, "\tTLNE\t%o,0400000\n"
+            "\t TLO\t%o,0400000\n"
+            "\tMOVEM\t%o,0(%o)\n"
+            "\tMOVEM\t%o,1(%o)\n"
+            "\tTLZ\t%o,0400000\n",
+            (unsigned int)w[1], (unsigned int)w[2],
+            (unsigned int)w[1], (unsigned int)w[3],
+            (unsigned int)w[2], (unsigned int)w[3],
+            (unsigned int)w[2]) < 0 ? -1 : 0;
+    case ASM_FRAME_SAVE_V66W:
+    case ASM_FRAME_RESTORE_V66W:
+        return asm_frame_v66w(w, n);
+    case ASM_BYTEPTR_MINUS_V66V:
+        if (n != 4) return -1;
+        return asm_byteptr_minus_v66v(w);
     case ASM_ABI_TAIL_V64P:
         if (n != 3) return -1;
         return asm_abi_tail_v64p(w);

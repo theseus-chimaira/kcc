@@ -10,7 +10,7 @@ sideffp(NODE *n)
 {
     if (n == NULL)
         return 0;
-    switch (tok[n->Nop].tktype) {
+    switch (TOKTYPE_V67C(n->Nop)) {
     case TKTY_RWOP:
         return 1;
     case TKTY_PRIMARY:

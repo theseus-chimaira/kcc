@@ -193,6 +193,13 @@ GEXT int maxcode, mincode;	/* top and bottom indices into codes */
 #define PTA_GCONST1		/* [<word 1 of a GCONST>] */
 #define PTA_GCONST2		/* [<word 2 of a GCONST>] */
 
+/* Only these modes own the secondary register field. Ring slots retain
+** inactive operands; a constant or one-register instruction cannot
+** acquire a register dependency from its predecessor's old contents. */
+#define PCODE_REG2_VALID_V66X(p) \
+    (((p)->Ptype & PTF_ADRMODE) >= PTA_REGIS && \
+     ((p)->Ptype & PTF_ADRMODE) <= PTA_BYTEPOINT)
+
 /* Composite values */
 #define	PTV_IMMED    (PTA_RCONST+PTF_IMM)   /* Immediate simple integer type */
 #define PTV_IINDEXED (PTA_MINDEXED+PTF_IMM) /* Immediate addressing type */

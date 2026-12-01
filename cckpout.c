@@ -29,29 +29,27 @@ static int
 write_string(unsigned int kind, const INT *prefix, unsigned int nprefix,
     const char *s, unsigned int len)
 {
-    INT *words;
-    unsigned int i, j, nwords;
+    unsigned int i, j;
     unsigned INT packed;
-    int rc;
 
-    nwords = nprefix + 1U + (len + 3U) / 4U;
-    if (nwords > KPCODE_MAX_RECORD_WORDS)
+    /* Emit the existing wire format directly. Avoid a second copy of
+    ** each string and a heap block as large as the maximum record. */
+    if (nprefix >= KPCODE_MAX_RECORD_WORDS ||
+        len > 4U * (KPCODE_MAX_RECORD_WORDS - nprefix - 1U))
         return -1;
-    words = (INT *)calloc(nwords != 0U ? nwords : 1U, sizeof(INT));
-    if (words == NULL)
+    if (kpcode_write_record_start(out, kind, nprefix + 1U +
+            (len + 3U)/4U) != 0)
         return -1;
     for (i = 0; i < nprefix; ++i)
-        words[i] = prefix[i];
-    words[nprefix] = (INT)len;
+        if (kpcode_write_word(out, prefix[i]) != 0) return -1;
+    if (kpcode_write_word(out, (INT)len) != 0) return -1;
     for (i = 0; i < len; i += 4U) {
         packed = 0;
         for (j = 0; j < 4U && i + j < len; ++j)
             packed |= (unsigned INT)(unsigned char)s[i+j] << (24 - 8*j);
-        words[nprefix + 1U + i/4U] = (INT)packed;
+        if (kpcode_write_word(out, (INT)packed) != 0) return -1;
     }
-    rc = write_words(kind, words, nwords);
-    free((char *)words);
-    return rc;
+    return 0;
 }
 
 static unsigned int
@@ -180,8 +178,6 @@ outdone(int mainf)
     kp_inline_refs_v66m = 0;
     for (s = symbol != NULL ? symbol->Snext : NULL; s != NULL; s = s->Snext) {
         id = emit_symbol(s);
-        if (kpcode_write_symbol(out, id, s) != 0)
-            jerr("Cannot update KPCODED global symbol");
         rec[0] = (INT)id;
         if (write_words(KPCODE_REC_GLOBAL_SYMBOL, rec, 1) != 0)
             break;
@@ -361,6 +357,9 @@ outid(char *s)
         jerr("Cannot write KPCODED identifier");
 }
 
+/* Legacy writer retained for hosted compatibility; native generators
+** use initializer layout records instead. KOPT still reads old records. */
+#if !defined(__COMPILER_KCC__) || !KCC_PHASE_GEN
 void
 outscon(char *s, int len, int bsiz)
 {
@@ -371,6 +370,7 @@ outscon(char *s, int len, int bsiz)
             (unsigned int)len) != 0)
         jerr("Cannot write KPCODED string constant");
 }
+#endif
 
 void
 outnum(INT n)

@@ -29,8 +29,16 @@
 #ifndef KCC_BOOT_BACKEND_V64V
 #define KCC_BOOT_BACKEND_V64V 0
 #endif
+/* KGEN consumes binary KIR and emits binary KPCODE. Unlike KOPT,
+ * it never formats assembly into character arrays. */
+#ifndef KCC_BOOT_GEN_V67C
+#define KCC_BOOT_GEN_V67C 0
+#endif
 #define KCC_BOOT_COMPACT_V64V (KCC_BOOT_PARSE_V63W || KCC_BOOT_BACKEND_V64V)
-#if KCC_BOOT_BACKEND_V64V
+#if KCC_BOOT_PARSE_V63W
+/* Manifest, cooked tokens and KIR are the only simultaneous files. */
+#define KIO_STREAMS 6
+#elif KCC_BOOT_BACKEND_V64V
 #define KIO_STREAMS 5
 #else
 #define KIO_STREAMS 16
@@ -57,7 +65,7 @@ struct kio_stream {
         unsigned int pushed;
         int pushch;
 #endif
-#if !KCC_BOOT_BACKEND_V64V
+#if !KCC_BOOT_BACKEND_V64V && !KCC_BOOT_PARSE_V63W
         unsigned int text_kind;
         unsigned int record_left;
         unsigned int record_newline;
@@ -230,8 +238,8 @@ fopen(char *name, char *mode)
         if (name == 0 || mode == 0 || u_s6_pack(path, U_PATH_WORDS, name) != 0)
                 return 0;
         flags = 0U;
-#if KCC_BOOT_BACKEND_V64V
-        /* A backend input must be an intermediate word stream. */
+#if KCC_BOOT_BACKEND_V64V || KCC_BOOT_PARSE_V63W
+        /* A split-phase input must be an intermediate word stream. */
         if (mode[0] == 'r' && strchr(mode, 'b') == 0)
                 return 0;
 #endif
@@ -312,6 +320,12 @@ fputc(int ch, FILE *fp)
         s = kio_stream(fp);
         if (s == 0 || (s->flags & KIO_WRITE) == 0U)
                 return EOF;
+#if KCC_BOOT_PARSE_V63W
+                shift = 27U - s->field * 9U;
+                s->word |= ((kword_t)((unsigned int)ch & 0777U)) << shift;
+                if (++s->field == 4U && kio_write_word(s) == EOF)
+                        return EOF;
+#else
         if ((s->flags & KIO_BINARY) != 0U) {
                 shift = 27U - s->field * 9U;
                 s->word |= ((kword_t)((unsigned int)ch & 0777U)) << shift;
@@ -323,14 +337,18 @@ fputc(int ch, FILE *fp)
                 if (++s->field == 5U && kio_write_word(s) == EOF)
                         return EOF;
         }
+#endif
         return ch;
 }
 
+#if !KCC_BOOT_GEN_V67C
 int
 putc(int ch, FILE *fp)
 {
         return fputc(ch, fp);
 }
+
+#endif
 
 int
 fputs(const char *text, FILE *fp)
@@ -388,7 +406,7 @@ getc(FILE *fp)
         struct kio_stream *s;
         unsigned int shift;
         unsigned int ch;
-#if !KCC_BOOT_BACKEND_V64V
+#if !KCC_BOOT_BACKEND_V64V && !KCC_BOOT_PARSE_V63W
         kword_t len;
 #endif
 
@@ -413,7 +431,7 @@ getc(FILE *fp)
                 return (int)ch;
         }
 
-#if KCC_BOOT_BACKEND_V64V
+#if KCC_BOOT_BACKEND_V64V || KCC_BOOT_PARSE_V63W
         return EOF;
 #else
         if (s->text_kind == KIO_TEXT_S6REC) {
@@ -559,6 +577,7 @@ rewind(FILE *fp)
 
 #endif
 
+#if !KCC_BOOT_GEN_V67C
 int
 feof(FILE *fp)
 {
@@ -572,6 +591,8 @@ ferror(FILE *fp)
         struct kio_stream *s = kio_stream(fp);
         return s != 0 ? (int)s->error : 0;
 }
+
+#endif
 
 #if !KCC_BOOT_COMPACT_V64V
 void
@@ -587,10 +608,15 @@ clearerr(FILE *fp)
 static int
 fmt_put(FILE *fp, char **dst, int ch)
 {
+#if KCC_BOOT_GEN_V67C
+        (void)dst;
+        return fputc(ch, fp) == EOF ? -1 : 0;
+#else
         if (fp != 0)
                 return fputc(ch, fp) == EOF ? -1 : 0;
         *(*dst)++ = (char)ch;
         return 0;
+#endif
 }
 
 static int
@@ -702,8 +728,10 @@ fmt_core(FILE *fp, char **dst, const char *fmt, va_list *app)
                         ++count;
                 }
         }
+#if !KCC_BOOT_GEN_V67C
         if (fp == 0)
                 **dst = 0;
+#endif
         return count;
 }
 
@@ -734,6 +762,7 @@ printf(const char *fmt, ...)
 
 #endif
 
+#if !KCC_BOOT_GEN_V67C
 int
 sprintf(char *dst, const char *fmt, ...)
 {
@@ -747,6 +776,8 @@ sprintf(char *dst, const char *fmt, ...)
         va_end(ap);
         return rc;
 }
+
+#endif
 
 #if !KCC_BOOT_COMPACT_V64V
 char *

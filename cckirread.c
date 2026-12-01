@@ -77,6 +77,16 @@ getnodeid(unsigned INT id)
     return id && id <= last_nn ? &last_nodes[id-1] : NULL;
 }
 
+#if KCC_PHASE_GEN
+/* Reserve the imported prefix while nodeinit resets the synthesis pool.
+** Larger graphs remain heap-owned, with the whole static pool available. */
+unsigned
+kir_static_nodes_v67c(void)
+{
+    return last_nodes == nodes ? last_nn : 0;
+}
+#endif
+
 /* Diagnostics are infrequent. Equality tests avoid subtraction of
 ** pointers into unrelated node pools, and never inspect an alien node. */
 int
@@ -91,12 +101,20 @@ kir_nodeidx_v64u(NODE *p)
 static int
 get36(FILE *fp, INT *v)
 {
-    int a,b,c,d,e; unsigned INT u;
-    a=getc(fp); b=getc(fp); c=getc(fp); d=getc(fp); e=getc(fp);
-    if (a==EOF||b==EOF||c==EOF||d==EOF||e==EOF) return -1;
-    u=((unsigned INT)(a&017)<<32)|((unsigned INT)(b&0377)<<24)
-      |((unsigned INT)(c&0377)<<16)|((unsigned INT)(d&0377)<<8)|(unsigned INT)(e&0377);
-    *v=(INT)u; return 0;
+    int c, i;
+    unsigned INT u;
+
+    /* Only the low four bits of the first octet belong to the word. */
+    c = getc(fp);
+    if (c == EOF) return -1;
+    u = (unsigned INT)(c & 017);
+    for (i = 0; i < 4; ++i) {
+        c = getc(fp);
+        if (c == EOF) return -1;
+        u = (u << 8) | (unsigned INT)(c & 0377);
+    }
+    *v = (INT)u;
+    return 0;
 }
 
 static int
@@ -244,6 +262,7 @@ kir_read_header(FILE *fp)
     return 0;
 }
 
+#if !defined(__COMPILER_KCC__) || !KCC_PHASE_GEN
 /* The parser already records final classes/flags at module end. Read
 ** record boundaries without materializing graphs, then reopen the stream.
 ** Native bootstrap inputs are read-only and need not support fseek. The
@@ -290,6 +309,8 @@ kir_prepare_inline_v66m(FILE **fp, char *name)
     return !*fp || read_preamble_v66m(*fp) != 1 ? -1 : 0;
 }
 
+#endif
+
 int
 kir_has_inline_v66m(void)
 {
@@ -334,15 +355,16 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
     if (parse_end < parse_start || rootid > nn) return -1;
     backend_start=labmax();
     clear_graph();
-    last_types=(TYPE**)calloc(nt+1,sizeof(TYPE*)); tr=(struct tref*)calloc(nt+1,sizeof(*tr));
-    local_syms=(SYMBOL**)calloc(ns+1,sizeof(SYMBOL*)); sr=(struct sref*)calloc(ns,sizeof(*sr));
-    /* No second reference vector or per-node heap allocations. Check
-    ** the size before multiplying, including on 36-bit native size_t. */
+    /* Keep the two unresolved-edge vectors adjacent. Resolve and free
+    ** them before allocating the (often much larger) node arena. */
+    last_types=(TYPE**)calloc(nt+1,sizeof(TYPE*));
+    local_syms=(SYMBOL**)calloc(ns+1,sizeof(SYMBOL*));
+    tr=(struct tref*)calloc(nt+1,sizeof(*tr));
+    sr=(struct sref*)calloc(ns,sizeof(*sr));
+    if(!last_types||!tr||!local_syms||(ns&&!sr)) goto bad;
+    last_nt=nt; local_ns=ns;
     if ((unsigned INT)head[KIR_EXT_NNODE] != nn ||
         nn > ((size_t)-1)/sizeof(NODE)) goto bad;
-    last_nodes=nn ? (NODE*)calloc(nn,sizeof(NODE)) : NULL;
-    if(!last_types||!tr||!local_syms||(ns&&!sr)||(nn&&!last_nodes)) goto bad;
-    last_nt=nt; local_ns=ns; last_nn=nn;
     for(i=1;i<=nt;++i){ unsigned id,j=0; TYPE*t;
         if(readrec(fp,&kind,w,&n)||kind!=KIR_REC_TYPE||n<14) goto bad;
         id=(unsigned)w[j++]; if(id==0||id>nt||last_types[id]) goto bad;
@@ -380,6 +402,33 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
         else s->Srefs += (int)refs;
         s->Sinit=(char)w[j++]; s->Sused=(char)w[j++];
     }
+    for(i=1;i<=nt;++i){ TYPE*t=last_types[i]; if(builtin_type(t)) continue; if(tr[i].v0kind)t->t_v0.t_subt=(unsigned)tr[i].v0<=nt?last_types[(unsigned)tr[i].v0]:NULL; else t->Tsize=(unsigned INT)tr[i].v0; if(tr[i].v1kind==2)t->Tsmtag=getsymid(tr[i].v1); else t->Tsubt=tr[i].v1<=nt?last_types[tr[i].v1]:NULL; }
+    for(i=0;i<ns;++i){ SYMBOL*s=sr[i].sym; s->Stype=sr[i].type<=nt?last_types[sr[i].type]:NULL; s->Ssmnext=getsymid(sr[i].next); if(sr[i].valkind)s->Ssym=getsymid((unsigned)sr[i].val); else s->Svalue=sr[i].val; if(sr[i].tagkind==1)s->Ssmtag=getsymid(sr[i].tag); else if(sr[i].tagkind==2)s->Shproto=sr[i].tag<=nt?last_types[sr[i].tag]:NULL; }
+    for(i=0;i<ns;++i) {
+        SYMBOL *s=sr[i].sym;
+        if(s != NULL && s->Sclass == SC_ILABEL && s->Sname[0] == '$') {
+            unsigned old=0, j=1;
+            while(s->Sname[j]>='0' && s->Sname[j]<='9') {
+                old=old*10U+(unsigned)(s->Sname[j]-'0'); ++j;
+            }
+            if(s->Sname[j]=='\0' && old>(unsigned)parse_start && old<=(unsigned)parse_end)
+                labrename(s,(unsigned)backend_start+(old-(unsigned)parse_start));
+        }
+    }
+    labset(backend_start + (parse_end - parse_start));
+    /* All type and symbol edges are independent of node addresses.
+    ** Retire their scratch arrays before allocating the node arena. */
+    free(tr); tr=NULL;
+    free(sr); sr=NULL;
+#if KCC_PHASE_GEN
+    if (nn && nn <= MAXNODE) {
+        last_nodes = nodes;
+        memset(nodes, 0, nn * sizeof(NODE));
+    } else
+#endif
+        last_nodes=nn ? (NODE*)calloc(nn,sizeof(NODE)) : NULL;
+    if (nn&&!last_nodes) goto bad;
+    last_nn=nn;
     for (i=1; i<=nn; ++i) {
         NODE *p;
         unsigned j=0;
@@ -461,24 +510,7 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
             }
         }
     }
-    for(i=1;i<=nt;++i){ TYPE*t=last_types[i]; if(builtin_type(t)) continue; if(tr[i].v0kind)t->t_v0.t_subt=(unsigned)tr[i].v0<=nt?last_types[(unsigned)tr[i].v0]:NULL; else t->Tsize=(unsigned INT)tr[i].v0; if(tr[i].v1kind==2)t->Tsmtag=getsymid(tr[i].v1); else t->Tsubt=tr[i].v1<=nt?last_types[tr[i].v1]:NULL; }
-    for(i=0;i<ns;++i){ SYMBOL*s=sr[i].sym; s->Stype=sr[i].type<=nt?last_types[sr[i].type]:NULL; s->Ssmnext=getsymid(sr[i].next); if(sr[i].valkind)s->Ssym=getsymid((unsigned)sr[i].val); else s->Svalue=sr[i].val; if(sr[i].tagkind==1)s->Ssmtag=getsymid(sr[i].tag); else if(sr[i].tagkind==2)s->Shproto=sr[i].tag<=nt?last_types[sr[i].tag]:NULL; }
-    for(i=0;i<ns;++i) {
-        SYMBOL *s=sr[i].sym;
-        if(s != NULL && s->Sclass == SC_ILABEL && s->Sname[0] == '$') {
-            unsigned old=0, j=1;
-            while(s->Sname[j]>='0' && s->Sname[j]<='9') {
-                old=old*10U+(unsigned)(s->Sname[j]-'0'); ++j;
-            }
-            if(s->Sname[j]=='\0' && old>(unsigned)parse_start && old<=(unsigned)parse_end)
-                labrename(s,(unsigned)backend_start+(old-(unsigned)parse_start));
-        }
-    }
-    labset(backend_start + (parse_end - parse_start));
-    /* The resolved graph is complete. Attach optional metadata directly
-    ** to its owning objects, without full-sized VLA scratch arrays. */
-    free(tr); tr=NULL;
-    free(sr); sr=NULL;
+    /* Attach optional metadata directly to its owning objects. */
     for(;;){
         if (readhead(fp,&kind,&n)) goto bad;
         if (kind==KIR_REC_STRING) {
@@ -552,7 +584,7 @@ readgraph(FILE *fp, INT *head, unsigned hn, NODE **root, INT *record)
     if (_reg_count < 0 || _reg_count > KIR_EXT_REGIDS) goto bad;
     for (i = 0; i < KIR_EXT_REGIDS; ++i)
         Reg_Id[i] = getsymid((unsigned)head[KIR_EXT_REGID0 + i]);
-    free(tr); free(sr); *root=getnodeid(rootid); return 0;
+    *root=getnodeid(rootid); return 0;
 bad:
     free(tr); free(sr); clear_graph(); return -1;
 }
@@ -560,7 +592,7 @@ bad:
 int
 kir_read_next(FILE *fp, int *kindp, NODE **root)
 {
-    unsigned kind,n,width,j,id; INT w[KIR_FIXED_WORDS]; SYMBOL *s;
+    unsigned kind,n,width,j,id; INT w[KIR_FIXED_WORDS]; SYMBOL *s, *tail=NULL;
     for (;;) {
         if(readrec(fp,&kind,w,&n)) return -1;
         if (kind == KIR_REC_EXTDEF) {
@@ -584,9 +616,12 @@ kir_read_next(FILE *fp, int *kindp, NODE **root)
             s->Sinit=(char)w[j++]; s->Sused=(char)w[j++];
             if (kir_read_name_v66n(s,w+j,width)) return -1;
             if (s->Sprev == NULL && root_symbol.Snext != s) {
-                SYMBOL *tail=&root_symbol;
-                while(tail->Snext!=NULL) tail=tail->Snext;
+                if (!tail) {
+                    tail=&root_symbol;
+                    while(tail->Snext!=NULL) tail=tail->Snext;
+                }
                 tail->Snext=s; s->Sprev=tail; s->Snext=NULL;
+                tail=s;
             }
             continue;
         }
@@ -615,7 +650,11 @@ clear_graph(void)
         if (last_nodes[i].Nop==N_SCONST) free(last_nodes[i].Nsconst);
     for(i=1;i<=local_ns;++i) if(local_syms&&local_syms[i]) free(local_syms[i]);
     for(i=1;i<=last_nt;++i) if(last_types&&last_types[i]&&!builtin_type(last_types[i])) free(last_types[i]);
-    free(last_nodes); free(local_syms); free(last_types);
+#if KCC_PHASE_GEN
+    if (last_nodes != nodes)
+#endif
+        free(last_nodes);
+    free(local_syms); free(last_types);
     last_nodes=NULL; local_syms=NULL; last_types=NULL; last_nn=local_ns=last_nt=0;
 }
 

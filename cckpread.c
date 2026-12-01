@@ -62,13 +62,14 @@ kpcode_read_header(FILE *fp, struct kpcode_header *h)
         if (c < 0 || c != (unsigned char)*p)
             return -1;
     }
-    if (getword36(fp, &version) != 0 || (version != (INT)KPCODE_VERSION && version != 29 && version != 28 && version != 27) ||
+    if (getword36(fp, &version) != 0 || (version != (INT)KPCODE_VERSION && version != 32 && version != 31 && version != 30 && version != 29 && version != 28 && version != 27) ||
         getword36(fp, &h->target_cpu) != 0 ||
         getword36(fp, &h->target_arch) != 0 ||
         getword36(fp, &h->target_flags) != 0 ||
         getword36(fp, &h->asm_dialect) != 0 ||
         getword36(fp, &h->compile_flags) != 0)
         return -1;
+    h->version = version;
     kp_version_v66t = (int)version;
     return 0;
 }

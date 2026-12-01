@@ -56,7 +56,7 @@ cbbranchsafe(NODE *n, struct constbind *b, int nb)
             return 0;
         return cbbranchsafe(n->Nleft, b, nb);
     }
-    typ = tok[n->Nop].tktype;
+    typ = TOKTYPE_V67C(n->Nop);
     switch (typ) {
     case TKTY_UNOP:
     case TKTY_BOOLUN:

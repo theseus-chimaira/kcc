@@ -11,22 +11,23 @@
 #include "ccsite.h"
 #include "ccchar.h"
 #include "cc.h"
+#include "ccparsecfg-v67f.h"
 #include <stdlib.h>			/* calloc, realloc, free */
 #include <sys/types.h>			/* For stat(), for symval stuff */
 #include <sys/stat.h>
 
-#if !__MSDOS__ && !HOST_UNIX && !HOST_DAIMOS			// FW KCC-NT
+#if !HOST_UNIX && !HOST_DAIMOS			// FW KCC-NT
  #include <sys/file.h>			/* For open() */
 #endif
 
 #include <errno.h>			/* For strerror */
 #include <string.h>			/* For strchr etc */
 
-#if !__MSDOS__ && !HOST_UNIX && !HOST_DAIMOS			// FW KCC-NT
+#if !HOST_UNIX && !HOST_DAIMOS			// FW KCC-NT
  #include <frkxec.h>			/* New stuff */
 #endif
 
-#if __MSDOS__ || HOST_UNIX || HOST_DAIMOS	/* use ANSI stat() */
+#if HOST_UNIX || HOST_DAIMOS	/* use ANSI stat() */
  #define stats stat			/* just use stat() function */
 static char stats_parse = 0;
 #else
@@ -50,7 +51,7 @@ char	    stats_parse = 0;
 
 #include <stdio.h>
 
-#if !__MSDOS__ && !HOST_UNIX && !HOST_DAIMOS			// FW KCC-NT
+#if !HOST_UNIX && !HOST_DAIMOS			// FW KCC-NT
  #define _getpid(_pid)  ((MUUO_VAL("PJOB", &_pid)), _pid)
 
  #include <muuo.h>	/* For TMPCOR etc */
@@ -133,13 +134,9 @@ static int asmtflen = 0;	/* Length not including trailing NUL */
 
 /* BP7 - macro to convert a char ptr into a 7-bit byte pointer */
 
-#if __MSDOS__ || HOST_UNIX || HOST_DAIMOS
 #if HOST_UNIX || HOST_DAIMOS
 extern int getpid(void);
 #define _getpid(_pid)  getpid()
-#else
-#include <process.h>	/* getpid() */
-#endif
 #define bp7(cp) ((char *)(cp))
 #else
 #define bp7(cp) ((char *)(int)(_char7 *)(cp))
@@ -201,11 +198,9 @@ eputtmpnam(char *d, char *name, int pid)
 #if HOST_UNIX || HOST_DAIMOS
     (void)pid;
     d = eputdec3(d, getpid() & 0777);
-#elif !__MSDOS__
+#else
     d = estrcpy(d, "DSK:");
     d = eputdec3(d, ((pid == 0) ? _getpid(pid) : pid));
-#else
-    d = eputdec3(d, getpid());
 #endif
     d = eputn(d, name, 3);
     return estrcpy(d, ".TMP");
@@ -825,7 +820,7 @@ static
 int
 hackfork (char* pgmname, int* argblk, int blklen, int stoffset, int chainf)
     {
-#if !__MSDOS__ && !HOST_UNIX && !HOST_DAIMOS			// FW KCC-NT
+#if !HOST_UNIX && !HOST_DAIMOS			// FW KCC-NT
     struct
     frkxec	fx;
 
@@ -869,51 +864,10 @@ hackfork (char* pgmname, int* argblk, int blklen, int stoffset, int chainf)
  *	name component, and everything else is derived from that.
  */
 
+#if !KCC_PARSE_WORKER_V67F
 char *
 fnparse (char* source, char* dir, char* name, char* ext, char* suf)
     {
-#if __MSDOS__
-#ifndef	WIN32							// FW KCC-NT
-    int		fnsplit (const char *source_path, char *suf_drive, char *dir,
-			 char *name, char *ext);
-
-
-    fnsplit (source, suf, dir, name, ext);
-    return NULL;	/* assume OK */
-#else
-	char		buf[256];
-	char*		cp;
-
-
-	estrcpy (buf, source);				// Make a copy we can play with.
-	*suf = '\0';						// Not going to return this anyhow.
-
-	cp = strrchr (buf, '.');			// Is there an extension?
-
-	if (cp)
-		{
-		estrcpy (ext, cp);				// Yes: return it.
-		*cp = '\0';						// Delimit the basename.
-		}
-	else
-		{
-		*ext = '\0';					// No: tell the caller.
-		cp = buf + strlen (buf);		// Set up to parse the basename.
-		}
-
-	do
-		{
-		--cp;
-		}
-	while ((cp >= buf) && (*cp != '\\') && (*cp != '/') && (*cp != ':'));
-
-	estrcpy (name, ++cp);
-	*cp = '\0';
-	estrcpy (dir, buf);
-
-	return NULL;
-#endif
-#else
     register
     char*	cp = source;
     char*	start = cp;
@@ -1035,26 +989,21 @@ fnparse (char* source, char* dir, char* name, char* ext, char* suf)
 	estrcpy (suf, cp);		/* just copy it all. */
 
     return NULL;			/* Say we won, no error msg! */
-#endif	/* not MSDOS */
     }
 
 int
 fnxisrel (char* cp)
     {
     return (*cp == '.'
-#if __MSDOS__
-	    && toupper (*++cp) == 'O'
-	    && toupper (*++cp) == 'B'
-	    && toupper (*++cp) == 'J'
-#else
 	    && toupper (*++cp) == 'R'
 	    && toupper (*++cp) == 'E'
 	    && toupper (*++cp) == 'L'
-#endif
 	    && ! (*++cp));
     }
 
 
+
+#endif
 
 /* Misc auxiliaries */
 /* ESTRCPY - like STRCPY but returns pointer to END of s1, not beginning.
@@ -1103,18 +1052,7 @@ sixbit(register char *str)
 
     return val;
 }
-INT
-rad50 (char * str)
-{
-    register char i = 6, c;
-    register unsigned INT val = 0;
 
-    --str;
-    while (i-- > 0 && (c = *++str) != '\0')
-	val = val * 050 + torad50 (c);
-
-    return val;
-}
 
 #endif
 
@@ -1298,7 +1236,7 @@ ldsymfile (char * fnam)
 }
 
 
-#if !__MSDOS__ && !HOST_UNIX && !HOST_DAIMOS
+#if !HOST_UNIX && !HOST_DAIMOS
 
 static void ppnprs (struct _filespec
 *f, char *beg, char *end);

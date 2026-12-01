@@ -12,9 +12,6 @@
 	*/
 /* END of site-specific defines */
 
-#ifndef __MSDOS__
-#define __MSDOS__ 0		/* defined by Turbo C and Turbo C++ */
-#endif
 
 #include "c-env.h"		/* Get OS defs locally, not from <c-env.h> */
 
@@ -42,8 +39,6 @@
 #define SWI_HFPATH "./include/", "/usr/local/lib/kcc/include/"
 #elif SYS_T20
 #define SWI_HFPATH "C:"
-#elif __MSDOS__
-#define SWI_HFPATH "\\kcc\\include\\", "\\tc\\include\\"
 #elif SYS_10X
 #define SWI_HFPATH "<C>"
 #elif SYS_ITS
@@ -66,8 +61,6 @@
 #define SWI_HFSYPATH "./include/sys/", "/usr/local/lib/kcc/include/sys/"
 #elif SYS_10X
 #define SWI_HFSYPATH "<CSYS>"
-#elif __MSDOS__
-#define SWI_HFSYPATH "\\kcc\\include\\sys\\", "\\tc\\include\\sys\\"
 #elif SYS_WTS
 #define SWI_HFSYPATH "+[INS,KCC]"
 #elif SYS_T10

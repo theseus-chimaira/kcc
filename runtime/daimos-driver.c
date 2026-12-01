@@ -17,7 +17,9 @@
 /* Keep the launch block off the small native stack. */
 static kword_t kdrv_launch_block[KDRV_BLOCK_WORDS];
 static char kparse_path[] = "/OPTION/BASE/LIBEXEC/KCC/KPARSE";
-static char kpt[40], kir[40], kp2[40];
+static char kpt[40], kir[40], kp2[40], config[40];
+int daimos_parse_relay_v67f;
+extern int kcc_parse_one_v67f(char *, char *, char *, char *, int);
 int daimos_driver_active_v64j;
 FILE *daimos_driver_stream_v64j;
 extern int kcpp_main_v64j(int, char **);
@@ -119,11 +121,36 @@ remove_file(char *name)
         (void)dsys_unlink(path);
 }
 
+/* The launch manifest is a cold, versioned stream, owned by KPARSE
+ * after successful EXEC. It is not retained in resident memory. */
+char *
+daimos_parse_manifest_v67f(void)
+{
+    temp_name(config, ".CFG");
+    remove_file(config);
+    return config;
+}
+
+int
+daimos_parse_launch_v67f(char *name)
+{
+    char arg[44];
+    char *av[2];
+    int rc;
+    if (phase_arg(arg, sizeof(arg), 'J', name)) return 126;
+    av[0] = "KPARSE";
+    av[1] = arg;
+    rc = exec_child(kparse_path, av, 2U);
+    remove_file(name);
+    return rc;
+}
+
 /* Fatal lexer exits also use this cleanup hook. Standalone KCPP
  * never owns temporary paths, and its requested output is untouched. */
 void
 daimos_driver_cleanup_v64j(void)
 {
+    if (*config) remove_file(config);
     if (!daimos_driver_active_v64j) return;
     if (daimos_driver_stream_v64j) {
         fclose(daimos_driver_stream_v64j);
@@ -139,29 +166,18 @@ static int
 compile_one(char *source, char *output, int optimize,
     char **cpp_options, unsigned int cpp_option_count)
 {
-    char kptarg[44], kirarg[44], kp2chain[44];
-    char outchain[SYS_RUN_ARG_MAX_CHARS + 1U];
+    char kptarg[44];
     char target[] = "-X=PDP6";
     char *av[KDRV_ARG_MAX + 1U];
-    unsigned int i, n, shared = 0;
+    unsigned int i;
     int rc;
 
-    /* Only these preprocessor switches also affect the typed parser.
-     * Reserve argv space before touching any scratch files. */
-    for (i=0;i<cpp_option_count;++i)
-        if (strchr("PxXmMfF",cpp_options[i][1])) ++shared;
-    if (cpp_option_count+4U>KDRV_ARG_MAX ||
-        shared+6U+(optimize ? 0U : 1U)>KDRV_ARG_MAX)
-        return 2;
+    if (cpp_option_count+4U>KDRV_ARG_MAX) return 2;
 
     temp_name(kpt, ".KPT");
     temp_name(kir, ".KIR");
     temp_name(kp2, ".KP2");
-    if (phase_arg(kptarg, sizeof(kptarg), 'R', kpt) ||
-        phase_arg(kirarg, sizeof(kirarg), 'R', kir) ||
-        phase_arg(kp2chain, sizeof(kp2chain), 'X', kp2) ||
-        phase_arg(outchain, sizeof(outchain), 'Y', output))
-        return 126;
+    if (phase_arg(kptarg, sizeof(kptarg), 'R', kpt)) return 126;
 
     daimos_driver_active_v64j=1;
     remove_file(kpt);
@@ -179,23 +195,7 @@ compile_one(char *source, char *output, int optimize,
     rc=kcpp_main_v64j((int)(cpp_option_count+4U),av);
     if (rc) goto done;
 
-    /* KCPP can rewrite its argv vector and normalize the switch text.
-     * The original option pointers remain valid. KPARSE's private -T
-     * denotes a target switch; -X remains the continuation pathname. */
-    n=0;
-    av[n++]="KPARSE";
-    av[n++]=kirarg;
-    av[n++]=kp2chain;
-    av[n++]=outchain;
-    av[n++]="-T=PDP6";
-    for (i=0;i<cpp_option_count;++i) {
-        char *p=cpp_options[i];
-        if (p[1]=='x' || p[1]=='X') p[1]='T';
-        if (strchr("PTmMfF",p[1])) av[n++]=p;
-    }
-    if (!optimize) av[n++]="-Z";
-    av[n++]=kpt;
-    rc=exec_child(kparse_path,av,n);
+    rc=kcc_parse_one_v67f(kpt, kir, kp2, output, optimize);
 done:
     daimos_driver_cleanup_v64j();
     return rc;
@@ -216,6 +216,13 @@ main(int argc, char **argv)
     if (argc>0 && argv[0]) {
         char *name=strrchr(argv[0],'/');
         name=name ? name+1 : argv[0];
+        if (!strcmp(name,"KPARSE") || !strcmp(name,"kparse")) {
+            int rc;
+            daimos_parse_relay_v67f=1;
+            rc=kcpp_main_v64j(argc,argv);
+            daimos_driver_cleanup_v64j();
+            return rc;
+        }
         if (!strcmp(name,"KCPP") || !strcmp(name,"kcpp"))
             return kcpp_main_v64j(argc,argv);
     }

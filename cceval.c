@@ -288,7 +288,7 @@ foldptrdiff(NODE *e)
 static NODE *
 eval(NODE *e)
 {
-    if (e) switch (tok[e->Nop].tktype) {
+    if (e) switch (TOKTYPE_V67C(e->Nop)) {
 
     /* FALLTHROUGH */
     case TKTY_RWOP:			/* Built-in Reserved-Word ops */
@@ -535,11 +535,22 @@ chkovf(void)			/* check for arithmetic overflow */
 #endif
 }
 
+#if KCC_PHASE_PARSE
+void
+dimode_iconst_words_v66z(NODE *n, INT *hi, INT *lo)
+{
+    INT l = n->Niconst;
+    INT h = (n->Nflag & NF_WIDE) ? n->n_var1.n_int :
+        tisunsign(n->Ntype) ? 0 : dimode_sighi(l);
+    *hi = h & dimode_hi36mask();
+    *lo = l & dimode_lo35mask();
+}
+#endif
+
 static void
 dimode_iconst_put(NODE *e, INT hi, INT lo)
 {
     hi &= dimode_hi36mask();
-    lo = dimode_lo_signcopy(hi, lo);
     e->Niconst = lo & dimode_lo35mask();
     e->n_var1.n_int = hi;
     e->Nflag |= NF_WIDE;
@@ -798,6 +809,21 @@ dimode_hfrom_int(DIMODE_HACC *a, INT v, int signext)
 }
 #endif
 
+/* Interpret a three-way comparison result. All callers have already
+** classified the operation as a relational operator. */
+static int
+fold_relation_v67d(int op, int cmp)
+{
+    switch (op) {
+    case Q_EQUAL: return cmp == 0;
+    case Q_NEQ: return cmp != 0;
+    case Q_LESS: return cmp < 0;
+    case Q_GREAT: return cmp > 0;
+    case Q_LEQ: return cmp <= 0;
+    default: return cmp >= 0;
+    }
+}
+
 static NODE *
 evalbinop(NODE *e)
 {
@@ -818,6 +844,45 @@ evalbinop(NODE *e)
     if (eleft->Nop == N_ACONST || e->Nright->Nop == N_ACONST)
         return e;
     switch (eleft->Ntype->Tspec) {
+#if defined(__COMPILER_KCC__) && !SYS_CSI
+    case TS_INT: case TS_LONG: case TS_UINT: case TS_ULONG:
+        {
+            int uns = tisunsign(eleft->Ntype);
+            ul = (unsigned INT)eleft->Niconst;
+            ul2 = (unsigned INT)e->Nright->Niconst;
+            switch (e->Nop) {
+            case Q_PLUS:
+                if (eleft->Ntype != e->Nright->Ntype) return e;
+                ul += ul2;
+                break;
+            case Q_MINUS: ul -= ul2; break;
+            case Q_MPLY: ul *= ul2; break;
+            case Q_ANDT: ul &= ul2; break;
+            case Q_OR: ul |= ul2; break;
+            case Q_XORT: ul ^= ul2; break;
+            case Q_DIV: case Q_MOD:
+                if (!ul2) error("divide by zero");
+                else if (e->Nop == Q_DIV)
+                    ul = uns ? ul / ul2 : (unsigned INT)((INT)ul / (INT)ul2);
+                else
+                    ul = uns ? ul % ul2 : (unsigned INT)((INT)ul % (INT)ul2);
+                break;
+            case Q_LSHFT: ul <<= e->Nright->Niconst; break;
+            case Q_RSHFT:
+                if (uns) ul >>= e->Nright->Niconst;
+                else ul = (unsigned INT)((INT)ul >> e->Nright->Niconst);
+                break;
+            case Q_EQUAL: case Q_NEQ:
+            case Q_LESS: case Q_GREAT: case Q_LEQ: case Q_GEQ:
+                l = ul == ul2 ? 0 :
+                    (uns ? ul < ul2 : (INT)ul < (INT)ul2) ? -1 : 1;
+                return setlog(e, fold_relation_v67d(e->Nop, (int)l));
+            default: return e;
+            }
+            eleft->Niconst = (INT)ul;
+            break;
+        }
+#else
     case TS_INT:
     case TS_LONG:
 	l = eleft->Niconst;
@@ -909,6 +974,8 @@ evalbinop(NODE *e)
 	eleft->Niconst = (INT)(ul & (unsigned INT)0777777777777ULL);
 	break;
 
+#endif
+
     case TS_FLOAT:
     case TS_DOUBLE:
     case TS_LNGDBL:
@@ -926,12 +993,9 @@ evalbinop(NODE *e)
                 mode=2;
 
             switch (e->Nop) {
-            case Q_EQUAL: log=cmp==0; break;
-            case Q_NEQ: log=cmp!=0; break;
-            case Q_LESS: log=cmp<0; break;
-            case Q_GREAT: log=cmp>0; break;
-            case Q_LEQ: log=cmp<=0; break;
-            case Q_GEQ: log=cmp>=0; break;
+            case Q_EQUAL: case Q_NEQ: case Q_LESS:
+            case Q_GREAT: case Q_LEQ: case Q_GEQ:
+                return setlog(e, fold_relation_v67d(e->Nop, cmp));
             case Q_PLUS: case Q_MINUS: case Q_MPLY: case Q_DIV:
                 fp_bin_v62c(eleft->Nfpwords,e->Nright->Nfpwords,
                             e->Nop,single,mode);
@@ -974,103 +1038,48 @@ evalbinop(NODE *e)
 #ifdef __COMPILER_KCC__
     case TS_LONGLONG:
     case TS_ULONGLONG:
-	{
-	INT hi1, lo1, hi2, lo2;
-	DIMODE_UACC acc;
-	long long sr;
-	int unsign = tisunsign(eleft->Ntype);
-	int shft;
+        {
+            INT hi1, lo1, hi2, lo2;
+            DIMODE_UACC a, b, acc;
+            int unsign = tisunsign(eleft->Ntype);
+            int cmp;
 
-	dimode_iconst_words(eleft, &hi1, &lo1);
-	dimode_iconst_words(e->Nright, &hi2, &lo2);
-	switch (e->Nop) {
-	case Q_PLUS:
-	    sr = dimode_signed_acc(dimode_to_acc(hi1, lo1))
-	       + dimode_signed_acc(dimode_to_acc(hi2, lo2));
-	    if (!unsign)
-		acc = dimode_from_signed(sr);
-	    else
-		acc = (dimode_to_acc(hi1, lo1) + dimode_to_acc(hi2, lo2)) & DIMODE71ACC;
-	    dimode_iconst_put(eleft, (INT)(acc >> 35), (INT)acc);
-	    break;
-	case Q_MINUS:
-	    sr = dimode_signed_acc(dimode_to_acc(hi1, lo1))
-	       - dimode_signed_acc(dimode_to_acc(hi2, lo2));
-	    if (!unsign)
-		acc = dimode_from_signed(sr);
-	    else
-		acc = (dimode_to_acc(hi1, lo1) - dimode_to_acc(hi2, lo2)) & DIMODE71ACC;
-	    dimode_iconst_put(eleft, (INT)(acc >> 35), (INT)acc);
-	    break;
-	case Q_MPLY:
-	    acc = dimode_to_acc(hi1, lo1) * dimode_to_acc(hi2, lo2);
-	    dimode_iconst_put(eleft, (INT)(acc >> 35), (INT)acc);
-	    break;
-	case Q_ANDT:
-	    acc = dimode_to_acc(hi1, lo1) & dimode_to_acc(hi2, lo2);
-	    dimode_iconst_put(eleft, (INT)(acc >> 35), (INT)acc);
-	    break;
-	case Q_OR:
-	    acc = dimode_to_acc(hi1, lo1) | dimode_to_acc(hi2, lo2);
-	    dimode_iconst_put(eleft, (INT)(acc >> 35), (INT)acc);
-	    break;
-	case Q_XORT:
-	    acc = dimode_to_acc(hi1, lo1) ^ dimode_to_acc(hi2, lo2);
-	    dimode_iconst_put(eleft, (INT)(acc >> 35), (INT)acc);
-	    break;
-	case Q_LSHFT:
-	    shft = e->Nright->Niconst;
-	    acc = (dimode_to_acc(hi1, lo1) << shft) & DIMODE71ACC;
-	    dimode_iconst_put(eleft, (INT)(acc >> 35), (INT)acc);
-	    break;
-	case Q_RSHFT:
-	    shft = e->Nright->Niconst;
-	    if (unsign)
-		acc = dimode_to_acc(hi1, lo1) >> shft;
-	    else
-		acc = dimode_from_signed(
-		    dimode_signed_acc(dimode_to_acc(hi1, lo1)) >> shft);
-	    dimode_iconst_put(eleft, (INT)(acc >> 35), (INT)acc);
-	    break;
-	case Q_EQUAL:
-	    log = dimode_to_acc(hi1, lo1) == dimode_to_acc(hi2, lo2);
-	    return setlog(e, log);
-	case Q_NEQ:
-	    log = dimode_to_acc(hi1, lo1) != dimode_to_acc(hi2, lo2);
-	    return setlog(e, log);
-	case Q_LESS:
-	    if (unsign)
-		log = dimode_to_acc(hi1, lo1) < dimode_to_acc(hi2, lo2);
-	    else
-		log = dimode_signed_acc(dimode_to_acc(hi1, lo1))
-		    < dimode_signed_acc(dimode_to_acc(hi2, lo2));
-	    return setlog(e, log);
-	case Q_GREAT:
-	    if (unsign)
-		log = dimode_to_acc(hi1, lo1) > dimode_to_acc(hi2, lo2);
-	    else
-		log = dimode_signed_acc(dimode_to_acc(hi1, lo1))
-		    > dimode_signed_acc(dimode_to_acc(hi2, lo2));
-	    return setlog(e, log);
-	case Q_LEQ:
-	    if (unsign)
-		log = dimode_to_acc(hi1, lo1) <= dimode_to_acc(hi2, lo2);
-	    else
-		log = dimode_signed_acc(dimode_to_acc(hi1, lo1))
-		    <= dimode_signed_acc(dimode_to_acc(hi2, lo2));
-	    return setlog(e, log);
-	case Q_GEQ:
-	    if (unsign)
-		log = dimode_to_acc(hi1, lo1) >= dimode_to_acc(hi2, lo2);
-	    else
-		log = dimode_signed_acc(dimode_to_acc(hi1, lo1))
-		    >= dimode_signed_acc(dimode_to_acc(hi2, lo2));
-	    return setlog(e, log);
-	default:
-	    return e;
-	}
-	break;
-	}
+            dimode_iconst_words(eleft, &hi1, &lo1);
+            dimode_iconst_words(e->Nright, &hi2, &lo2);
+            switch (e->Nop) {
+            case Q_EQUAL: case Q_NEQ: case Q_LESS: case Q_GREAT:
+            case Q_LEQ: case Q_GEQ:
+                /* Compare the canonical halves directly. The low word
+                ** contains only 35 bits, so signed comparison is safe. */
+                if (hi1 != hi2)
+                    cmp = (unsign ? (unsigned INT)hi1 < (unsigned INT)hi2 :
+                           hi1 < hi2) ? -1 : 1;
+                else
+                    cmp = lo1 < lo2 ? -1 : lo1 != lo2;
+                return setlog(e, fold_relation_v67d(e->Nop, cmp));
+            default: break;
+            }
+            a = dimode_to_acc(hi1, lo1);
+            b = dimode_to_acc(hi2, lo2);
+            /* Addition/subtraction and bitwise operations have the same
+            ** 71-bit modular representation for either signedness. */
+            switch (e->Nop) {
+            case Q_PLUS: acc = a + b; break;
+            case Q_MINUS: acc = a - b; break;
+            case Q_MPLY: acc = a * b; break;
+            case Q_ANDT: acc = a & b; break;
+            case Q_OR: acc = a | b; break;
+            case Q_XORT: acc = a ^ b; break;
+            case Q_LSHFT: acc = a << e->Nright->Niconst; break;
+            case Q_RSHFT:
+                if (unsign) acc = a >> e->Nright->Niconst;
+                else acc = (DIMODE_UACC)(dimode_signed_acc(a) >> e->Nright->Niconst);
+                break;
+            default: return e;
+            }
+            dimode_iconst_put(eleft, (INT)(acc >> 35), (INT)acc);
+            break;
+        }
 
 #else
     case TS_LONGLONG:
@@ -1155,6 +1164,11 @@ evalbinop(NODE *e)
 
 #if SYS_CSI
     if (chkovf(unsign, subtra))
+#elif defined(__COMPILER_KCC__)
+    /* AR overflow is signed and word-local. A carry between the
+    ** two words of a wide constant is not a 71-bit overflow.
+    ** Match the hosted wide folder's modular result semantics. */
+    if (chkovf() && !tisunsign(eleft->Ntype) && !tisdimode(eleft->Ntype))
 #else
     if (chkovf())
 #endif
@@ -1563,6 +1577,10 @@ evalb1op(NODE *e)
     er = e->Nright;
     elr = eleft->Nright;
     switch (e->Ntype->Tspec) {
+#ifdef __COMPILER_KCC__
+    case TS_UINT:
+    case TS_ULONG:
+#else
     case TS_UINT:
     case TS_ULONG:
 	switch (e->Nop) {
@@ -1574,11 +1592,17 @@ evalb1op(NODE *e)
 	default:	return e;
 	}
 	break;
+#endif
     case TS_INT:
     case TS_LONG:
 	switch (e->Nop) {
-	case Q_PLUS:	er->Niconst += (INT) elr->Niconst;	break;
-	case Q_MPLY:	er->Niconst *= (INT) elr->Niconst;	break;
+#ifdef __COMPILER_KCC__
+	case Q_PLUS:	er->Niconst = (INT)((unsigned INT)er->Niconst + (unsigned INT)elr->Niconst);	break;
+	case Q_MPLY:	er->Niconst = (INT)((unsigned INT)er->Niconst * (unsigned INT)elr->Niconst);	break;
+#else
+	case Q_PLUS:	er->Niconst += (INT)elr->Niconst; break;
+	case Q_MPLY:	er->Niconst *= (INT)elr->Niconst; break;
+#endif
 	case Q_ANDT:	er->Niconst &= (INT) elr->Niconst;	break;
 	case Q_OR:	er->Niconst |= (INT) elr->Niconst;	break;
 	case Q_XORT:	er->Niconst ^= (INT) elr->Niconst;	break;
@@ -1947,14 +1971,12 @@ evalcast(NODE *e)
 	    if (tisdimode(tto) && !tisdimode(tfrom))
 		{
 #ifdef __COMPILER_KCC__
-		DIMODE_UACC acc;
-		INT v = tolong(tfrom, cn->Niconst);
-
-		if (tisunsign(tto))
-		    acc = ((DIMODE_UACC)(unsigned INT)v) & DIMODE71ACC;
-		else
-		    acc = dimode_from_signed((long long)v);
-		dimode_iconst_put(cn, (INT)(acc >> 35), (INT)acc);
+                INT v = tolong(tfrom, cn->Niconst);
+                /* Extension follows the source signedness, not the
+                ** destination. Bit 35 belongs to the high word. */
+                INT hi = !tisunsign(tfrom) && v < 0 ? -1 :
+                    (INT)((unsigned INT)v >> 35);
+                dimode_iconst_put(cn, hi, v);
 #else
 		DIMODE_HACC acc;
 		INT v = tolong(tfrom, cn->Niconst);
@@ -2184,7 +2206,7 @@ ecanon(NODE *n)
     case N_FNCALL:
 	return (n->Nright == NULL) ? FWEIGHT : ecanon(n->Nright)+FWEIGHT;
     default:
-	switch (tok[n->Nop].tktype) {
+	switch (TOKTYPE_V67C(n->Nop)) {
 	case TKTY_BINOP:
 	    x = ecanon(n->Nleft);
 	    y = ecanon(n->Nright);
@@ -2325,7 +2347,7 @@ edisc(NODE *n)
     if (n == NULL) return n;
     n->Nflag |= NF_DISCARD;		/* Set flag for this node */
 
-    switch(tok[n->Nop].tktype) {
+    switch(TOKTYPE_V67C(n->Nop)) {
 	case TKTY_RWOP:		/* Reserved-word Op, similar to primary */
 	    switch (n->Nop) {
 		case Q_ASM:		/* asm() has side effects! */
@@ -2595,6 +2617,15 @@ fp_cast_v62c(INT *w, int single)
 ** Each limb operation fits in a 36-bit native word. This also avoids
 ** requiring a host 65- or 66-bit integer for addition.
 */
+#ifdef __COMPILER_KCC__
+static unsigned long long
+fp_align_native_v67d(unsigned long long f, unsigned d)
+{
+    unsigned long long v = f << 3;
+    if (d >= 65) return f != 0;
+    return (v >> d) | ((v & (FPBIT(d)-1)) != 0);
+}
+#else
 #define FPLOW32 ((unsigned INT)0xffffffffUL)
 static void
 fp_align_v62c(unsigned long long f, unsigned d,
@@ -2614,6 +2645,8 @@ fp_align_v62c(unsigned long long f, unsigned d,
     *l|=g;
 }
 
+#endif
+
 /* Return the exact remainder relation represented by guard/round/sticky. */
 static int
 fp_tail_v62c(unsigned g)
@@ -2626,7 +2659,11 @@ fp_bin_v62c(INT *w, const INT *rhs, int op, int single, int mode)
 {
     struct fp_parts_v62c a,b,t;
     unsigned long long f,r,hi,lo,p0,p1,x0,x1,y0,y1;
+#ifdef __COMPILER_KCC__
+    unsigned long long av,bv;
+#else
     unsigned INT ah,al,bh,bl;
+#endif
     int e,neg,tail,i;
     fp_unpack_v62c(w,&a); fp_unpack_v62c(rhs,&b);
     if (op==Q_MINUS) b.neg=!b.neg;
@@ -2636,6 +2673,24 @@ fp_bin_v62c(INT *w, const INT *rhs, int op, int single, int mode)
         if (a.exp<b.exp || (a.exp==b.exp && a.frac<b.frac)) {
             t=a; a=b; b=t;
         }
+#ifdef __COMPILER_KCC__
+        av=a.frac<<3;
+        bv=fp_align_native_v67d(b.frac,(unsigned)(a.exp-b.exp));
+        e=a.exp; neg=a.neg;
+        if (a.neg==b.neg) {
+            av+=bv;
+            if (av>=FPBIT(65)) {
+                av=(av>>1)|(av&1);
+                ++e;
+            }
+        } else {
+            av-=bv;
+            if (!av) { w[0]=w[1]=0; return; }
+            while (av<FPBIT(64)) { av<<=1; --e; }
+        }
+        f=av>>3;
+        tail=fp_tail_v62c((unsigned)(av&7));
+#else
         fp_align_v62c(a.frac,0,&ah,&al);
         fp_align_v62c(b.frac,(unsigned)(a.exp-b.exp),&bh,&bl);
         e=a.exp; neg=a.neg;
@@ -2654,6 +2709,7 @@ fp_bin_v62c(INT *w, const INT *rhs, int op, int single, int mode)
         }
         f=((unsigned long long)ah<<29)|(al>>3);
         tail=fp_tail_v62c((unsigned)(al&7));
+#endif
     } else if (op==Q_MPLY) {
         if (!a.frac || !b.frac) { w[0]=w[1]=0; return; }
         x0=a.frac&0x7fffffffUL; x1=a.frac>>31;

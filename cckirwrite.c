@@ -50,11 +50,10 @@ static int
 put36(FILE *fp, INT v)
 {
     unsigned INT u = (unsigned INT)v & (unsigned INT)0777777777777;
-    if (putc((int)((u >> 32) & 017), fp) == EOF) return -1;
-    if (putc((int)((u >> 24) & 0377), fp) == EOF) return -1;
-    if (putc((int)((u >> 16) & 0377), fp) == EOF) return -1;
-    if (putc((int)((u >> 8) & 0377), fp) == EOF) return -1;
-    return putc((int)(u & 0377), fp) == EOF ? -1 : 0;
+    int shift;
+    for (shift = 32; shift >= 0; shift -= 8)
+        if (fputc((int)((u >> shift) & 0377), fp) == EOF) return -1;
+    return 0;
 }
 
 static int

@@ -10,10 +10,19 @@
 
 #include "cc.h"
 #include "cclex.h"	/* For access to error line buffer */
-#include "ccchar.h"	/* For isprint() */
+#include "ccchar.h"
+#include "ccparsecfg-v67f.h"	/* For isprint() */
 #include <stdarg.h>	/* For var args */
 #include <stdlib.h>	/* calloc(), EXIT_SUCCESS, EXIT_FAILURE */
 #include <string.h>
+
+/* Native backend drivers do not parse source or print driver warnings.
+** Keep all public diagnostics in hosted/integrated and parser builds. */
+#if defined(__COMPILER_KCC__) && HOST_DAIMOS
+#define NATIVE_BACKEND_V67B (KCC_PHASE_GEN || KCC_PHASE_OPT)
+#else
+#define NATIVE_BACKEND_V67B 0
+#endif
 
 /* Backend phases have no source context buffer to retain. */
 #define STREAM_DIAG_V64R (KCC_PHASE_PARSE || KCC_PHASE_GEN || KCC_PHASE_OPT)
@@ -256,6 +265,7 @@ errfmtnum(char * cp, unsigned long val, int neg, int base, int upper, int width,
 
 #endif
 
+#if !NATIVE_BACKEND_V67B
 /* NOTE - print notification message
 */
 void 
@@ -304,6 +314,8 @@ warn (char *fmt, ...)
     va_end(ap);
 }
 
+#endif
+#if !NATIVE_BACKEND_V67B || !KCC_PHASE_OPT
 void 
 int_warn (char *fmt, ...)
 {
@@ -330,6 +342,8 @@ error (char *fmt, ...)
     if (nerrors >= MAX_ERRORS)
 	fatal("Too many errors");
 }
+
+#endif
 
 void 
 int_error (char *fmt, ...)
@@ -360,6 +374,12 @@ efatal (char *fmt, ...)
         daimos_driver_cleanup_v64j();
     }
 #endif
+#if KCC_PARSE_WORKER_V67F
+    {
+        extern void kparse_cleanup_v67f(void);
+        kparse_cleanup_v67f();
+    }
+#endif
     exit(EXIT_FAILURE);
 }
 
@@ -376,6 +396,7 @@ static char jerrhdr[] = "? KCC";
 static char jwarnhdr[] = "% KCC";	/* FW 2A(47) */
 #endif
 
+#if !NATIVE_BACKEND_V67B
 void 
 jmsg (char *fmt, ...)
 {
@@ -400,8 +421,10 @@ jmsg (char *fmt, ...)
     fprintf(stderr, "%s - %s\n", jerrhdr, msg);
 #endif
 }
+#endif
 
 #if !KCC_PHASE_PARSE
+#if !NATIVE_BACKEND_V67B
 /* FW 2A(47) */
 void 
 jwarn (char *fmt, ...)
@@ -417,6 +440,7 @@ jwarn (char *fmt, ...)
 #endif
     va_end(ap);
     }
+#endif
 
 #endif
 
@@ -453,16 +477,24 @@ void fatal (char *fmt, ...)
         daimos_driver_cleanup_v64j();
     }
 #endif
+#if KCC_PARSE_WORKER_V67F
+    {
+        extern void kparse_cleanup_v67f(void);
+        kparse_cleanup_v67f();
+    }
+#endif
     exit(EXIT_FAILURE);				/* stop program */
 }
 
 /* ERRFOPEN - Auxiliary for CC and CCOUT, invoked after failing fopen()s
 */
+#if !NATIVE_BACKEND_V67B
 void
 errfopen(char *desc, char *fnam)
 {
     jerr("Could not open %s file \"%s\"", desc, fnam);
 }
+#endif
 
 #if 0	/* 5/91 KCC size */
 /* ERRNOMEM - Auxiliary invoked when a calloc fails.

@@ -138,6 +138,15 @@ vrendchk(void)
 
 
 
+#if defined(__COMPILER_KCC__) && KCC_PHASE_GEN
+/* Preserve the current incoming-argument mask and call volatility. */
+int
+register_nopreserve_v67c(int r)
+{
+    return Register_CallVolatile(r) && !(fnargkeepmask & (1 << r));
+}
+#endif
+
 /* VRGET -  Assign a new virtual register with corresponding real register.
 */
 VREG *

@@ -21,7 +21,7 @@
 #include <sys/stat.h>
 #endif
 
-#if !__MSDOS__ && !HOST_UNIX && !HOST_DAIMOS			// FW KCC-NT
+#if !HOST_UNIX && !HOST_DAIMOS			// FW KCC-NT
 #include <muuo.h>	/* KAR-8/92, needed for set_level(); PPS 4516 */
 #endif
 
@@ -41,17 +41,9 @@ typedef struct flagent	/* Structure of an entry in flag table */
 flagent_t;
 
 /* KAR-3/92, took out sys/kccver.h because implemented new way to spec ver */
+#include "ccparsecfg-v67f.h"
 #include "kcchst.h"	/* For revision history */
 
-#if __MSDOS__
-#ifndef	WIN32							// FW KCC-NT
-    /* _stklen < 25K breaks CCDECL,CCGEN, and CCOPT (Borland: Stack overflow!)
-     * _stklen > 35K breaks CCDATA,CCOUT, and KCCDBG (KCC: more nodes(x used))
-     */
-    extern unsigned _stklen = 30000;
-    #define CLOCKS_PER_SEC 18.2
-#endif
-#endif
 
 /* Exported functions */
 /* none */
@@ -100,10 +92,18 @@ extern void kcc_inline_finish_v32(void);
 #if KCC_PHASE_CPP
 extern int ppstream_write(FILE *);
 #if defined(KCC_NATIVE_MERGED_V64J)
+extern int daimos_parse_relay_v67f;
+extern char *daimos_parse_manifest_v67f(void);
+extern int daimos_parse_launch_v67f(char *);
+static int parse_relay_v67f(int, char **);
+#define PARSE_RELAY_V67F daimos_parse_relay_v67f
 extern int daimos_driver_active_v64j;
 extern FILE *daimos_driver_stream_v64j;
 #define main kcpp_main_v64j
 #endif
+#endif
+#ifndef PARSE_RELAY_V67F
+#define PARSE_RELAY_V67F 0
 #endif
 extern void errfopen (char *, char *);			/* CCERR */
 extern int fclose (FILE *);
@@ -131,13 +131,13 @@ static int needcomp(char *, char *);
 static int chkmacname(char *);
 static void parcswi(char *, flagent_t *, int);
 static char *cmpname(char *, char *);
-#if !__MSDOS__ && !HOST_UNIX && !HOST_DAIMOS
+#if !HOST_UNIX && !HOST_DAIMOS
 static int set_level (int level); /* KAR-8/92, support leveled headers PPS 4516 */
 #endif
 
 extern char *mlbuf, *mlbptr;		/* mixed listing */
 char *savofnam = NULL;			/* KAR-3/92, save -R= name */
-#if HOST_DAIMOS && KCC_PHASE_PARSE
+#if HOST_DAIMOS && (KCC_PHASE_PARSE || defined(KCC_NATIVE_MERGED_V64J))
 static char *daimos_chain_kp1 = NULL;
 static char *daimos_chain_out = NULL;
 static char *daimos_chain_input = NULL;
@@ -165,6 +165,7 @@ static int vrbarg = 0;			/* Patch 1 to show args on outmsgs */
 static int sourcebytewidth = 7;		/* FW 2A(47) */
 #endif
 
+#if !KCC_PARSE_WORKER_V67F
 /*
  * Help Screen (displayed when KCC is invoked without parameters)
  *	- Michael Snyder, CSI, 6/3/90
@@ -253,8 +254,6 @@ main (int argc, char **argv)
     #if defined (__COMPILER_KCC__) && !HOST_DAIMOS
         /* Clear out .JBERR */
     JOBERR = EXIT_SUCCESS;
-    #elif  __MSDOS__
-    unsign_int = 0;	/* only turned on in gizconst() */
     #endif
 
     /* Initialize KCC command switch values.
@@ -265,7 +264,7 @@ main (int argc, char **argv)
     link = assemble = delete = 0;
 #endif
 #if KCC_PHASE_CPP
-    prepf = 1;
+    prepf = !PARSE_RELAY_V67F;
     link = assemble = delete = 0;
 #endif
 
@@ -340,8 +339,11 @@ main (int argc, char **argv)
             if (sw[1]=='T') sw[1]='x';
             if (sw[1]=='M') sw[1]='m';
 #else
-    if (sw[1] == 'X' || sw[1] == 'M')
-	        sw[1] = (char)(sw[1] + ('a' - 'A'));
+    if (PARSE_RELAY_V67F) {
+        if (sw[1]=='T') sw[1]='x';
+        if (sw[1]=='M') sw[1]='m';
+    } else if (sw[1] == 'X' || sw[1] == 'M')
+        sw[1] = (char)(sw[1] + ('a' - 'A'));
 #endif
 	    if (sw[1] == 'x' || sw[1] == 'm' || sw[1] == 'P')
 	        for (v = sw + 2; *v != 0; ++v)
@@ -354,9 +356,8 @@ main (int argc, char **argv)
 	else
 	    ++nfiles;		/* Assume a filename spec */
 
-#if !__MSDOS__ && !HOST_UNIX && !HOST_DAIMOS
+#if !HOST_UNIX && !HOST_DAIMOS
 		/* KAR-8/92, support for leveled header files; PPS 4516 */
-		/* but not for KCCDOS.                                  */
 
     switch (set_level (RET_CUR_LEV))
 	{
@@ -388,7 +389,7 @@ main (int argc, char **argv)
 	default: /* error assume level 0 */
 	    break;
 	}
-#endif /* !__MSDOS__ && !HOST_UNIX && !HOST_DAIMOS */
+#endif /* !HOST_UNIX && !HOST_DAIMOS */
 
     /* Get the string rep. of the version */
 #if !KCC_PHASE_CORELIKE
@@ -428,6 +429,10 @@ main (int argc, char **argv)
     if (nfiles == 0)			/* This sometimes happens */
 	jerr("No filenames specified");
 	
+#if KCC_PHASE_CPP && defined(KCC_NATIVE_MERGED_V64J)
+    if (PARSE_RELAY_V67F)
+        return nerrors ? EXIT_FAILURE : parse_relay_v67f(argc, argv);
+#endif
     /* If no errors, now scan for all filenames, and process them. */
     if ((toterrs += nerrors) == 0)
 	for (av = argv+1, ac = argc; --ac > 0; ++av)
@@ -650,6 +655,12 @@ cswitch (char *s, int *aac, char ***aav)
 
     while (*++s)
 	{
+#if KCC_PHASE_CPP && defined(KCC_NATIVE_MERGED_V64J)
+        if (PARSE_RELAY_V67F && strchr("bCDEHhiIqU", *s)) {
+            jerr("-%c belongs to KCPP in split KCC mode", *s);
+            return 1;
+        }
+#endif
 	switch (*s)
 	    {
 #if DEBUG_KCC		/* 9/91 KCC size */ 
@@ -958,8 +969,14 @@ cswitch (char *s, int *aac, char ***aav)
 		return 1;
 #endif
 
-#if HOST_DAIMOS && KCC_PHASE_PARSE
+#if HOST_DAIMOS && (KCC_PHASE_PARSE || defined(KCC_NATIVE_MERGED_V64J))
 	    case 'X':			/* internal: KGEN KPCODE output */
+#if KCC_PHASE_CPP
+        if (!PARSE_RELAY_V67F) {
+            jerr("Unknown switch: -%c", *s);
+            return 1;
+        }
+#endif
 		if (s[1] == '=' && s[2] != '\0') {
 		    daimos_chain_kp1 = s + 2;
 		    return 1;
@@ -967,6 +984,12 @@ cswitch (char *s, int *aac, char ***aav)
 		jerr("No KPCODE pathname for native KPARSE continuation");
 		return 1;
 	    case 'Y':			/* internal: final assembly output */
+#if KCC_PHASE_CPP
+        if (!PARSE_RELAY_V67F) {
+            jerr("Unknown switch: -%c", *s);
+            return 1;
+        }
+#endif
 		if (s[1] == '=' && s[2] != '\0') {
 		    daimos_chain_out = s + 2;
 		    return 1;
@@ -974,6 +997,12 @@ cswitch (char *s, int *aac, char ***aav)
 		jerr("No final pathname for native KPARSE continuation");
 		return 1;
 	    case 'Z':			/* internal: disable KGEN optimization */
+#if KCC_PHASE_CPP
+        if (!PARSE_RELAY_V67F) {
+            jerr("Unknown switch: -%c", *s);
+            return 1;
+        }
+#endif
 		daimos_chain_noopt = 1;
                 coptimize("");
 		return 1;
@@ -1212,6 +1241,13 @@ static flagent_t cdebtab[] = {
 static void
 cdebug(char * s)
 {
+#if KCC_PHASE_CPP && defined(KCC_NATIVE_MERGED_V64J)
+    if (PARSE_RELAY_V67F) {
+        static flagent_t parse_debug[] = {{"all",NULL,0},{NULL,NULL,0}};
+        parcswi(s, parse_debug, 1);
+        return;
+    }
+#endif
     parcswi(s, cdebtab, 1);	/* Reset switches and parse */
 }
 
@@ -1530,6 +1566,8 @@ cverbose(char * s)
     parcswi(s, cverbtab, 1);	/* Reset switches and parse */
 }
 
+#endif /* !KCC_PARSE_WORKER_V67F */
+
 /* CFILE(filename) - Compile or otherwise process a file.
 **   Return value indicates whether file was assembled:
 **	-2 No assembly attempted (may or may not be error).
@@ -1945,6 +1983,15 @@ static
 int
 files (char *fname)
     {
+#if KCC_PARSE_WORKER_V67F
+    daimos_chain_input = fname;
+    strcpy(inpfname, fname);
+    in = fopen(fname, "rb");
+    if (!in) { errfopen("token input", fname); return 0; }
+    out = fopen(outfname, "wb");
+    if (!out) { errfopen("output", outfname); fclose(in); return 0; }
+    return 1;
+#else
     char*	cp;
 #if !KCC_PHASE_PARSE
     int		cextf;
@@ -1979,8 +2026,6 @@ files (char *fname)
     ** where FOO: => <DIR>NAME.C, and the module name will be FOO.
     */
 
-    /* in __MSDOS__  fnparse() calls fnsplit() */
-
 #if HOST_DAIMOS && KCC_PHASE_CPP && defined(KCC_NATIVE_PHASE_TRACE)
     fprintf(stderr, "kcc-phase: KCPP before fnparse\n");
 #endif
@@ -2014,13 +2059,8 @@ files (char *fname)
 	    jerr("Source filename too long after adding .c: %s", fname);
 	    return 0;
 	    }
-#if __MSDOS__
-	estrcpy (estrcpy (estrcpy (estrcpy (cname,	/* Rebuild filename */
-		inpfsuf), inpfdir), inpfmodule), ".c");
-#else
 	estrcpy (estrcpy (estrcpy (estrcpy (cname,	/* Rebuild filename */
 		inpfdir), inpfmodule), ".c"), inpfsuf);
-#endif
 	}
 #endif
 
@@ -2065,7 +2105,7 @@ files (char *fname)
 
 #if KCC_PHASE_CORELIKE
     in = fopen(inpfname, "rb");
-#elif __MSDOS__ || HOST_UNIX || HOST_DAIMOS	/* native/host ANSI fopen */
+#elif HOST_UNIX || HOST_DAIMOS	/* native/host ANSI fopen */
     in = fopen (inpfname, "rb");
 #else
     switch (sourcebytewidth)		/* FW 2A(47) */
@@ -2095,7 +2135,7 @@ files (char *fname)
 #else
 	estrcpy (inpfname, cname);	/* then constructed filename */
 
-#if __MSDOS__ || HOST_UNIX || HOST_DAIMOS	/* native/host ANSI fopen */
+#if HOST_UNIX || HOST_DAIMOS	/* native/host ANSI fopen */
 	in = fopen (inpfname, "rb");
 #else
 	switch (sourcebytewidth)	/* FW 2A(47) */
@@ -2182,11 +2222,7 @@ files (char *fname)
 	** last dot, and ignore it when it precedes the last path separator.
 	*/
 	{
-	char *slash = strrchr(tfnam, '/');
-	char *bslash = strrchr(tfnam, '\\');
-	char *sep = slash;
-	if (bslash != NULL && (sep == NULL || bslash > sep))
-	    sep = bslash;
+	char *sep = strrchr(tfnam, '/');
 	ptr = strrchr(tfnam, '.');
 	if (ptr != NULL && sep != NULL && ptr < sep)
 	    ptr = NULL;
@@ -2246,6 +2282,7 @@ files (char *fname)
 #endif
 
     return 1;
+#endif
 }
 
 /*
@@ -2255,7 +2292,7 @@ files (char *fname)
  */
 
 #if !KCC_PHASE_CORELIKE
-#if __MSDOS__ || HOST_UNIX || HOST_DAIMOS	/* use ANSI stat() */
+#if HOST_UNIX || HOST_DAIMOS	/* use ANSI stat() */
 #define stats stat	/* just use stat() */
 #else
 extern
@@ -2336,7 +2373,7 @@ showcpu (clock_t otim)
     }
 #endif
 
-#if !__MSDOS__ && !HOST_UNIX && !HOST_DAIMOS
+#if !HOST_UNIX && !HOST_DAIMOS
 /*
  * KAR-8/92, added to check the current level KCC is running on
  * and use the leveled header file directories. (PPS 4516)
@@ -2357,4 +2394,199 @@ set_level (int level)
     else
 	return STLEV_FAILURE;
     }
+#endif
+
+#if KCC_PHASE_CPP && defined(KCC_NATIVE_MERGED_V64J)
+static int
+config_path_v67f(FILE *fp, const char *path)
+{
+    unsigned n = path ? strlen(path) : 0;
+    if (n >= FNAMESIZE || fputc(n, fp) == EOF) return -1;
+    while (n--)
+        if (fputc((unsigned char)*path++, fp) == EOF) return -1;
+    return 0;
+}
+
+static int
+config_begin_v67f(FILE *fp)
+{
+    if (fputs(PARSE_CONFIG_MAGIC_V67F, fp) == EOF) return -1;
+#define CFG_WRITE(v, max) if (fputc(v, fp) == EOF) return -1;
+    PARSE_CONFIG_FIELDS_V67F(CFG_WRITE)
+#undef CFG_WRITE
+    return fputc(outmsgs == stdout, fp) == EOF ||
+        fputc(daimos_chain_noopt, fp) == EOF ||
+        config_path_v67f(fp, daimos_chain_kp1) ||
+        config_path_v67f(fp, daimos_chain_out) ? -1 : 0;
+}
+
+static int
+config_record_v67f(FILE *fp, char *source, char *output)
+{
+    char ext[FNAMESIZE];
+    char *why;
+    if (strlen(source) >= FNAMESIZE) return -1;
+    why = fnparse(source, inpfdir, inpfmodule, ext, inpfsuf);
+    if (why) { jerr("Bad filename arg (%s): %s", why, source); return -1; }
+    if (fnxisrel(ext)) return 0;
+    if (!output) {
+        if (strlen(inpfmodule)+4 >= FNAMESIZE) return -1;
+        estrcpy(estrcpy(outfname, inpfmodule), ".kir");
+        output = outfname;
+    }
+    return config_path_v67f(fp, source) || config_path_v67f(fp, inpfmodule)
+        || config_path_v67f(fp, output) ? -1 : 0;
+}
+
+static int
+config_finish_v67f(FILE *fp, char *name, int failed)
+{
+    if (fputc(0, fp) == EOF) failed = 1;
+    if (fclose(fp) == EOF) failed = 1;
+    if (failed) { jerr("Could not write parser launch configuration"); return 1; }
+    return daimos_parse_launch_v67f(name);
+}
+
+static int
+parse_relay_v67f(int argc, char **argv)
+{
+    char *name = daimos_parse_manifest_v67f();
+    FILE *fp = fopen(name, "wb");
+    int i, failed;
+    if (!fp) { errfopen("parser launch configuration", name); return 1; }
+    failed = config_begin_v67f(fp);
+    for (i=1; !failed && i<argc; ++i)
+        if (argv[i] && *argv[i] != '-') {
+            failed = config_record_v67f(fp, argv[i], savofnam);
+            if (daimos_chain_kp1 && daimos_chain_out && !failed)
+                break;
+        }
+    return config_finish_v67f(fp, name, failed);
+}
+
+/* The frontend has already normalized the source's options. */
+int
+kcc_parse_one_v67f(char *source, char *output, char *kp, char *final, int optimize)
+{
+    char *name = daimos_parse_manifest_v67f();
+    FILE *fp = fopen(name, "wb");
+    int failed;
+    if (!fp) { errfopen("parser launch configuration", name); return 1; }
+    daimos_chain_kp1 = kp;
+    daimos_chain_out = final;
+    daimos_chain_noopt = !optimize;
+    optpar = optgen = optobj = optimize;
+    failed = config_begin_v67f(fp) || config_record_v67f(fp, source, output);
+    return config_finish_v67f(fp, name, failed);
+}
+#endif
+
+#if KCC_PARSE_WORKER_V67F
+extern int daimos_exec_image(char *, char **, unsigned);
+static FILE *parse_manifest_v67f;
+static char *parse_manifest_name_v67f;
+
+void
+kparse_cleanup_v67f(void)
+{
+    if (parse_manifest_v67f) fclose(parse_manifest_v67f);
+    parse_manifest_v67f = NULL;
+    if (parse_manifest_name_v67f) daimos_unlink_path(parse_manifest_name_v67f);
+    parse_manifest_name_v67f = NULL;
+}
+
+static int
+config_read_path_v67f(FILE *fp, char *dst)
+{
+    int n = getc(fp), i, c;
+    if (n < 0 || n >= FNAMESIZE) return -1;
+    for (i=0; i<n; ++i) {
+        c = getc(fp);
+        if (c <= 0 || c > 0377) return -1;
+        dst[i] = c;
+    }
+    dst[n] = 0;
+    return n;
+}
+
+static int
+config_read_v67f(FILE *fp)
+{
+    const char *p;
+    int v;
+    for (p=PARSE_CONFIG_MAGIC_V67F; *p; ++p)
+        if (getc(fp) != *p) return -1;
+#define CFG_READ(f, max) v=getc(fp); if(v<0 || v>(max)) return -1; f=v;
+    PARSE_CONFIG_FIELDS_V67F(CFG_READ)
+#undef CFG_READ
+    if ((cstdmode!=0 && cstdmode!=CSTD_C89 && cstdmode!=CSTD_C99)
+        || (tgcsize!=7 && tgcsize!=9) || !tgcpu) return -1;
+    v=getc(fp); if(v<0 || v>1) return -1;
+    outmsgs = v ? stdout : stderr;
+    v=getc(fp); if(v<0 || v>1) return -1;
+    daimos_chain_noopt = v;
+    tgcpw = TGSIZ_WORD/tgcsize;
+    tgcmask = (1<<tgcsize)-1;
+    return 0;
+}
+
+int
+main(int argc, char **argv)
+{
+    filename source, kp, final;
+    int n, errors = 0, chained;
+    outmsgs = stderr;
+    if (argc != 2 || strncmp(argv[1], "-J=", 3)) {
+        /* argv[0] identifies relay mode without consuming an argument. */
+        argv[0] = "KPARSE";
+        return daimos_exec_image("/OPTION/BASE/EXEC/KCC", argv, argc);
+    }
+    /* Only the private scratch namespace may be consumed and unlinked. */
+#ifdef __COMPILER_KCC__
+    {
+        const char *p = argv[1]+3;
+        int i;
+        if (strncmp(p, "/SCRATCH/KCC", 12) || strlen(p) != 22)
+            return 126;
+        for (i=12; i<18; ++i)
+            if (p[i]<'0' || p[i]>'7') return 126;
+        if (strcmp(p+18, ".CFG")) return 126;
+    }
+#endif
+    parse_manifest_name_v67f = argv[1]+3;
+    parse_manifest_v67f = fopen(parse_manifest_name_v67f, "rb");
+    if (!parse_manifest_v67f) {
+        errfopen("parser launch configuration", parse_manifest_name_v67f);
+        return 1;
+    }
+    if (config_read_v67f(parse_manifest_v67f) ||
+        config_read_path_v67f(parse_manifest_v67f,kp)<0 ||
+        config_read_path_v67f(parse_manifest_v67f,final)<0)
+        goto corrupt;
+    if (*kp) daimos_chain_kp1 = kp;
+    if (*final) daimos_chain_out = final;
+    chained = *kp && *final;
+    r_minnopreserve = R_MIN_NOPRESERVE;
+    r_maxnopreserve = R_MAX_NOPRESERVE;
+    while ((n=config_read_path_v67f(parse_manifest_v67f, source))>0) {
+        if (config_read_path_v67f(parse_manifest_v67f,inpfmodule)<=0 ||
+            config_read_path_v67f(parse_manifest_v67f,outfname)<=0)
+            goto corrupt;
+        if (chained) {
+            if (getc(parse_manifest_v67f)!=0) goto corrupt;
+            kparse_cleanup_v67f();
+            savofnam=outfname;
+        }
+        cfile(source);
+        errors += nerrors;
+        if (chained) return errors != 0;
+    }
+    if (n<0) goto corrupt;
+    kparse_cleanup_v67f();
+    return errors != 0;
+corrupt:
+    kparse_cleanup_v67f();
+    jerr("Invalid parser launch configuration");
+    return 1;
+}
 #endif
