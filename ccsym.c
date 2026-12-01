@@ -2202,7 +2202,7 @@ char *name;
 
 	    case SC_MACRO:
 		fprintf(fsym, ", nargs %d, parlen %d, len %d=",
-			    (int) s->Smacnpar, (int) s->Smacparlen, (int) s->Smaclen);
+			    (int) s->Smacnpar, (int) (s->Smacnpar > 0 && s->Smacptr ? strlen(s->Smacptr)+1 : 0), (int) s->Smaclen);
 		if (!s->Smacptr)
 		    fputs("NULL", fsym);
 		else

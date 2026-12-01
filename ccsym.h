@@ -51,7 +51,7 @@ SYMBOL {
 	    unsigned short svm_len;	/* # total chars in body string */
 #else
 	    int          svm_npar : 8;
-	    unsigned int svm_parl : 8;
+	    unsigned int svm_reserved : 8;
 	    unsigned int svm_len  : 16;
 #endif
 	} sv_mac;
@@ -125,13 +125,13 @@ SYMBOL {
 **		This may be NULL for special types of macros.
 **	Smacnpar says how many arguments it takes, or (if < 0) indicates
 **		a special built-in macro.  See CCPP for details.
-**	Smacparlen is the # chars of param-names at start of body, if any.
+**	For positive Smacnpar, a NUL-terminated parameter-name prefix
+**	precedes the tokenized body. Its length is not stored separately.
 **	Smaclen is the total # chars in the macro body string.
-**		Smacparlen and Smaclen are 0 if Smacptr is NULL.
+**		Smaclen is 0 if Smacptr is NULL.
 */
 #define Smacptr Scontents.s_var.s_macptr
 #define Smacnpar   Scontents.s_val.sv_mac.svm_npar
-#define Smacparlen Scontents.s_val.sv_mac.svm_parl
 #define Smaclen    Scontents.s_val.sv_mac.svm_len
 
 /* Sclass == SC_TAG, SC_UTAG - Structure, union, or enum tag

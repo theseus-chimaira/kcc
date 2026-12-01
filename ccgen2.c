@@ -17,6 +17,7 @@
 #include "ccpackedemit-v63d.h"
 #include <string.h>
 #include <stdarg.h>
+#include <stdlib.h>
 
 /* A fixed assembly operation is emitted only after the PCODE buffer
 ** has been flushed, preserving the original codestr() boundary. */
@@ -6062,20 +6063,41 @@ galloca_v31(NODE *n)
     return result;
 }
 
-/* GCCABI_COLLECT_ARGS - Collect call arguments in source order. */
-static void
-gccabi_collect_args(NODE *n, NODE **args, int *nargs)
+/* Count the complete left-linked argument list, then fill a bounded
+** prefix in source order. Never silently truncate the reported count.
+** Iteration avoids one C stack frame per argument. */
+static int
+gccabi_collect_args(NODE *n, NODE **args, int capacity)
 {
-    if (n == NULL)
-        return;
-    if (n->Nop == N_EXPRLIST) {
-        gccabi_collect_args(n->Nleft, args, nargs);
-        if (*nargs < 64)
-            args[(*nargs)++] = n->Nright;
-        return;
+    NODE *p;
+    int count = 0, i;
+    for (p = n; p; p = p->Nleft) {
+        ++count;
+        if (p->Nop != N_EXPRLIST) break;
     }
-    if (*nargs < 64)
-        args[(*nargs)++] = n;
+    i = count;
+    for (p = n; p && i; p = p->Nleft) {
+        --i;
+        if (i < capacity)
+            args[i] = p->Nop == N_EXPRLIST ? p->Nright : p;
+        if (p->Nop != N_EXPRLIST) break;
+    }
+    return count;
+}
+
+/* Small calls need no heap. Larger calls get exactly one pointer per
+** argument, and release the vector before emitting the call edge. */
+static NODE **
+gccabi_argvector(NODE *list, NODE **small, int *nargs)
+{
+    NODE **args = small;
+    *nargs = gccabi_collect_args(list, small, GCCABI_ARG_REGS);
+    if (*nargs > GCCABI_ARG_REGS) {
+        args = malloc((size_t)*nargs * sizeof(*args));
+        if (!args) efatal("Out of memory for ABI argument vector");
+        gccabi_collect_args(list, args, *nargs);
+    }
+    return args;
 }
 
 /* One argument's contribution to the shared stack map. A split
@@ -6147,12 +6169,12 @@ gccabi_restack_v64n(int entry, unsigned INT map, int extent)
 static int
 gccabi_load_args(NODE *list, int slotbase, TYPE *proto)
 {
-    NODE *args[64];
+    NODE *small[GCCABI_ARG_REGS], **args;
     TYPE *p, *t;
     unsigned INT map = 0;
     int nargs = 0, namedargs, cum = 0, i, total;
 
-    gccabi_collect_args(list, args, &nargs);
+    args = gccabi_argvector(list, small, &nargs);
     namedargs = nargs;
     if (proto) {
         i = 0;
@@ -6173,6 +6195,7 @@ gccabi_load_args(NODE *list, int slotbase, TYPE *proto)
         map |= gccabi_argmap_v64n(t, cum, slotbase);
         cum += sizetype(t);
     }
+    if (args != small) free(args);
     return gccabi_restack_v64n(0, map, total);
 }
 
@@ -6192,7 +6215,7 @@ static int
 gccabi_direct_reg_args(NODE *list, int slotbase, TYPE *proto, int defermem,
                       int *stackwords)
 {
-    NODE *args[64];
+    NODE *small[GCCABI_ARG_REGS], **args;
     VREG *vals[GCCABI_ARG_REGS];
     TYPE *p;
     INT cval[GCCABI_ARG_REGS];
@@ -6207,8 +6230,7 @@ gccabi_direct_reg_args(NODE *list, int slotbase, TYPE *proto, int defermem,
     int may_clobber_incoming, pushstack;
     VREG *stackval;
 
-    nargs = 0;
-    gccabi_collect_args(list, args, &nargs);
+    args = gccabi_argvector(list, small, &nargs);
 
     if (stackwords)
         *stackwords = 0;
@@ -6227,8 +6249,10 @@ gccabi_direct_reg_args(NODE *list, int slotbase, TYPE *proto, int defermem,
     }
 
     for (i = 0; i < nargs; ++i)
-        if (sizetype(args[i]->Ntype) != 1)
+        if (sizetype(args[i]->Ntype) != 1) {
+            if (args != small) free(args);
             return 0;
+        }
 
     nreg = namedargs;
     if (nreg > GCCABI_ARG_REGS - slotbase)
@@ -6427,6 +6451,7 @@ gccabi_direct_reg_args(NODE *list, int slotbase, TYPE *proto, int defermem,
     for (i = 0; i < nreg; ++i)
         if (vals[i])
             vrfree(vals[i]);
+    if (args != small) free(args);
     return 1;
 }
 
@@ -6450,8 +6475,7 @@ gcall_memcpy1(NODE *n)
       || n->Nleft->Nid->Sclass != SC_EXTREF)
         return NULL;
 
-    nargs = 0;
-    gccabi_collect_args(n->Nright, args, &nargs);
+    nargs = gccabi_collect_args(n->Nright, args, sizeof(args)/sizeof(args[0]));
     if (nargs != 3 || args[2]->Nop != N_ICONST || args[2]->Niconst != 1
       || !tisbytepointer(args[0]->Ntype)
       || !tisbytepointer(args[1]->Ntype)
@@ -6488,7 +6512,7 @@ gcall_memcpy1(NODE *n)
 static int
 gccabi_direct_tail_ok(NODE *n)
 {
-    NODE *args[64];
+    NODE *args[GCCABI_ARG_REGS];
     TYPE *p;
     SYMBOL *fn;
     int nargs, i;
@@ -6511,8 +6535,7 @@ gccabi_direct_tail_ok(NODE *n)
     if (p && p->Tspec == TS_PARINF)
         return 0;
 
-    nargs = 0;
-    gccabi_collect_args(n->Nright, args, &nargs);
+    nargs = gccabi_collect_args(n->Nright, args, sizeof(args)/sizeof(args[0]));
     if (nargs > GCCABI_ARG_REGS)
         return 0;
     for (i = 0; i < nargs; ++i)
@@ -6531,11 +6554,10 @@ gccabi_direct_tail_ok(NODE *n)
 static void
 gccabi_direct_tail_regs(NODE *list)
 {
-    NODE *args[64];
+    NODE *args[GCCABI_ARG_REGS];
     int nargs, i;
 
-    nargs = 0;
-    gccabi_collect_args(list, args, &nargs);
+    nargs = gccabi_collect_args(list, args, GCCABI_ARG_REGS);
     for (i = 0; i < nargs && i < GCCABI_ARG_REGS; ++i) {
         if (args[i]->Nop != Q_IDENT || args[i]->Nid->Sclass != SC_RARG) {
             int_error("gccabi_direct_tail_regs: bad argument");

@@ -78,7 +78,7 @@ enum systype {
 #endif
 
 #ifndef MAXMARG		/* CCPP: Max # of macro args */
- #define MAXMARG 40	/*	Cannot exceed 0177 */
+ #define MAXMARG 127	/* signed 8-bit macro count */
 #endif
 #ifndef MAXMACNEST	/* CCPP: Max depth of macro nesting */
  #define MAXMACNEST 40
@@ -87,7 +87,7 @@ enum systype {
  #define MAXINCLNEST 10
 #endif
 #ifndef MAXIFLEVEL	/* CCPP: Max depth of #if nesting */
- #define MAXIFLEVEL 50
+ #define MAXIFLEVEL 64 /* slot zero plus 63 nested groups */
 #endif
 #ifndef MAXTSTACK	/* CCLEX: Size of C token stack */
  #define MAXTSTACK 16

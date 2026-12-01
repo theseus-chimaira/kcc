@@ -1,3 +1,28 @@
+## v66r C99 translation limits (2026-12-01)
+
+Macro formal count reaches 127 (126 named plus variadic slot for
+variadic definitions). NUL-terminated parameter-name prefix replaces
+8-bit prefix length; argument codes 1..127 fit ASCII and the signed
+macro count. Expansion descriptors allocated to actual parameter count,
+released before final rescan; definition name table is transient. Macro
+body allocation failure and >65535-character encoded body fail closed.
+63 conditional levels plus sentinel; overflow fatal, not parent-state
+corruption. ABI argument collector counts full list iteratively instead
+of discarding suffix after 64; bounded clients see exact count, full
+clients use four local slots and exact heap vector for larger calls.
+No external stream or C-SIX format change.
+
+Five focused fixtures 330/330 (KCC 110, GCC 220); two original limit
+sources now 44/44 KCC, three new shared sources. Final shared KCC replay
+1386/1430, only 44 UCN compilation failures; no runtime/ICE/unexpected
+success. Pre-final allocation-error-path-only change guard 1322/1322;
+final policy 282/282, 673 negative controls, phase byte identity 118/118,
+inline and identifier phase links 24/24 each, exact constraints 180/180,
+new limit diagnostics cross 20/20 and hosted integrated/KCPP 40/40.
+C-SIX gate passes. Native image+BSS KCC/KCPP 36090 (+107), KPARSE
+64092, KGEN 61260 (+50), KOPT 30016; five DXRs validate. Native guest
+execution and peak RAM unverified. Next UCN identifiers/narrow literals.
+
 ## v66q installed toolchain checkpoint (2026-12-01)
 
 Compiler implementation 8c89974 and DAS/DAS2 0be5de8 installed in

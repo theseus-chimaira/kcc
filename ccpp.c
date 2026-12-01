@@ -516,7 +516,7 @@ char *bkstrs[MAXBKSTRS];
 ** class SC_MACRO.  It has no type and uses these components:
 **	Smacptr	- char pointer to the macro body (allocated by calloc)
 **	Smacnpar - # of params/arguments (or special value)
-**	Smacparlen - # chars at start of body that are actually param names.
+**	Positive Smacnpar: NUL-terminated parameter-name prefix.
 **	Smaclen - total # chars in macro body string, not counting final NUL.
 ** The value of Smacnpar has the following meanings:
 **	>= 0	# of arguments in argument list.  0 = mac(), 1 = mac(a), etc.
@@ -545,7 +545,7 @@ char *bkstrs[MAXBKSTRS];
 **
 ** Smacptr (if not null) points to the macro body, which consists of
 ** the tokenized text of the macro, perhaps prefixed by parameter names.
-**	Smacptr ->  <"Smacparlen" chars of param-names>
+**	Smacptr ->  <NUL-terminated parameter-name prefix if Smacnpar > 0>
 **		    <tokenized text, see below>
 **
 ** The parameter names are only checked during redefinition of a macro
@@ -565,7 +565,7 @@ char *bkstrs[MAXBKSTRS];
 ** normally used to stop a scan.  This zero token is not included in the
 ** Smaclen count.
 */
-#define MAC_ARGOFF '0'	/* Number to encode param # with */
+#define MAC_ARGOFF 1	/* Number to encode param # with */
 
 
 /* Macro Frame definitions */
@@ -576,16 +576,12 @@ struct macframe
     int mf_parlen;		/* # chars in param name prefix (bletch) */
     int mf_len;		/* # chars total in macro body string */
     char *mf_body;		/* Ptr to body of macro def */
-    union
-	{
-	tlist_t mfp_tls[MAXMARG];	/* Argument token lists (for expand) */
-	char *  mfp_cps[MAXMARG];	/* Parameter name strs (for define) */
-	}
-    mf_p;
-
-#if 0	/* 8/91 shrink KCC */
-    int mf_used[MAXMARG];	/* # times each arg is invoked */
-#endif
+    /* Only the current macro's arguments need descriptors. Object-like
+    ** macros need none; formal name storage lives only during definition. */
+    union {
+        tlist_t *mfp_tls;
+        char **mfp_cps;
+    } mf_p;
     };
 #define mf_argtl mf_p.mfp_tls
 #define mf_parcp mf_p.mfp_cps
@@ -3406,7 +3402,7 @@ mexpsym(struct symbol * sym, int hs)
 {
     tlist_t tl;
 #if !HOST_DAIMOS
-    tlist_t tl2;
+    tlist_t tl2, special_args[2];
 #endif
     struct macframe mf;		/* Current macro frame */
     int i, parens, fixed;
@@ -3440,6 +3436,7 @@ mexpsym(struct symbol * sym, int hs)
 	return tl;			/* Empty list */
 	}
 
+    mf.mf_argtl = NULL;
     if ((mf.mf_nargs = sym->Smacnpar) < 0)	/* Special macro type? */
 	/* Special macro!  Handle it... */
 	{
@@ -3517,7 +3514,8 @@ else
     case MACF_SYMV:
 	symv = 1;		/* 1 for value */
 		/* Do common code for _KCCsymfnd and _KCCsymval */
-	    i = margs(&mf.mf_argtl[0], 2, 2, 0);	/* Parse args */
+	    mf.mf_argtl = special_args;
+	    i = margs(mf.mf_argtl, 2, 2, 0);	/* Parse args */
 	    if (i == 2)
 	    {
 	    tl = tlwspdel(mexplim(mf.mf_argtl[0], hs), 1);
@@ -3551,8 +3549,13 @@ else
     else			/* Macro expects an arg list */
 	/* Get ptr to macro body, skipping over idiotic params at front */
 	{
-	mf.mf_body = sym->Smacptr + sym->Smacparlen;
-	i = margs(&mf.mf_argtl[0], mf.mf_nargs, mf.mf_nargs,
+        mf.mf_body = sym->Smacptr;
+        if (mf.mf_nargs > 0) {
+            mf.mf_body += strlen(mf.mf_body) + 1;
+            mf.mf_argtl = calloc(mf.mf_nargs, sizeof(*mf.mf_argtl));
+            if (!mf.mf_argtl) efatal("Out of memory for macro arguments");
+        }
+	i = margs(mf.mf_argtl, mf.mf_nargs, mf.mf_nargs,
 		(sym->Sflags & SF_MACVAR) != 0); /* Parse args */
 
 
@@ -3593,6 +3596,7 @@ else
     maclevel++;			/* Is this really necessary? */
     mf.mf_sym = sym;
     tl = msubst(&mf, hs);	/* Do it and return! */
+    if (mf.mf_argtl) free(mf.mf_argtl);
     tl = mexpand(tl, hspush(sym, hs));
 #if 0
     tl = tlhide(tl, hspush(sym, hs));	/* Apply hideset to all tokens */
@@ -4189,7 +4193,7 @@ struct macframe
 
     fprintf(fpp,
 "%s%s: Macframe for %#lo->\"%s\" (npar: %d, parlen: %d, len: %d)\n",
-		ind, str, (INT) s, s->Sname, s->Smacnpar, s->Smacparlen,
+		ind, str, (INT) s, s->Sname, s->Smacnpar, (int)(s->Smacnpar > 0 && s->Smacptr ? strlen(s->Smacptr)+1 : 0),
 		i = s->Smaclen);
     fprintf(fpp,"%sBody: %#lo-> \"", ind, (INT) cp = s->Smacptr);
     if (cp) while (--i >= 0)
@@ -4447,6 +4451,7 @@ d_define (void)
 
     /* Look for formal-parameter names */
 
+    m.mf_parcp = NULL;
     m.mf_nargs = -1;		/* Initially assume no formals */
     m.mf_parlen = 0;		/* Keep track of # chars that formals need */
     variadic = 0;
@@ -4469,6 +4474,8 @@ d_define (void)
 	 */
 
 	m.mf_nargs = 0;
+        m.mf_parcp = calloc(MAXMARG, sizeof(*m.mf_parcp));
+        if (!m.mf_parcp) efatal("Out of memory for macro formals");
 
 	while (1)
 	    {
@@ -4482,7 +4489,7 @@ d_define (void)
 		** without a second token representation.
 		*/
 		variadic = 1;
-		if (m.mf_nargs >= MAXMARG - 1)
+		if (m.mf_nargs >= MAXMARG)
 		    error("More than %d args in macro definition of \"%s\"",
 			MAXMARG, name);
 		else
@@ -4507,7 +4514,7 @@ d_define (void)
 	    if (!strcmp(rawval.cp, "__VA_ARGS__"))
 		error("__VA_ARGS__ is reserved for variadic macro arguments");
 
-	    if (m.mf_nargs >= MAXMARG - 1)
+	    if (m.mf_nargs >= MAXMARG)
 		error("More than %d args in macro definition of \"%s\"",
 			MAXMARG, name);
 	    else
@@ -4549,7 +4556,9 @@ d_define (void)
     
     /* Arguments read, now read rest of line into a tokenlist. */
 
-    if (!mdefinp(&m, variadic))			/* If failed somehow, */
+    i = mdefinp(&m, variadic);
+    if (m.mf_parcp) free(m.mf_parcp);
+    if (!i)
 	{
 	free(name);
 	return PPR_FLUSH;		/* just flush rest of line */
@@ -4772,6 +4781,8 @@ break;
 	}
 
     /* If no body, we win with nothing else to do. */
+    if (mf->mf_len + mf->mf_parlen > 65535)
+        efatal("Macro definition exceeds 65535 characters");
     if ((mf->mf_len += mf->mf_parlen) == 0)
 	{
 	mf->mf_body = NULL;
@@ -4784,11 +4795,7 @@ break;
     ** before we can check for a definition clash.
     */
     if ((cp = mf->mf_body = calloc(1, mf->mf_len+1)) == NULL)
-	{
-	error("Out of memory for macro body");
-	mf->mf_len = mf->mf_parlen = 0;	/* Recover by saying no body */
-	return 1;
-	}
+        efatal("Out of memory for macro body");
 
     /* First copy TRULY ASSININE parameter names, thanks to some
     ** anonymous moronic anal-retentive cretins on X3J11.  Really.
@@ -4800,7 +4807,7 @@ break;
 	    cp = estrcpy(cp, mf->mf_parcp[i]);
 	    *cp++ = ',';
 	    }
-	cp[-1] = ')';		/* Minor touch for easier debugging */
+	cp[-1] = '\0';              /* Delimit names from tokenized body. */
 	}
 
     /* Copy tokenlist into a body in memory, with safety checks */
@@ -4862,7 +4869,6 @@ mdefsym(char * name, struct macframe * mf)
     s->Sclass = SC_MACRO;	/* Say it's a macro */
     s->Sflags |= SF_MACRO;	/* Say ditto, with flag. */
     s->Smacnpar = mf->mf_nargs;	/* Set # args or MACF_ type */
-    s->Smacparlen = mf->mf_parlen;	/* # chars in param-name prefix */
     s->Smaclen = mf->mf_len;	/* # chars total in macro body */
     s->Smacptr = mf->mf_body;	/* Body string already set up! */
     return s;			/* Return pointer to defined macro */
@@ -5169,10 +5175,9 @@ else
     d_ifdef(int cond)
 {
 
-    if (++iflevel >= MAXIFLEVEL-1)	/* this is a new if level */
+    if (++iflevel >= MAXIFLEVEL)	/* this is a new if level */
 	{
-	error("#if nesting depth exceeded");
-	--iflevel;
+	efatal("#if nesting depth exceeded");
 	}
     iftype[iflevel] = IN_IF;	/* Say IF seen for this level */
     iffile[iflevel] = 0;	/* In current input file */
@@ -5198,10 +5203,9 @@ static
 int
 d_if (void)
 {
-    if (++iflevel >= MAXIFLEVEL-1)	/* this is a new if level */
+    if (++iflevel >= MAXIFLEVEL)	/* this is a new if level */
 	{
-	error("#if nesting depth exceeded");
-	--iflevel;
+	efatal("#if nesting depth exceeded");
 	}
     iftype[iflevel] = IN_IF;		/* Say IF seen for this level. */
     iffile[iflevel] = 0;		/* In current input file */
