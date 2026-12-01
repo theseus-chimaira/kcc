@@ -8,7 +8,22 @@
 #define LONG_MAX 0377777777777L
 #define LONG_MIN (-0377777777777L-1L)
 #define ULONG_MAX 0777777777777UL
-#define CHAR_BIT 9
+#define CHAR_BIT __CHAR_BIT__
+#define MB_LEN_MAX 1
+#define SCHAR_MAX ((1 << (CHAR_BIT - 1)) - 1)
+#define SCHAR_MIN (-SCHAR_MAX - 1)
+#define UCHAR_MAX ((1 << CHAR_BIT) - 1)
+/* Plain char is unsigned in the native KCC ABI. */
+#define CHAR_MIN 0
+#define CHAR_MAX UCHAR_MAX
+#define SHRT_MAX 0377777
+#define SHRT_MIN (-SHRT_MAX - 1)
+#define USHRT_MAX 0777777
+#if defined(__LONG_LONG_MAX__)
+#define LLONG_MAX 1180591620717411303423LL
+#define LLONG_MIN (-LLONG_MAX - 1LL)
+#define ULLONG_MAX 2361183241434822606847ULL
+#endif
 #else
 #define INT_MAX 2147483647
 #define INT_MIN (-2147483647-1)

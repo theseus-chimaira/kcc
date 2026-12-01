@@ -9,7 +9,7 @@
 #include_next <stdarg.h>
 #else
 
-#define va_list char *
+typedef char *va_list;
 
 #define va_start(ap, last) ((ap) = (char *)&(last))
 /* GCC ABI unnamed arguments are stack-only.  KCC reconstructs named

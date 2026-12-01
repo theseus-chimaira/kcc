@@ -287,7 +287,7 @@ tokdef(Q_MUUO,	"imuuo",	TKTY_RWOP, RWF_KCC+16)  /* muuo()-KAR 12/90 */
 #endif
 
 tokdef(Q_ASM,	"asm",		TKTY_RWOP, RWF_KCC+16)	/* asm() */
-tokdef(T_OFFSET,"_KCC_offsetof",TKTY_RWOP,RWF_ANSI+RWF_KCC+16) /* offsetof()*/
+tokdef(T_OFFSET,"_KCC_offsetof",TKTY_RWOP,RWF_ANSI+16) /* offsetof()*/
 tokdef(T_JFFO,	"_KCC_jffo",	TKTY_RWOP, RWF_KCC+16)	/* jffo(expr,label) */
 tokdef(T_SYMVAL,"_KCCx",	TKTY_RWOP, RWF_KCC+16)	/* Placeholder */
 tokdef(T_SYMFND,"_KCCy",	TKTY_RWOP, RWF_KCC+16)	/* Placeholder */

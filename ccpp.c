@@ -685,6 +685,8 @@ ppinit(void)
     mdefstr("__SIZE_TYPE__", MACF_ATOM, "unsigned int");
     /* Matches the installed stddef.h and native pointer subtraction. */
     mdefstr("__PTRDIFF_TYPE__", MACF_ATOM, "int");
+    /* The optional legacy seven-bit mode is not a C99 data model. */
+    mdefstr("__CHAR_BIT__", MACF_ATOM, tgcsize == 7 ? "7" : "9");
     mdefstr("__LONG_LONG_71BIT__", MACF_ATOM, "1");
     if (CSTD_HAS(CSTD_C99))
         mdefstr("__LONG_LONG_MAX__", MACF_ATOM, "1180591620717411303423LL");
@@ -726,6 +728,9 @@ ppinit(void)
     if (clevel >= CLEV_STDC)		/* When we're fully ready */
 	{
 	mdefstr("__STDC__", MACF_STDC, "1");
+        /* KCC supplies a freestanding target environment, not the full
+         * hosted ISO library.  This describes the target, not the host. */
+        mdefstr("__STDC_HOSTED__", MACF_ATOM, "0");
 	if (cstdmode >= CSTD_C99)
 	    mdefstr("__STDC_VERSION__", MACF_ATOM, "199901L");
 	}

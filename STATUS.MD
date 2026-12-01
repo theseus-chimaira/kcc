@@ -1,3 +1,14 @@
+## v66i freestanding C99 header increment (2026-12-01)
+
+All seven mandatory freestanding headers are now present; correct
+stddef/va_list typedefs, strict offsetof and target predefined macros.
+Strict header matrix 22/22, variadic guards 44/44 and 18/18, policy
+282/282, split phase identity and all five native DXRs pass. KCC/KCPP
+35480 words image+BSS (+33); KPARSE 63086, KGEN 60764, KOPT 29881
+unchanged. Existing native warning count 15. No full C99 compliance,
+full matrix, native guest RAM or shared installation claim. See
+pdp10-doc TOOLCHAIN/KCC-FREESTANDING-C99-20261201-V1.MD.
+
 ## KCC HISTORICAL RUNTIME CLOSURE (2026-11-24, V43)
 
 Commit b57fa3e rebases the v38 repair onto cdcadb0. Both signed and
