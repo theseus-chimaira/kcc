@@ -2027,6 +2027,25 @@ compoundliteral_v60g(TYPE *t)
     NODE *iz, *id, *data;
     INT oldsz, newsz;
 
+    /* C99 6.5.2.5: an object type, or array of unknown size, but
+    ** not a variable length array. A pointer to VLA is permitted. */
+    if (vla_array_v64y(t) || t->Tspec == TS_VOID || t->Tspec == TS_FUNCT) {
+        int depth = 0;
+        error("Compound literal requires an object type other than VLA");
+        /* Consume the invalid initializer without allocating an object
+        ** of the forbidden type. Leave the following postfix syntax to
+        ** the ordinary parser, using a fixed-size recovery array. */
+        do {
+            if (token == T_LBRACE) ++depth;
+            else if (token == T_RBRACE) --depth;
+            nextoken();
+        } while (depth && token != T_EOF);
+        if (t->Tspec == TS_ARRAY)
+            return posttail(ndeft(N_UNDEF, findctype(TS_ARRAY,
+                                      typbsiztab[TS_ARRAY], 1, inttype)));
+        return posttail(ndeft(N_UNDEF, inttype));
+    }
+
     stmtintname(temp, "clit", (unsigned int)++clcntr);
     oldsz = sizetype(t);
     if (lsymhead == NULL)

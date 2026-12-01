@@ -84,6 +84,11 @@ static void pdecllist(void), sdeclenum(SYMBOL *), packstruct(TYPE *),
             decllist(SYMBOL *,SYMBOL *,SYMBOL *,SYMBOL *,NODE **,NODE **);
 static INT  sdeclstruct(SYMBOL *, int), fldsize(int, INT *, int *);
 static TYPE *pbase(SYMBOL *);
+/* This spare bit is used only in incomplete pointer declarator chains.
+** It is stripped when their referenced type becomes known. Restrict is
+** checked for legality, but does not authorize alias optimizations. */
+#define TF_RESTRICT_PARSE_V66Q 04000L
+
 static void palignas_v5(SYMBOL *);
 static INT symalign_v5(long);
 static TYPE *qualarray (TYPE *type, int flags, int *oldflags);
@@ -498,6 +503,8 @@ extdef (void)
 
     if (token == T_SCOLON)      /* Only got a type (struct)? */
         {
+        if (cstdmode >= CSTD_C99 && (base.Sflags & SF_INLINE))
+            error("inline specifier requires a function declaration");
         if ((base.Sflags&SF_SIDEFF) == 0)       /* If no side effs, */
             error("Null declaration");
 
@@ -3053,8 +3060,11 @@ decllist(SYMBOL *base, SYMBOL *defbase, SYMBOL *d, SYMBOL *s,
         d = &tempsym;           /* No, so do first one here. */
         copysym(d, defbase);
         s = declarator(d);
-        if (s == NULL && token == T_SCOLON && (base->Sflags&SF_SIDEFF))
+        if (s == NULL && token == T_SCOLON && (base->Sflags&SF_SIDEFF)) {
+            if (cstdmode >= CSTD_C99 && (base->Sflags & SF_INLINE))
+                error("inline specifier requires a function declaration");
             return;             /* No declarators but have side-effect */
+        }
         }
     while (1)
         {
@@ -3306,6 +3316,7 @@ pbase(SYMBOL *symp)
     TYPE *t = NULL, *nt = NULL;
     INT nflag, qflags = 0, tflags = 0;
     int chrsiz = 0, intsiz = 0, longcnt = 0, gnusize = 0;
+    int restricted = 0;
 
     if (symp)
         {
@@ -3395,7 +3406,8 @@ pbase(SYMBOL *symp)
                 case T_RESTRICT:
                 case T_RESTRICT2:
                 case T_RESTRICT3:
-                    nextoken();             /* Accepted but not represented. */
+                    restricted = 1;
+                    nextoken();
                     continue;
 
                 case T_INLINE:
@@ -3659,7 +3671,7 @@ pbase(SYMBOL *symp)
         switch ((int) tflags)
             {
             case 0:
-                if (!qflags && (!symp || symp->Sclass == SC_UNDEF))
+                if (!qflags && !restricted && (!symp || symp->Sclass == SC_UNDEF))
                     return 0;           /* Nothing read at all */
                 t = deftype;            /* OK to default to "int" */
                 break;
@@ -3752,6 +3764,14 @@ pbase(SYMBOL *symp)
         }
 
     t = gnusizetype_v61n(t, gnusize);
+    if (restricted && cstdmode >= CSTD_C99) {
+        TYPE *rt = t;
+        /* Qualification of an array typedef applies to its elements. */
+        while (rt->Tspec == TS_ARRAY) rt = rt->Tsubt;
+        if (rt->Tspec != TS_PTR || rt->Tsubt->Tspec == TS_FUNCT)
+            error("restrict requires a pointer to object or incomplete type");
+    }
+
     if (qflags)                         /* Add qualifiers to the basic type */
         {
         int oflag = 0;
@@ -4863,6 +4883,7 @@ declarator(SYMBOL *d)
                 case T_RESTRICT:
                 case T_RESTRICT2:
                 case T_RESTRICT3:
+                    if (cstdmode >= CSTD_C99) tflag |= TF_RESTRICT_PARSE_V66Q;
                     continue;
                 }
             break;
@@ -5406,6 +5427,11 @@ addpp(TYPE *pp, TYPE *t)
 static TYPE *
 pushsztype(int typ, INT flags, INT siz, TYPE *ptr)
 {
+    if (typ == TS_PTR && ptr != NULL && (flags & TF_RESTRICT_PARSE_V66Q)) {
+        if (ptr->Tspec == TS_FUNCT)
+            error("restrict requires a pointer to object or incomplete type");
+        flags &= ~TF_RESTRICT_PARSE_V66Q;
+    }
     if (ptr != NULL)
         switch (typ)    /* If making a combination, check it */
             {

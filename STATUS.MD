@@ -1,3 +1,30 @@
+## v66q strict C99 constraints (2026-12-01)
+
+Reject VLA (including nested dimensions and typedefs), void and function
+compound-literal types before temporary allocation; preserve valid pointer
+to VLA and incomplete-array literals. Restrict base qualification checks
+the typedef element type, and temporary pointer declarator flags diagnose
+function-pointer qualification when the referent becomes known. Do not
+retain restrict for type compatibility or alias optimization; no record
+size change. Inline tag-only declarations now diagnosed at file and block
+scope. Freestanding main policy unchanged.
+
+Original three KCC negative fixtures 66/66; 13 new shared sources
+(12 negative, one semantic) 286/286 KCC. All 330 negative cells have the
+intended diagnostic, no ICE. GCC 484/704 (132 invalid inline accepted,
+44 multidimensional VLA compound-literal ICE, 44 legal typedef/VLA
+pointer fixture rejected); no GCC implementation changes. KCC guard
+1212/1212, policy 282/282 with 673 rejected controls; phase identity
+108/108, both linkage suites 24/24. Additional exact diagnostics 60/60
+cross, 180/180 hosted integrated/core/full (host -O0 rebuild).
+Full shared C99 replay 1276/1364, 88 compile failures only: argument
+count, conditional nesting, UCN identifiers and narrow UCN literals
+(22 each). No run failures or unexpected successes. Inventory clean.
+Native image+BSS KPARSE 64092 (+152), KCC/KCPP 35983, KGEN 61210,
+KOPT 30016 unchanged. BSS unchanged, five DXRs validate; native guest
+execution/peak RAM unverified. 73 staged files match tested prefix,
+shared installation deferred. Next: remaining translation limits and UCN.
+
 ## v66p trigraph translation and C-SIX source identity (2026-12-01)
 
 Recognize trigraphs on decoded physical characters before line splicing.
