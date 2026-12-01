@@ -1549,10 +1549,6 @@ cfile (char *arg)
 #if !KCC_PHASE_CPP && !KCC_PHASE_CORELIKE
     clock_t	startime = (clock_t)0;
 #endif
-#if !KCC_PHASE_CPP && !KCC_PHASE_CORELIKE
-    extern
-    int		nsert_file (char *f, int insert_flag);
-#endif
 #if !KCC_PHASE_CPP
     int		save_fline;
     int		save_tline;
@@ -1691,11 +1687,6 @@ module_loop:
 
     initpar ();				/* Initialize the input parser */
 
-    /* KAR-6/92, moved reset of -i here to handle multiple files as well */
-
-#if !KCC_PHASE_CORELIKE
-    nsert_file (NULL,0);		/* turn off "-i" command line switch */
-#endif
     dbginit ();				/* Initialize src debugger output */
 
 #if !KCC_PHASE_CORELIKE

@@ -68,6 +68,10 @@ static
 void pushmp(void), mtlpop(void);
 static
 int findident(void);
+static int nextpp_token_v66k(void);
+static int ispragma_v66k(char *);
+static void pragma_operator_v66k(void);
+static void pragma_apply_v66k(char *);
 static
 void directive(void);
 static
@@ -654,6 +658,10 @@ ppinit(void)
     fline = page = line = 1;
     raw_token_line_v60i = object_macro_line_v60i = 0;
 
+    /* Reset the include-once cache before reading the first token.
+    ** lexinit may already process leading includes and pragmas. */
+    nsert_file(NULL, 0);
+
     /* Set variables local to preprocessor */
     ppcreset();
     pptreset();
@@ -1016,7 +1024,11 @@ pass_ident (FILE* fp)
     (void) ppcend ();		/* Tie off so can look it up */
     cp = ppcatoff (off);
 
-    if (((sym = findmacsym (cp)) == NULL)	/* If not a macro, */
+    if (ispragma_v66k(cp)) {
+        pragma_operator_v66k();
+        /* Removing an operator must not paste its neighboring tokens. */
+        putc(' ', fp);
+    } else if (((sym = findmacsym (cp)) == NULL)	/* If not a macro, */
 	    || !mexptop (sym, 0, ident_line))	/* or can't expand it, */
 	{
 	cp = ppcatoff (off);
@@ -1034,8 +1046,14 @@ pass_ident (FILE* fp)
 
     if (!inasm)
 	{
-	for ( ; (p = tlpcur (curtl)) != NULL; tlpskip (curtl))
-	    pptfput (p, fp);
+        while ((p = tlpcur(curtl)) != NULL) {
+            tlpskip(curtl);
+            if (p->pt_typ == T_IDENT && ispragma_v66k(p->pt_val.cp)) {
+                pragma_operator_v66k();
+                putc(' ', fp);
+            } else
+                pptfput(p, fp);
+        }
 	}
     else			/* in #asm, must do special quoting */
 	{
@@ -1765,7 +1783,7 @@ static
 void
 sinbeg(char * cp)
 {
-    pushch(ch);		/* Save current char (since not tokenized yet) */
+    if (ch != EOF) pushch(ch); /* Save current character, if any */
     bstrpush(eofstr);	/* Put EOF on end of input string */
     pushstr(cp);	/* and set up string for input! */
 }
@@ -2772,8 +2790,8 @@ pp_canonical_v66j(int t)
     }
 }
 
-int
-nextpp (void)
+static int
+nextpp_token_v66k(void)
 {
     if ((curptr = curtl.tl_head) != NULL)	/* If using token list, */
 	{
@@ -2786,7 +2804,7 @@ nextpp (void)
 	    tlzinit(curtl);		/* No active cooked token list */
 	    pptreset();			/* Free all tokens (curptr still OK) */
 	    if (inasm)			/* If in #asm, refill token list */
-		return curtl = asmrefill(), nextpp();
+		return curtl = asmrefill(), nextpp_token_v66k();
 	    }
 	return (curpp != T_IDENT) ? curpp : findident();
 	}
@@ -2799,13 +2817,24 @@ nextpp (void)
 	    {
 	    directive();		/* Handle directive! */
 	    if (curtl.tl_head)		/* If it set up a cooked list, */
-		return nextpp();	/* get input from that. */
+		return nextpp_token_v66k();	/* get input from that. */
 	    }
 	}
     curval = rawval;
     curpp = rawpp;
     if (curpp >= T_DGLBRACK) curpp = pp_canonical_v66j(curpp);
     return curpp != T_IDENT ? curpp : findident();
+}
+
+/* Execute only after the final macro rescan, never during argument
+** prescan: stringization can still observe an unexecuted _Pragma. */
+int
+nextpp(void)
+{
+    int t;
+    while ((t = nextpp_token_v66k()) == T_IDENT && ispragma_v66k(curval.cp))
+        pragma_operator_v66k();
+    return t;
 }
 
 /* Attribute arguments are raw preprocessor tokens, not C references.
@@ -2845,6 +2874,8 @@ findident(void)
 {
     register char *cp = curval.cp;
 
+    if (ispragma_v66k(cp)) { cursym = NULL; return curpp; }
+
     if (*cp == SPC_IDQUOT)		/* Special quoted ident? */
 	{
 	cursym = NULL;			/* Just punt to CCLEX */
@@ -2855,7 +2886,7 @@ findident(void)
         SYMBOL *macro=findmacsym(cp);
         cursym=NULL;
         if (macro && !curptr && mexptop(macro,0,raw_token_line_v60i))
-            return nextpp();
+            return nextpp_token_v66k();
         return curpp;
     }
 
@@ -2867,7 +2898,7 @@ findident(void)
     if (cursym->Sclass == SC_MACRO)
 	{
 	if (!curptr && mexptop(cursym, 0, raw_token_line_v60i))	/* Is macro! OK to expand? */
-	    return nextpp();		/* Yes, return cooked tokens!*/
+	    return nextpp_token_v66k();		/* Yes, return cooked tokens!*/
 	    
 	/* Sym is macro, but not being expanded, so search again to find
 	** the C symbol that the macro was shadowing.
@@ -6248,83 +6279,127 @@ d_warning (void)
  *		Michael Snyder, Compuserve
  */
 
-static
-int
-d_pragma (void)
+#define MAX_PRAGMA_SIZE 128
+
+/* Match a complete pragma name, never a prefix of an unknown pragma. */
+static int
+pragma_name_v66k(char *s, char *name)
 {
-    #define MAX_PRAGMA_SIZE	128
-    char pragma_str[MAX_PRAGMA_SIZE];		/* Max size of pragma msg */
-    int ext;
-
-    /* Gobble in pp-tokens and turn carefully into a string */
-    tltostr(getlinetl(), pragma_str, (int)sizeof(pragma_str)-1);
-
-    if (strncmp(pragma_str, " debug", 6) == 0)
-	debcsi = (debcsi >= 0) ? debcsi : -debcsi;	/* make positive */
-else if (strncmp(pragma_str, " nodebug", 8) == 0)
-    debcsi = (debcsi <= 0) ? debcsi : -debcsi;	/* make negative */
-else if (strncmp(pragma_str, " message", 8) == 0)
-	/* 11/91 prints a string without the halting of a #error */
-    fprintf (stdout, "%s\n", &pragma_str[8]);
-else if (strncmp(pragma_str, " request_library", 16) == 0 &&
-    get_title (pragma_str, &ext))
-    {
-	/* 11/91 adds a .REQUEST  LIB*.REL to the .MAC file */
-    void outnl (void);
-    outstr ("\t.REQUEST ");
-    outstr (title);
-#define fnxisREL(s) ((s)[0]=='.' && toupper((s)[1])=='R' &&toupper((s)[2])=='E' && toupper((s)[3])=='L')
-    if (!fnxisREL(&title[ext]))
-	outstr (".REL");
-    outnl();
-    }
-else if (strncmp(pragma_str, " include_once", 13) == 0
-      || strncmp(pragma_str, "include_once", 12) == 0
-      || strncmp(pragma_str, " once", 5) == 0
-      || strncmp(pragma_str, "once", 4) == 0)
-    {
-    char *bp;
-
-	/* 11/91 causes d_include() to avoid fopen() for later inclusions */
-    nsert_file(inpfname, 1);
-    bp = strrchr(inpfname, '/');
-    if (bp)
-	nsert_file(bp + 1, 1);
-    }
-
-    /* 1/92 #pragma module(title) PPS 4329 */
-else if (strncmp(pragma_str, " module", 7) == 0 &&
-	get_title(pragma_str, &ext))
-    {
-    ungetc(ch, in);		/* getlinetl() above ate 1 char too many */
-    ch = ' ';		/* getlinetl() above got 1 ch too many */
-    module_pragma = 1;	/* only place that turns on module_pragma */
-    }
-#if 0 /* KAR-8/92, removed note, but kept source around for later use in, */
-      /* possibly, a new class of messages to the user, or such */
-else
-    note("Unknown #pragma %s", pragma_str);
-#endif
-return PPR_CHECKEOL;
+    int n = strlen(name);
+    return !strncmp(s, name, n) && !iscsym(s[n]);
 }
 
-static
-int
-get_title(char *pragma_str, int *ext)
+static void
+pragma_apply_v66k(char *pragma_str)
 {
-    int i, j;
+    int ext;
+    while (ischwsp(*pragma_str)) ++pragma_str;
+    if (pragma_name_v66k(pragma_str, "debug"))
+        debcsi = (debcsi >= 0) ? debcsi : -debcsi;
+    else if (pragma_name_v66k(pragma_str, "nodebug"))
+        debcsi = (debcsi <= 0) ? debcsi : -debcsi;
+    else if (pragma_name_v66k(pragma_str, "message"))
+        fprintf(outmsgs, "%s\n", pragma_str + 7);
+    else if (pragma_name_v66k(pragma_str, "request_library")) {
+        void outnl(void);
+        if (!get_title(pragma_str + 15, &ext) || !*title) {
+            error("Invalid request_library pragma title");
+            return;
+        }
+        /* Text preprocessing has no assembler output stream. Retain the
+        ** directive for compilation of the preprocessed source instead. */
+        if (prepf) {
+            fprintf(stdout, "\n#pragma request_library(%s)\n", title);
+            return;
+        }
+        outstr("\t.REQUEST ");
+        outstr(title);
+        if (ext < 0 || title[ext] != '.' ||
+            toupper(title[ext+1]) != 'R' ||
+            toupper(title[ext+2]) != 'E' ||
+            toupper(title[ext+3]) != 'L')
+            outstr(".REL");
+        outnl();
+    } else if (pragma_name_v66k(pragma_str, "include_once") ||
+               pragma_name_v66k(pragma_str, "once")) {
+        char *bp;
+        nsert_file(inpfname, 1);
+        bp = strrchr(inpfname, '/');
+        if (bp) nsert_file(bp + 1, 1);
+    } else if (pragma_name_v66k(pragma_str, "module") &&
+               get_title(pragma_str + 6, &ext)) {
+        if (ch != EOF) pushch(ch);
+        ch = ' ';
+        module_pragma = 1;
+    }
+    /* Unrecognized pragmas are ignored (ISO C99 6.10.6). */
+}
 
-    /* 8 is 1 + min length of "request_library" and "module" */
-    for (i = 8; i < MAX_PRAGMA_SIZE; i++)
-	if (pragma_str[i] == '(')
-	{
-	for (j = 0; pragma_str[i+j+1] != ')' && j < TITLE_SIZE; j++)
-	    title[j] = pragma_str[i+1+j];
-	title[j] = '\0';
-	*ext = j - 4;
-	return 1;
-	}
-    return 0;
+static int
+d_pragma(void)
+{
+    char pragma_str[MAX_PRAGMA_SIZE];
+    pragma_str[0] = 0;
+    tltostr(getlinetl(), pragma_str, sizeof(pragma_str)-1);
+    pragma_apply_v66k(pragma_str);
+    return PPR_CHECKEOL;
+}
+
+static int
+ispragma_v66k(char *s)
+{
+    return s[0] == '_' && CSTD_HAS(CSTD_C99) && !strcmp(s, "_Pragma");
+}
+
+/* The operand can itself be macro-produced. Consume exactly the three
+** following expanded tokens. Destringize only escaped quote/backslash;
+** keep all other escapes intact for the pragma's own tokenization. */
+static void
+pragma_operator_v66k(void)
+{
+    int t;
+    char *s, *p, *text;
+    char pragma_str[MAX_PRAGMA_SIZE];
+    do t = nextpp_token_v66k(); while (t == T_WSP || t == T_EOL);
+    if (t != T_LPAREN) goto bad;
+    do t = nextpp_token_v66k(); while (t == T_WSP || t == T_EOL);
+    if (t != T_SCONST) goto bad;
+    s = curval.cp;
+    if (*s == 'L') ++s;
+    if (*s++ != '"') goto bad;
+    text = malloc(strlen(s) + 2);
+    if (!text) { efatal("Out of memory for _Pragma"); return; }
+    p = text;
+    *p++ = ' '; /* Match the leading space in #pragma's token list. */
+    while (*s && *s != '"') {
+        if (*s == '\\' && (s[1] == '\\' || s[1] == '"')) ++s;
+        *p++ = *s++;
+    }
+    *p = 0;
+    do t = nextpp_token_v66k(); while (t == T_WSP || t == T_EOL);
+    if (t != T_RPAREN) { free(text); goto bad; }
+    pragma_str[0] = 0;
+    tltostr(tlfrstr(text), pragma_str, sizeof(pragma_str)-1);
+    free(text);
+    pragma_apply_v66k(pragma_str);
+    return;
+bad:
+    error("_Pragma requires a parenthesized string literal");
+    if (t != T_EOF) pushpp();
+}
+
+static int
+get_title(char *s, int *ext)
+{
+    int n = 0;
+    while (ischwsp(*s)) ++s;
+    if (*s++ != '(') return 0;
+    while (*s && *s != ')' && n < TITLE_SIZE - 1)
+        title[n++] = *s++;
+    title[n] = 0;
+    if (*s != ')') return 0;
+    *ext = n - 4;
+    return 1;
 }
 
 /* GETFILE(cp, n) - Read an include file name into specified loc,

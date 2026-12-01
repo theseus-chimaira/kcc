@@ -1,3 +1,22 @@
+## v66k C99 _Pragma and shared pragma repairs (2026-12-01)
+
+Execute the parenthesized-string operator after final macro rescan,
+not during argument prescan/stringization. Destringize only quote and
+backslash escapes, reuse the directive lexer and dispatcher, preserve
+adjacent token boundaries in -E, and retain the explicit C89 mode.
+Reset include-once state before first token processing; match complete
+pragma names, bound title parsing, and preserve valid request_library
+in text output instead of writing to a null assembler stream. Send
+message diagnostics to outmsgs. Two new 22-cell KCC fixtures, final
+316/316 preprocessor/header guard, 282/282 policy with 673 rejected
+controls, 90/90 phase cases, text and 12 negative cases pass. Both
+include-once forms match across integrated/KCPP/KCC1. Native KCC/KCPP
+35895 words (+273), KPARSE 63086, KGEN 60764, KOPT 29881 unchanged.
+No BSS growth; all DXRs validate, 15 existing warnings. Staged 73 files
+match tested prefix. No shared install, full sweep or native peak RAM
+claim. Existing STDC floating-control semantics and legacy native
+pragma transport need separate review. See freestanding C99 roadmap.
+
 ## v66j C99 digraphs and macro argument/rescan repair (2026-12-01)
 
 Recognize all six digraph punctuators in C99/extension modes, retain
