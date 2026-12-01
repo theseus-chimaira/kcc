@@ -1,3 +1,23 @@
+## v66s UCN literal conversion (2026-12-01)
+
+Shared UCN decoder for lexer and #if checks exact hexadecimal length,
+reserved basic characters, surrogates and scalar range. Narrow literals
+map representable code points directly to target bytes, otherwise to '?';
+wide literals retain the code point. Default 9-bit ABI and C-SIX storage
+unchanged. Legacy 7-bit mapping compile checks pass. No new byte widths.
+UCN identifiers remain open; the 63-character internal-name minimum
+requires lossless extended storage.
+
+Focused KCC 176/176, GCC 264/308 (44 policy failures: out-of-range UCN
+warned but not rejected). Shared KCC 1518/1540, only identifier UCN
+compilation fails (22). Guard 1498/1498, policy 282/282 and 673 rejected
+controls. Phase identity 124/124, linkage suites 24/24 each, constraint
+180/180 and limit diagnostics 40/40. UCN literal diagnostic and width
+mapping checks 40/40. C-SIX/packed ASCII7/ASCII identical KPT and assembly.
+Native image+BSS KCC/KCPP 36201 (+111), KPARSE 64140 (+48), KGEN 61260,
+KOPT 30016; BSS unchanged, five DXRs validate. Native execution and peak
+RAM unverified. Next UCN identifiers.
+
 ## v66r C99 translation limits (2026-12-01)
 
 Macro formal count reaches 127 (126 named plus variadic slot for

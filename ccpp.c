@@ -5596,26 +5596,24 @@ ppifint(char *s, int *bad, PPVAL *v)
 /*
  * PPIFCHAR - Convert a preprocessing character constant.
  *
- * KCC's native character width is nine bits.  Multi-character constants are
- * accumulated left-to-right, matching the compiler's historical convention.
- * Universal-character names are intentionally left to normal preprocessing;
- * this routine handles the ordinary C escapes needed by #if expressions.
+ * Decode UCNs with the same execution-set mapping as the C lexer.
+ * Multi-character constants accumulate left-to-right in target bytes.
  */
 static INT
 ppifchar(char *s, int *bad)
 {
     unsigned INT v = 0;
-    int n = 0;
+    int n = 0, wide;
 
     if (s == NULL || (*s != '\'' && !(*s == 'L' && s[1] == '\''))) {
 	*bad = 1;
 	return 0;
     }
-    if (*s == 'L')
-	++s;
+    wide = *s == 'L';
+    if (wide) ++s;
     ++s;
     while (*s != '\0' && *s != '\'') {
-	unsigned int c;
+	unsigned INT c;
 	if (*s != '\\') {
 	    c = (unsigned char)*s++;
 	} else {
@@ -5624,6 +5622,19 @@ ppifchar(char *s, int *bad)
                 c = (unsigned int)simple;
                 ++s;
             } else switch (*s) {
+            case 'u': case 'U':
+                if (!ucn_decode_v66s(&s, &c)) {
+                    error("Invalid universal character name");
+                    *bad = 1;
+                    return 0;
+                }
+                if (!CSTD_HAS(CSTD_C99)) {
+                    error("Universal character name requires C99");
+                    *bad = 1;
+                    return 0;
+                }
+                c = ucn_exec_v66s(c, wide);
+                break;
             case 'x': {
                 char *first=++s;
                 int count=-1, d, overflow=0;
@@ -5648,10 +5659,10 @@ ppifchar(char *s, int *bad)
 		break;
 	    }
 	}
-	v = (v << 9) | (c & 0777U);
+	v = wide ? c : (v << tgcsize) | (c & tgcmask);
 	++n;
     }
-    if (*s != '\'' || s[1] != '\0' || n == 0)
+    if (*s != '\'' || s[1] != '\0' || n == 0 || (wide && n != 1))
 	*bad = 1;
     return (INT)v;
 }

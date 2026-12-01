@@ -32,4 +32,34 @@
         --(n); \
     } \
 } while (0)
+/* UCN syntax is shared by ordinary literals and preprocessor character
+** constants. Consume exactly four/eight hexadecimal digits, never an
+** adjacent literal character. Keep the decoded value in a target word.
+** Invalid source escapes are diagnosed by the caller. */
+static int
+ucn_decode_v66s(char **text, unsigned INT *value)
+{
+    char *p = *text;
+    int n = *p++ == 'u' ? 4 : 8;
+    int d;
+    unsigned INT v = 0;
+    while (n && (unsigned char)*p <= 0177 && (d = toint(*p)) >= 0) {
+        v = (v << 4) + d;
+        ++p;
+        --n;
+    }
+    *text = p;
+    *value = v;
+    return !n && v <= 0x10ffffL && (v < 0xd800L || v > 0xdfffL)
+        && (v >= 0xa0 || v == 0x24 || v == 0x40 || v == 0x60);
+}
+
+/* The single-byte execution set uses the code point where representable.
+** C99 translation phase 5 permits a nonzero implementation-defined
+** replacement for unrepresentable source characters. Do not truncate. */
+static unsigned INT
+ucn_exec_v66s(unsigned INT value, int wide)
+{
+    return wide || value <= (unsigned INT)tgcmask ? value : '?';
+}
 #endif

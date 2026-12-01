@@ -999,10 +999,10 @@ trchrcon (void)
     val = 0;
     for (;;)
 	{
-	if (val & ~(((unsigned long)1 << (TGSIZ_INT-TGSIZ_CHAR)) - 1))
+	if (val & ~(((unsigned long)1 << (TGSIZ_INT-tgcsize)) - 1))
 	    error("Character constant overflow");
-	val <<= TGSIZ_CHAR;
-	val |= cchar(&cp, 0) & ((1<<TGSIZ_CHAR)-1);	/* Put into word */
+	val <<= tgcsize;
+	val |= cchar(&cp, 0) & tgcmask;	/* Put into word */
 	if (*cp == '\'')		/* Most common case, just one char */
 	    break;
 	if (!*cp)
@@ -1048,25 +1048,26 @@ cchar(char **acp, int wide)
         }
         *acp = cp;
         return c;
-    } else if (*cp=='x' || (wide && (*cp=='u' || *cp=='U'))) {
-        int n = *cp=='x' ? -1 : *cp=='u' ? 4 : 8;
-        int ucn = n>0, d, overflow=0;
+    } else if (*cp=='u' || *cp=='U') {
+        if (!ucn_decode_v66s(&cp, &c)) {
+            error("Invalid universal character name");
+            c = '?';
+        } else if (!CSTD_HAS(CSTD_C99))
+            error("Universal character name requires C99");
+        *acp = cp;
+        return ucn_exec_v66s(c, wide);
+    } else if (*cp=='x') {
+        int n = -1, d, overflow=0;
         char *first = ++cp;
         HEX_ESCAPE_V64E(cp,c,n,d,overflow,1);
-        if (ucn) {
-            if (n || c>0x10ffffL || (c>=0xd800L && c<=0xdfffL)
-              || (c<0xa0 && c!=0x24 && c!=0x40 && c!=0x60))
-                error("Invalid universal character name");
-            if (n) c=0;
-        } else if (cp==first) {
+        if (cp==first) {
             error("Need hex digit after \\x");
             c='\\';
         } else if (overflow)
             error("Hex constant overflow");
         *acp = cp;
         return c;
-    } else if (*cp=='u' || *cp=='U')
-        error("Universal character name requires wide literal");
+    }
     else if (*cp=='`' && clevkcc)
         c='`';
     else
