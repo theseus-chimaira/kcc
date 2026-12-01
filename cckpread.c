@@ -62,7 +62,7 @@ kpcode_read_header(FILE *fp, struct kpcode_header *h)
         if (c < 0 || c != (unsigned char)*p)
             return -1;
     }
-    if (getword36(fp, &version) != 0 || (version != (INT)KPCODE_VERSION && version != 28 && version != 27) ||
+    if (getword36(fp, &version) != 0 || (version != (INT)KPCODE_VERSION && version != 29 && version != 28 && version != 27) ||
         getword36(fp, &h->target_cpu) != 0 ||
         getword36(fp, &h->target_arch) != 0 ||
         getword36(fp, &h->target_flags) != 0 ||
@@ -84,7 +84,7 @@ kpcode_read_record(FILE *fp, unsigned int *kind, INT *words,
         k <= 0 || n < 0)
         return -1;
     count = (unsigned int)n;
-    if (count > cap)
+    if (count > cap || (kp_version_v66t < 30 && count > 2048U))
         return -1;
     for (i = 0; i < count; ++i)
         if (getword36(fp, &words[i]) != 0)

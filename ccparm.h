@@ -84,7 +84,7 @@ enum systype {
  #define MAXMACNEST 40
 #endif
 #ifndef MAXINCLNEST	/* CCPP: Max depth of include file nesting */
- #define MAXINCLNEST 10
+ #define MAXINCLNEST 15 /* C99 included-file depth */
 #endif
 #ifndef MAXIFLEVEL	/* CCPP: Max depth of #if nesting */
  #define MAXIFLEVEL 64 /* slot zero plus 63 nested groups */
@@ -138,7 +138,7 @@ enum systype {
 #endif
 #endif
 #ifndef MAXCASE		/* CCGSWI: Max # of cases per switch (CCGSWI) */
- #define MAXCASE 513	/*	All possible values of char, plus 1 */
+ #define MAXCASE 1023 /* C99 minimum case labels per switch */
 #endif
 #ifndef MAXCODE		/* CCCODE: Size of peephole buffer */
 #if HOST_DAIMOS

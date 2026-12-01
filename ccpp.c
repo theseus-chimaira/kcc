@@ -279,18 +279,25 @@ ppsource_init(PPSOURCE *s, FILE *fp)
 static
 int scanning_comment = 0;	/* flags true while in scancomm */
 
-static
-struct
+struct include_frame_v66u
     {
     FILE    *cptr;	/* file pointer  */
     PPSOURCE csrc;	/* decoder and translation state */
-    filename cname;	/* filename      */
+    filename cname;	/* logical filename */
+#if HOST_UNIX || HOST_DAIMOS
+    filename physical;	/* including file before #line */
+#endif
     int	    cpage;	/* page number   */
     int	    cline;	/* line number in page */
     int	    cfline;	/* line number in file */
     int     corigin_kind, corigin_index;
-    }
-inc[MAXINCLNEST];
+    };
+/* Allocate frames only for open includes, rather than reserving fifteen
+** full filename/decoder snapshots for every translation. */
+static struct include_frame_v66u *inc[MAXINCLNEST];
+#if HOST_UNIX || HOST_DAIMOS
+static filename incphysical_v66u;
+#endif
 
 /* #if handling variables.  Arrays are indexed by iflevel. */
 static
@@ -681,6 +688,9 @@ ppinit(void)
     pp_counter = 0;
     inlevel = iflevel = flushing = inasm = indirp = maclevel = 0;
     inc_origin_kind = inc_origin_index = 0;
+#if HOST_UNIX || HOST_DAIMOS
+    estrcpy(incphysical_v66u, inpfname);
+#endif
     iftype[0] = 0;		/* Just in case */
     tadset = 0;			/* Date/time strings not set */
     erptr = errlin;		/* Init pointer to error-context buffer */
@@ -1568,15 +1578,20 @@ account_char:
 		ifpopchk(inlevel);	/* Do balanced conditional check */
 		fclose(in);		/* Close this file */
 		--inlevel;
-		in = inc[inlevel].cptr;	/* then set vars from popped level */
-		srcin = inc[inlevel].csrc;
-		page = inc[inlevel].cpage;
-		line = inc[inlevel].cline;
-		fline = inc[inlevel].cfline;
-		inc_origin_kind = inc[inlevel].corigin_kind;
-		inc_origin_index = inc[inlevel].corigin_index;
+		in = inc[inlevel]->cptr;	/* then set vars from popped level */
+		srcin = inc[inlevel]->csrc;
+		page = inc[inlevel]->cpage;
+		line = inc[inlevel]->cline;
+		fline = inc[inlevel]->cfline;
+		inc_origin_kind = inc[inlevel]->corigin_kind;
+		inc_origin_index = inc[inlevel]->corigin_index;
 		ch_ungot = 1;
-		estrcpy(inpfname, inc[inlevel].cname);
+		estrcpy(inpfname, inc[inlevel]->cname);
+#if HOST_UNIX || HOST_DAIMOS
+                estrcpy(incphysical_v66u, inc[inlevel]->physical);
+#endif
+                free(inc[inlevel]);
+                inc[inlevel]=NULL;
 
 #if DEBUG_PP
 		if (debpp)
@@ -5902,7 +5917,7 @@ iffwarn(char * typ)
     warn("#%s matches #%s from different file (\"%s\", line %d)",
 	typ,
 	ifname[iftype[iflevel]],
-	inc[iffile[iflevel]-1].cname,
+	inc[iffile[iflevel]-1]->cname,
 	ifline[iflevel]);
 }
 
@@ -6038,6 +6053,19 @@ else if (ftype != '>')
 	** several places, starting with the directory the input source is in.
 	*/
 
+#if HOST_UNIX || HOST_DAIMOS
+    {
+        char *slash = strrchr(incphysical_v66u, '/');
+        size_t n = slash ? slash + 1 - incphysical_v66u : 0;
+        if (n + strlen(f) < sizeof(f2)) {
+            memcpy(f2, incphysical_v66u, n);
+            estrcpy(f2 + n, f);
+            if ((fp = fopen(f2, "rb")) != NULL) done = 1;
+        }
+    }
+    if (!done && nincpaths)
+        done = cinctry(nincpaths, incpaths, f2, f, &fp);
+#else
     if (nincpaths)
 	done = cinctry(nincpaths, incpaths, f2, f, &fp);
     if (!done)
@@ -6054,6 +6082,7 @@ else			/* V 2A(37): try the user's filespec
 		++done;
 	    }
     }
+#endif
     }
     /* Now drop thru, so if nothing worked for a ""-type include, we
     ** try looking in the standard places for <>.
@@ -6126,11 +6155,13 @@ static
 void
 filepush(FILE * fp, char * fname, int lin, int pag, int flin)
 {
-    if (inlevel >= MAXINCLNEST-1)	/* Make sure we have room */
-	{
-	error("Include file nesting depth exceeded -- ignoring %s",fname);
-	return;				/* Just ignore it if not */
-	}
+    if (inlevel >= MAXINCLNEST) {
+        error("Include file nesting depth exceeded -- ignoring %s",fname);
+        fclose(fp);
+        return;
+    }
+    inc[inlevel]=malloc(sizeof(*inc[inlevel]));
+    if (!inc[inlevel]) efatal("Out of memory for include context");
 
     /* The directive may be the final physical line of its parent.
     ** EOF is already retained by the raw decoder, not a character to
@@ -6138,14 +6169,18 @@ filepush(FILE * fp, char * fname, int lin, int pag, int flin)
     if (ch != EOF) pushch(ch);
     if (eof)				/* If read-ahead has left us at */
 	eof = 0;			/* top-level EOF, undo it. */
-    estrcpy(inc[inlevel].cname, inpfname);	/* Save old context */
-    inc[inlevel].cptr = in;
-    inc[inlevel].csrc = srcin;
-    inc[inlevel].cpage = page;
-    inc[inlevel].cline = line;
-    inc[inlevel].cfline = fline;
-    inc[inlevel].corigin_kind = inc_origin_kind;
-    inc[inlevel].corigin_index = inc_origin_index;
+#if HOST_UNIX || HOST_DAIMOS
+    estrcpy(inc[inlevel]->physical, incphysical_v66u);
+    estrcpy(incphysical_v66u, fname);
+#endif
+    estrcpy(inc[inlevel]->cname, inpfname);	/* Save old context */
+    inc[inlevel]->cptr = in;
+    inc[inlevel]->csrc = srcin;
+    inc[inlevel]->cpage = page;
+    inc[inlevel]->cline = line;
+    inc[inlevel]->cfline = fline;
+    inc[inlevel]->corigin_kind = inc_origin_kind;
+    inc[inlevel]->corigin_index = inc_origin_index;
     ifpush(inlevel);			/* Fix up conditional info */
 
     /* Determine the originating header search directory for this file.

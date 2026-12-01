@@ -2519,10 +2519,10 @@ TYPE *
 findptype(int tsp, struct type * plist, struct type * t)
 {
     return findctypeproto(tsp, plist,
-	((!t || !(t->Tflag&(TF_CONST|TF_VOLATILE)))	/* Parameter type */
+	((!t || !(t->Tflag&TF_QUALS))	/* Parameter type */
 		? t			/* Type is OK as is */
 		: findctype(t->Tspec,	/* Ugh, use unqualified version */
-			(t->Tflag & (~(TF_CONST|TF_VOLATILE))),
+			(t->Tflag & (~TF_QUALS)),
 			t->Tsize,
 			t->Tsubt)));
 }

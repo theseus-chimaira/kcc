@@ -84,10 +84,8 @@ static void pdecllist(void), sdeclenum(SYMBOL *), packstruct(TYPE *),
             decllist(SYMBOL *,SYMBOL *,SYMBOL *,SYMBOL *,NODE **,NODE **);
 static INT  sdeclstruct(SYMBOL *, int), fldsize(int, INT *, int *);
 static TYPE *pbase(SYMBOL *);
-/* This spare bit is used only in incomplete pointer declarator chains.
-** It is stripped when their referenced type becomes known. Restrict is
-** checked for legality, but does not authorize alias optimizations. */
-#define TF_RESTRICT_PARSE_V66Q 04000L
+/* Restrict participates in type compatibility, but does not authorize
+** alias optimizations. */
 
 static void palignas_v5(SYMBOL *);
 static INT symalign_v5(long);
@@ -3385,7 +3383,7 @@ pbase(SYMBOL *symp)
 
                 case T_CONST:           /* "const" type-qualifier */
 
-                    if (qflags & TF_CONST)
+                    if ((qflags & TF_CONST) && cstdmode < CSTD_C99)
                         error("Duplicate \"const\"");
 
                     qflags |= TF_CONST;
@@ -3395,7 +3393,7 @@ pbase(SYMBOL *symp)
 
                 case T_VOLATILE:                /* "volatile" type-qualifier */
 
-                    if (qflags & TF_VOLATILE)
+                    if ((qflags & TF_VOLATILE) && cstdmode < CSTD_C99)
                         error("Duplicate \"volatile\"");
 
                     qflags |= TF_VOLATILE;
@@ -3770,6 +3768,7 @@ pbase(SYMBOL *symp)
         while (rt->Tspec == TS_ARRAY) rt = rt->Tsubt;
         if (rt->Tspec != TS_PTR || rt->Tsubt->Tspec == TS_FUNCT)
             error("restrict requires a pointer to object or incomplete type");
+        else qflags |= TF_RESTRICT;
     }
 
     if (qflags)                         /* Add qualifiers to the basic type */
@@ -3796,7 +3795,7 @@ pbase(SYMBOL *symp)
         else
             t = findctype (t->Tspec, qflags | (oflag = t->Tflag),
                                                 t->Tsize, t->Tsubt);
-        if ((oflag &= qflags) != 0)
+        if ((oflag &= qflags) != 0 && cstdmode < CSTD_C99)
             {
             if (clevel >= CLEV_STRICT)
                 error("Redundant type qualifier \"%s\"",
@@ -4871,19 +4870,19 @@ declarator(SYMBOL *d)
             switch (nextoken())
                 {
                 case T_CONST:
-                    if (tflag&TF_CONST)
+                    if ((tflag&TF_CONST) && cstdmode < CSTD_C99)
                         error("Duplicate \"const\"");
                     tflag |= TF_CONST;
                     continue;
                 case T_VOLATILE:
-                    if (tflag&TF_VOLATILE)
+                    if ((tflag&TF_VOLATILE) && cstdmode < CSTD_C99)
                         error("Duplicate \"volatile\"");
                     tflag |= TF_VOLATILE;
                     continue;
                 case T_RESTRICT:
                 case T_RESTRICT2:
                 case T_RESTRICT3:
-                    if (cstdmode >= CSTD_C99) tflag |= TF_RESTRICT_PARSE_V66Q;
+                    if (cstdmode >= CSTD_C99) tflag |= TF_RESTRICT;
                     continue;
                 }
             break;
@@ -4993,6 +4992,10 @@ declarator(SYMBOL *d)
                     qualified = 1;
                     if (token == T_CONST) quals |= TF_CONST;
                     else if (token == T_VOLATILE) quals |= TF_VOLATILE;
+                    else if (token == T_RESTRICT || token == T_RESTRICT2 ||
+                             token == T_RESTRICT3) {
+                        if (cstdmode >= CSTD_C99) quals |= TF_RESTRICT;
+                    }
                     else if (token == T_STATIC && stat++)
                         error("Duplicate static in array parameter");
                     nextoken();
@@ -5427,10 +5430,11 @@ addpp(TYPE *pp, TYPE *t)
 static TYPE *
 pushsztype(int typ, INT flags, INT siz, TYPE *ptr)
 {
-    if (typ == TS_PTR && ptr != NULL && (flags & TF_RESTRICT_PARSE_V66Q)) {
-        if (ptr->Tspec == TS_FUNCT)
+    if (typ == TS_PTR && ptr != NULL && (flags & TF_RESTRICT)) {
+        if (ptr->Tspec == TS_FUNCT) {
             error("restrict requires a pointer to object or incomplete type");
-        flags &= ~TF_RESTRICT_PARSE_V66Q;
+            flags &= ~TF_RESTRICT;
+        }
     }
     if (ptr != NULL)
         switch (typ)    /* If making a combination, check it */

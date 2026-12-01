@@ -196,7 +196,7 @@ static int
 replay(FILE *fp)
 {
     struct kpcode_header h;
-    /* KPCODE_MAX_RECORD_WORDS is 2048.  Do not place this fixed streaming
+    /* KPCODE_MAX_RECORD_WORDS includes the largest switch.  Do not place this fixed streaming
      * buffer on the small native process stack: KOPT is non-reentrant and
      * processes only one record at a time. */
     /* A finalized block needs only short PCODE/symbol records. Reuse

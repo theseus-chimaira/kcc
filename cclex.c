@@ -18,10 +18,13 @@
 #include "ccfloatlit-v63k.h"
 #endif
 #include "cclex.h"	/* Get stuff shared with CCINP */
-#include <stddef.h>	/* ptrdiff_t */
+#include <stddef.h>
+#include <stdlib.h>
 int strcmp (const char *, const char *);
 int strncmp (const char *, const char *, size_t);
 size_t strlen (const char *);
+void *memcpy(void *, const void *, size_t);
+int memcmp(const void *, const void *, size_t);
 
 /* Imported functions */
 extern TYPE *findctype(int, INT, unsigned INT, TYPE *);
@@ -95,31 +98,72 @@ static struct
     }
 tstack[MAXTSTACK];
 
-/* String literal char pool */
-static char *slcptr = NULL;	/* Pointer into slcpool */
-static int slcleft;		/* Countdown of # free chars left */
-static int slcocnt;		/* Saved slcleft for deriving string len */
+/* Literal arena: only the unfinished literal may move. Completed
+** literals remain addressable until the next declaration reset. */
+struct slcblock_v66u {
+    struct slcblock_v66u *prev;
+    size_t capacity, used;
+    char data[1];
+};
+static struct slcblock_v66u *slcblock;
+static char *slcptr;
+static size_t slcleft;
 
-/* Macros to handle deposit of chars into string literal char pool (slcpool)*/
-#if 0	/* 5/91 Dynamic tables */
-static void slcresize();
-static unsigned char slcsize = 0;
- /* String literal character pool, non-static since CCSTMT needs csptr as
-  * an offset, thus base (slcpool) needed.
-  */
-static char *slcpool = NULL;
- #define slcreset() ((!slcpool? slcresize():0), slcleft =	\
-	 slcsize*DYN_SIZE - 1, slcptr=slcpool)
- #define slcput(c) ((--slcleft > 0 ? 0:slcresize()), *++slcptr = (c))
- #define slcend() ((--slcleft > 0 ? 0:slcresize()), *++slcptr = 0, slclen())
-#else
-static char slcpool[CPOOLSIZE];	/* String literal character pool */
- #define slcreset() (slcleft=CPOOLSIZE-1, slcptr=slcpool)
- #define slcput(c) (--slcleft > 0 ? *++slcptr = (c) : (c))
- #define slcend() (--slcleft > 0 ? (*++slcptr = 0, slclen()) : -1)
-#endif
- #define slcbeg() (slcocnt=slcleft, slcptr+1)
- #define slclen() (slcocnt - slcleft)
+static void
+slcreset(void)
+{
+    while (slcblock) {
+        struct slcblock_v66u *p = slcblock->prev;
+        free(slcblock);
+        slcblock = p;
+    }
+    slcptr = NULL;
+    slcleft = 0;
+}
+
+/* Each block has a spare leading byte, so slcptr is always valid.
+** Retain old blocks only when they contain committed literals. */
+static void
+slcensure(char **start, size_t extra)
+{
+    struct slcblock_v66u *p;
+    size_t len = slcblock ? slcptr + 1 - *start : 0;
+    size_t committed = slcblock ? *start - (slcblock->data + 1) : 0;
+    size_t cap = slcblock && !committed ? slcblock->capacity : 512;
+    if (slcblock && extra <= slcleft) return;
+    if (extra > (size_t)-1 - len - sizeof(*p))
+        efatal("String literal size overflow");
+    while (cap < len + extra) {
+        if (cap > ((size_t)-1 - sizeof(*p))/2)
+            cap = len + extra;
+        else cap *= 2;
+    }
+    if (slcblock && !committed) {
+        p = realloc(slcblock, sizeof(*p) + cap);
+        if (!p) efatal("Out of memory for string literal");
+    } else {
+        p = malloc(sizeof(*p) + cap);
+        if (!p) efatal("Out of memory for string literal");
+        p->prev = slcblock;
+        if (slcblock) {
+            slcblock->used = committed;
+            memcpy(p->data + 1, *start, len);
+        }
+    }
+    slcblock = p;
+    p->capacity = cap;
+    *start = p->data + 1;
+    slcptr = p->data + len;
+    slcleft = cap - len;
+}
+
+static char *
+slcbeg(void)
+{
+    char *start = slcblock ? slcptr + 1 : NULL;
+    slcensure(&start, 1);
+    return start;
+}
 
 /* LEXINIT() - Initialize the lexer
 **	The symbol table must have already been set up (by initsym)
@@ -133,7 +177,8 @@ lexinit(void)
     gnusize_pending = 0;
     tokstack = 0;
     ra_expr = 0;
-    savelits = 0;		/* OK to reset string literal char pool */
+    slcreset();
+    savelits = 0;
     if (!prepf)
 	nextoken();	/* Prime with 1st token */
 }
@@ -668,16 +713,19 @@ zerotok(void)
 static char *
 slcshare(char *start)
 {
-    char *p;
-    int i, len = slcptr + 1 - start;
-
-    for (p = slcpool + 1; start - p >= len; ++p) {
-        for (i = 0; i < len && p[i] == start[i]; ++i)
-            ;
-        if (i == len) {
-            slcptr = start - 1;
-            slcleft += len;
-            return p;
+    struct slcblock_v66u *b;
+    size_t len = slcptr + 1 - start;
+    for (b = slcblock; b; b = b->prev) {
+        size_t used = b == slcblock ? start - (b->data + 1) : b->used;
+        size_t i;
+        if (used < len) continue;
+        for (i = 0; i <= used - len; ++i) {
+            char *p = b->data + 1 + i;
+            if (!memcmp(p, start, len)) {
+                slcptr = start - 1;
+                slcleft += len;
+                return p;
+            }
         }
     }
     return start;
@@ -810,12 +858,14 @@ slcencode(char *p, int stride, unsigned INT value)
 }
 
 static int
-slcpromote(char *start, int count, int oldstride, int stride)
+slcpromote(char **startp, int count, int oldstride, int stride)
 {
-    int i, k, extra = count * (stride - oldstride);
+    int i, k;
+    size_t extra = (size_t)count * (stride - oldstride);
     unsigned INT v;
-    if (extra >= slcleft)
-        return 0;
+    char *start;
+    slcensure(startp, extra);
+    start = *startp;
     for (i = count; i > 0; --i) {
         v = 0;
         for (k = 0; k < oldstride; ++k)
@@ -845,10 +895,10 @@ strctok(char * s)
                 value=ucn_exec_v66s(value,0);
             } else value=(unsigned char)*s++;
             if (stride==1 && value>0377) {
-                if (!slcpromote(start,count,1,2)) goto overflow;
+                if (!slcpromote(&start,count,1,2)) goto overflow;
                 stride=2;
             }
-            if (stride>=slcleft) goto overflow;
+            slcensure(&start, stride);
             slcencode(slcptr+1,stride,value);
             slcptr+=stride;
             slcleft-=stride;
@@ -864,15 +914,16 @@ strctok(char * s)
 	slcreset();
     constant.ctype = strcontype;
     constant.cwide = 0;
-    constant.csptr = slcbeg();
-    while (*s)
-	(void)slcput(*s++);
-    if ((constant.cslen = slcend()) < 0)
-	{
-	error("Too many string literal chars, internal overflow");
-	return szerotok();
-	}
-    constant.csptr = slcshare(constant.csptr);
+    {
+        size_t len = strlen(s) + 1;
+        char *start = slcbeg();
+        slcensure(&start, len);
+        memcpy(start, s, len);
+        slcptr += len;
+        slcleft -= len;
+        constant.cslen = len;
+        constant.csptr = slcshare(start);
+    }
     return token = T_SCONST;
 overflow:
     error("Too many string literal chars, internal overflow");
@@ -899,7 +950,7 @@ trstrcon(void)
         if (wide) {
             ++cp;
             if (!(flags & NF_STRWIDE)) {
-                if (!slcpromote(start, count, stride, 5))
+                if (!slcpromote(&start, count, stride, 5))
                     goto overflow;
                 stride = 5;
                 flags = NF_STRWIDE;
@@ -916,13 +967,12 @@ trstrcon(void)
                 value &= tgcmask;
             }
             if (stride == 1 && value > 0377) {
-                if (!slcpromote(start, count, stride, 2))
+                if (!slcpromote(&start, count, stride, 2))
                     goto overflow;
                 stride = 2;
                 flags = NF_STR9;
             }
-            if (stride >= slcleft)
-                goto overflow;
+            slcensure(&start, stride);
             slcencode(slcptr + 1, stride, value);
             slcptr += stride;
             slcleft -= stride;
@@ -943,8 +993,7 @@ trstrcon(void)
         }
         cp = curval.cp;
     }
-    if (stride >= slcleft)
-        goto overflow;
+    slcensure(&start, stride);
     slcencode(slcptr + 1, stride, 0);
     slcptr += stride;
     slcleft -= stride;
@@ -960,24 +1009,6 @@ overflow:
     error("Too many string literal chars, internal overflow");
     return szerotok();
 }
-
-#if 0	/* 5/91 Dynamic tables */
-static void
-slcresize()
-{
-    ptrdiff_t offset = slcptr - slcpool;
-
-    ++slcsize;
-    slcpool = (char *) realloc (slcpool, slcsize * DYN_SIZE * sizeof(char));
-    if (slcpool == NULL)
-	jerr("Out of memory for string literal pool\n");
-    slcleft += DYN_SIZE * sizeof(char);
-    slcocnt += DYN_SIZE * sizeof(char);
-    slcptr = (char *) ((ptrdiff_t) slcpool + offset);
-    if (slcpool == NULL)
-	error("Too many string literal chars, internal overflow");
-}
-#endif
 
 static int
 szerotok(void)

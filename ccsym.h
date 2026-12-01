@@ -762,6 +762,7 @@ enum typespecs {
 #define tbitsize(t) ((t)->Tflag&0777)	/* Get size in bits for a type */
 #define TF_CONST	01000	/* Type is a "const" object */
 #define TF_VOLATILE	02000	/* Type is a "volatile" object */
+#define TF_RESTRICT     04000   /* C99 restrict-qualified pointer */
 
 #define TF_INTEG	010000L	/* Integral type */
 #define TF_FLOAT	020000L	/* Floating-point type */
@@ -791,7 +792,7 @@ enum typespecs {
 #define TF_VLA_STAR     040000000000L /* prototype VLA, unspecified extent */
 
 /* Combos */
-#define TF_QUALS (TF_CONST|TF_VOLATILE)	/* Type qualifiers */
+#define TF_QUALS (TF_CONST|TF_VOLATILE|TF_RESTRICT)	/* Type qualifiers */
 #define TF_SIQUALS (TF_SICONST|TF_SIVOLAT)	/* Type qualifiers in struct */
 #define TF_UINTEG (TF_INTEG+TF_UNSIGN)	/* to save space in alltypemacro */
 

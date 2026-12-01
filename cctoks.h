@@ -222,7 +222,7 @@ tokdef(T_UNSIGNED,"unsigned",	TKTY_RWTYPE, 0)
 tokdef(T_SIGNED,"signed",	TKTY_RWTYPE, RWF_ANSI)	/* (ANSI addition) */
 tokdef(T_CONST,	"const",	TKTY_RWTYPE, RWF_ANSI)	/* (ANSI addition) */
 tokdef(T_VOLATILE,"volatile",	TKTY_RWTYPE, RWF_ANSI)	/* (ANSI addition) */
-tokdef(T_RESTRICT,"restrict",	TKTY_RWTYPE, RWF_ANSI+RWF_C99)	/* C99: ignored qualifier */
+tokdef(T_RESTRICT,"restrict",	TKTY_RWTYPE, RWF_ANSI+RWF_C99)	/* C99 type qualifier */
 tokdef(T_BOOL,	"_Bool",	TKTY_RWTYPE, RWF_ANSI+RWF_C99)	/* C99 boolean type */
 tokdef(T_INLINE,"inline",	TKTY_RWTYPE, RWF_ANSI+RWF_C99)	/* C99: ignored function spec */
 tokdef(T_NORETURN,"_Noreturn",	TKTY_RWTYPE, RWF_ANSI+RWF_C11)	/* C11: ignored function spec */

@@ -31,7 +31,8 @@
 /* v27 carries the stable late-static library binding flag. */
 /* v28 preserves module-local aliases for 63-character static names. */
 /* v29 also carries the module-local mapping for sparse UCN keys. */
-#define KPCODE_VERSION 29
+/* v30 allows the 2051-word record for a 1023-case switch. */
+#define KPCODE_VERSION 30
 #define KPCODE_INT_CHUNKS 4
 #define KPCODE_WORD_MASK ((unsigned INT)0777777777777)
 
@@ -67,7 +68,7 @@ enum kpcode_record_kind {
     KPCODE_REC_STREAM_BEGIN_V65L
 };
 
-#define KPCODE_MAX_RECORD_WORDS 2048
+#define KPCODE_MAX_RECORD_WORDS 2051 /* 5 + 2 * 1023 cases */
 
 /* Finalized flush records are a wire contract, not the allocator's
 ** ring layout. Accept the largest existing producer (256 slots),

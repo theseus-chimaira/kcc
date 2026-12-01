@@ -1,3 +1,27 @@
+## v66u Additional C99 translation limits and restrict compatibility (2026-12-01)
+
+Raise the switch limit to 1023 cases and KPCODED to version 30
+(2051-word records). Accept older compatible versions with their
+original 2048-word record cap. Include frames are allocated only
+while active, allowing 15 nested includes; quoted includes search
+the physical including directory even after a logical #line change.
+Literal blocks grow without moving committed literal references;
+only the in-progress literal may move, and reset frees the arena.
+Restrict participates in qualified type compatibility and parameter
+adjustment, without alias-based optimization. Repeated qualifiers
+are accepted in explicit C99 mode. Default nine-bit ABI unchanged.
+
+New conformance fixtures: baseline KCC 154/264, GCC 528/528;
+candidate KCC 264/264. Expanded shared KCC replay 1892/1892,
+86 sources across 22 profiles. Remaining v66g active failures
+55/55; 132 retired invalid oracles have verified replacements.
+Policy 282/282 with 673 rejected adversarial controls; hosted
+phase identity 138/138, complete phase gate PASS. Five native
+images validate structurally. Image+BSS words: KCC/KCPP 36872,
+KPARSE 64535, KGEN 61350, KOPT 30102. Native execution and peak
+RAM, exhaustive conformance beyond individual limit probes, and
+fresh full-matrix replay remain open.
+
 ## v66t UCN identifier identity (2026-12-01)
 
 Recognize UCNs in raw identifier and pp-number tokens, preserving raw
