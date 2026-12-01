@@ -257,8 +257,24 @@ int inlevel;			/* 0 - top level */
  * from the beginning of the path which supplied its parent header. */
 static int inc_origin_kind, inc_origin_index;
 static int next_origin_kind, next_origin_index;
-static
-CCSRC srcin;
+/* Each include owns its translation lookahead. Raw C-SIX/ASCII storage
+** decoding remains below phase 1; a lexer replay is already phase 2. */
+#define PP_NOCHAR (-2)
+typedef struct {
+    CCSRC raw;
+    int question;              /* unmatched second question mark */
+    int phase1_saved;          /* lookahead for line splicing */
+    int replay;                /* lexer pushback, never translated again */
+} PPSOURCE;
+static PPSOURCE srcin;
+
+static int
+ppsource_init(PPSOURCE *s, FILE *fp)
+{
+    s->question = 0;
+    s->phase1_saved = s->replay = PP_NOCHAR;
+    return ccsrc_init(&s->raw, fp);
+}
 static
 int scanning_comment = 0;	/* flags true while in scancomm */
 
@@ -266,7 +282,7 @@ static
 struct
     {
     FILE    *cptr;	/* file pointer  */
-    CCSRC   csrc;	/* raw source decoder state */
+    PPSOURCE csrc;	/* decoder and translation state */
     filename cname;	/* filename      */
     int	    cpage;	/* page number   */
     int	    cline;	/* line number in page */
@@ -673,7 +689,7 @@ ppinit(void)
     erptr = errlin;		/* Init pointer to error-context buffer */
     erpleft = ERRLSIZE;		/* Set countdown of chars left in errlin */
     memset((char *) erptr, 0, erpleft);	/* Clear the circular buffer */
-    if (ccsrc_init(&srcin, in) != 0)
+    if (ppsource_init(&srcin, in) != 0)
 	efatal("Cannot initialize source input");
     pushstr("\n");		/* Prime input with EOL, set up 1st char! */
 
@@ -1399,19 +1415,52 @@ of the scan.  Each of them invokes at some point the types below it.
 	D. Passover scanning (for #if skipping)	(Phase 1-3)
 #endif
 
-/* NEXTCH() - Get next character.
-**	Implements Translation Phase 1 and 2.
-**	Handles trigraphs and quoted newlines ('\\' '\n').
-**
-**	Because the value returned by nextch() must be pushable by pushch(),
-**	and because we cannot call pushch() twice in a row on file input
-**	(otherwise STDIO's ungetc() complains), we have to divert input
-**	to come from a string whenever this routine does need to call pushch().
-**	This is why the calls to pushstr() exist.
-**
-**	Note: implement IESC escape char similar to MACESC so can
-**	easily insert special tokens (like temporary EOF) into input.
-*/
+/* Phase 1 consumes decoded physical characters only. In an unmatched
+** pair, replay the second question mark so overlapping runs work. The
+** raw decoder needs only its existing one-character pushback. Neither
+** an include boundary nor phase-2 splicing can manufacture a trigraph. */
+static int
+phase1char(void)
+{
+    int c, n;
+    if (srcin.phase1_saved != PP_NOCHAR) {
+        c = srcin.phase1_saved;
+        srcin.phase1_saved = PP_NOCHAR;
+        return c;
+    }
+    if (srcin.question) {
+        srcin.question = 0;
+        c = '?';
+    } else
+        c = ccsrc_getc(&srcin.raw);
+    if (c == '?' && clevel >= CLEV_STDC) {
+        n = ccsrc_getc(&srcin.raw);
+        if (n == '?') {
+            n = ccsrc_getc(&srcin.raw);
+            switch (n) {
+            case '=': return '#';
+            case '(': return '[';
+            case '/': return '\\';
+            case ')': return ']';
+            case '\'': return '^';
+            case '<': return '{';
+            case '!': return '|';
+            case '>': return '}';
+            case '-': return '~';
+            }
+            srcin.question = 1;
+        }
+        if (n != EOF) ccsrc_ungetc(n, &srcin.raw);
+    } else if (c == '\r') {
+        n = ccsrc_getc(&srcin.raw);
+        if (n != '\n' && n != EOF) ccsrc_ungetc(n, &srcin.raw);
+        c = '\n';
+    }
+    return c;
+}
+
+/* NEXTCH - phase 2 and physical-line accounting. Pushed strings and
+** lexer replay have already passed the source translation phases. */
 static
 int
 nextch (void)
@@ -1420,6 +1469,7 @@ nextch (void)
     char	 tmpbuf[200];
     char	 *tmp = tmpbuf;
     int		 skp_nl = 0;
+    int replayed, spliced = 0;
 
 
     /* First check for pushed-back string */
@@ -1434,22 +1484,14 @@ nextch (void)
 	return nextch();		/* and try for a new char */
 	}
 
-    /* Just get normal input char */
-
-    if (module_pragma)
-	ch = EOF;
-    else
-	{
-	ch = ccsrc_getc(&srcin);
-	if (ch == '\r')
-	    {
-	    int next = ccsrc_getc(&srcin);
-	    if (next != '\n' && next != EOF)
-		ccsrc_ungetc(next, &srcin);
-	    ch = '\n';
-	    }
-	}
-
+read_source:
+    replayed = srcin.replay != PP_NOCHAR;
+    if (replayed) {
+        ch = srcin.replay;
+        srcin.replay = PP_NOCHAR;
+    } else
+        ch = module_pragma ? EOF : phase1char();
+account_char:
     _ch_cpy = ch;		/* 12/90 ccstmt.c needs _ch_cpy */
 
     if (mlist && fstart && (inlevel <= 0) && (fline == 1))
@@ -1489,9 +1531,9 @@ nextch (void)
 	{
 	case EOF:			/* End Of File on input */
 				/* Do a couple of checks to verify */
-	    if (ccsrc_error(&srcin))
+	    if (ccsrc_error(&srcin.raw))
 	        error("I/O error detected while reading file %s", inpfname);
-	    else if (!ccsrc_eof(&srcin) && !module_pragma)
+	    else if (!ccsrc_eof(&srcin.raw) && !module_pragma)
 		int_error("nextch: spurious EOF");
 
 	    if (prevch != '\n' && prevch != EOF) /* Was last ch in file EOL? */
@@ -1555,99 +1597,20 @@ nextch (void)
 	    break;			/* Return EOF char */
 
 
-	case '?':			/* (&%#^#$(*@!!! trigraph hackery */
-	    {
-	    static
-	    int		skipflg;	/* TRUE if skipped a '?' */
-	    static
-	    int		intrig = 0;	/* TRUE if in this code already */
-
-	    
-	    if (clevel < CLEV_STDC)	/* Only if STDC */
-		break;
-
-	    if (intrig)
-		break;	/* If already scanning, just return char. */
-
-	    ++intrig;		/* Say scanning trigraph! */
-
-	    if (!skipflg		/* If we didn't skip a '?' already, */
-		  && nextch() != '?')	/* OK to read next ch. Two in a row? */
-		{
-		pushch (ch);		/* Nope, push back peeked-at char */
-		intrig = 0;		/* No longer scanning */
-		return pushstr ("?");	/* Return original q-mark */
-		}
-
-	    nextch ();		/* Got two '?'s in row!  Scan for third... */
-	    intrig = 0;		/* No longer scanning */
-	    skipflg = 0;		/* Skip hackery done */
-
-	    switch (ch)		/* Dispatch on 3rd char! */
-		{
-		case '=':
-		    ch = '#'; break;
-
-		case '(':
-		    ch = '['; break;
-
-		case '/':
-		    ch = '\\'; break;
-
-		case ')':
-		    ch = ']'; break;
-
-		case '\'':
-		    ch = '^'; break;
-
-		case '<':
-		    ch = '{'; break;
-
-		case '!':
-		    ch = '|'; break;
-
-		case '>':
-		    ch = '}'; break;
-
-		case '-':
-		    ch = '~'; break;
-
-		default:		/* Not trigraph, but simple pushback */
-		    pushch (ch);	/* Make use of 1-char file backup */
-		    return pushstr ("??"); /* OK to use string for other 2 */
-
-		case '?':		/* Not a trigraph, big screwup. */
-		    /*
-		     * On the next call we have to make sure that
-		     * re-examination starts again -- just pushing a
-		     * string back won't work right.  We also can't
-		     * count on having more than 1 char of file backup!
-		     * The solution is to realize that we'll come here
-		     * again when the pushch'd '?' is read from getc (),
-		     * so we don't try to push back the middle '?' at
-		     * all, and instead set a flag that says it was
-		     * "skipped"; when we do come back, we'll check
-		     * that flag and do the right thing.
-		     */
-
-		    pushch (ch);		/* Push back 3rd '?' */
-		    skipflg = 1;		/* Say 2nd is skipped */
-		    return pushstr ("?");	/* Return 1st */
-		}
-	    }
-
-	break;
-
     case '\\':
-	if (isceol(nextch()))	/* Check next char */
-	    {
-	    ch = 0;		/* Quoted EOL is ignored totally, to extent */
-	    return nextch();	/* of forgetting last char was EOL! */
-	    }
-	pushch(ch);		/* otherwise put char back */
-	ch_ungot = 1;		/* don't put in buffer twice -- KAR 8/90 */
-	return pushstr("\\");	/* and set up a pushch-able input */
-				/* and return backslash */
+        /* Phase 2 examines the next phase-1 character, not another
+        ** phase-2 result. Only the last backslash on a physical line
+        ** can splice it, and a splice never restarts phase 1. */
+        if (!replayed) {
+            int n = phase1char();
+            if (n == '\n') {
+                ch = n;
+                spliced = 1;
+                goto account_char;
+            }
+            srcin.phase1_saved = n;
+        }
+        break;
 
     case '\f':			/* Form-feed */
 	page++;			/* Starts new page */
@@ -1699,6 +1662,13 @@ nextch (void)
     else
 	skp_nl = 0;
 	} /* if mlist */
+
+        if (spliced) {
+            spliced = 0;
+            skp_nl = 0;
+            prevch = ch = 0;
+            goto read_source;
+        }
 
     break;
     default:
@@ -1819,8 +1789,10 @@ pushch(int c)
     /* File input, back up over that.
     ** Note that errlin and t/f/line only need to be fixed up for file input.
     */
-    if (c != ccsrc_ungetc(c, &srcin))
-	int_error("pushch: ungetc failed: %o", c);
+    if (c == EOF || srcin.replay != PP_NOCHAR)
+        int_error("pushch: invalid lexer replay: %o", c);
+    else
+        srcin.replay = c;
     if (isceol(c))
 	{
 	line--;				/* dont lose track of line count */
@@ -6122,7 +6094,10 @@ filepush(FILE * fp, char * fname, int lin, int pag, int flin)
 	return;				/* Just ignore it if not */
 	}
 
-    pushch(ch);				/* Remember current file input char */
+    /* The directive may be the final physical line of its parent.
+    ** EOF is already retained by the raw decoder, not a character to
+    ** push back. The include must still be processed before that EOF. */
+    if (ch != EOF) pushch(ch);
     if (eof)				/* If read-ahead has left us at */
 	eof = 0;			/* top-level EOF, undo it. */
     estrcpy(inc[inlevel].cname, inpfname);	/* Save old context */
@@ -6164,7 +6139,7 @@ filepush(FILE * fp, char * fname, int lin, int pag, int flin)
     inlevel++;				/* Create new context */
     estrcpy(inpfname, fname);		/* Set new current file name */
     in = fp;				/* Set new current input stream */
-    if (ccsrc_init(&srcin, in) != 0)
+    if (ppsource_init(&srcin, in) != 0)
 	efatal("Cannot initialize include source input");
     fline = flin;
     line = lin;

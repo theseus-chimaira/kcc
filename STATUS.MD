@@ -1,3 +1,27 @@
+## v66p trigraph translation and C-SIX source identity (2026-12-01)
+
+Recognize trigraphs on decoded physical characters before line splicing.
+Keep phase-1 lookahead and phase-2 lexer replay distinct and include-local;
+handle overlapping question marks, translated backslashes, consecutive
+backslashes and include directives at EOF. Raw CCSRC, C-SIX/S6REC and
+public formats unchanged. Native source spelling is preserved by CSIX;
+translation occurs after decoding, not during storage conversion.
+
+Original and new strict trigraph fixtures 132/132 across compilers
+(KCC 44, GCC 88); 22 former KCC compile failures fixed. Actual CSIX
+converter and independent encoder match for five fixtures, including
+packed ASCII7 input; exact roundtrip, KPT/assembly identity for ASCII,
+packed ASCII7 and C-SIX, mixed includes, strict C89/C99 EOF include and
+malformed escape rejection pass. Guard 860/860 on final compiler,
+policy 282/282 with 673 rejected controls; phase identity 106/106,
+inline and identifier phase linkage 24/24 each; digraph and _Pragma
+text checks pass. Inventory/ownership clean. No GCC source modifications.
+Native image+BSS KCC/KCPP 35983 (+61; image +29, BSS +32), KPARSE
+63940, KGEN 61210, KOPT 30016 unchanged. Five DXRs validate; actual
+native guest execution and peak RAM unverified. 73 staged files match
+tested prefix, shared install deferred. Next: missing strict constraint
+diagnostics (VLA compound literals, restrict, inline).
+
 ## v66o strict address-of-array/function (2026-12-01)
 
 Strict ANSI C formerly fell through to the pre-ANSI rejection of unary
