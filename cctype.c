@@ -1265,9 +1265,12 @@ nisnull(struct node ** an)
     if (clevel >= CLEV_ANSI) {
 	/* Stupid ANSI mistake, but must support (void *)0 */
 	if (n->Ntype == voidptrtype) {		/* If type is (void *) */
-	    if (n->Nop != N_CAST		/* see if it's a cast */
-	      || !tisinteg(n->Ntype))		/* of an integer */
-		return 0;
+            /* The cast result is void *, so test the operand type,
+            ** not the result type. Preserve the cast until its value
+            ** has been checked; nonzero integer casts are not null. */
+            if (n->Nop != N_CAST || n->Nleft == NULL
+              || !tisinteg(n->Nleft->Ntype))
+                return 0;
 	    n = n->Nleft = evalexpr(n->Nleft);	/* Sigh, must eval it */
 	} else if (tisinteg(n->Ntype) && n->Nop != N_ICONST)
 	    *an = n = evalexpr(n);		/* Ensure expr is evaluated */

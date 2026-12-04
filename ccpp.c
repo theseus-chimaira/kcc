@@ -23,6 +23,9 @@
 /* Imported functions used here */
 extern
 SYMBOL *symfind(char *, int); /*CCSYM to look up macro or identifier */
+#if KCC_PHASE_CPP
+extern SYMBOL *pp_findident_v1(char *);
+#endif
 extern
 SYMBOL *symgcreat(char *);	/* CCSYM to create a macro name */
 extern
@@ -2890,6 +2893,17 @@ findident(void)
         return curpp;
     }
 
+#if KCC_PHASE_CPP
+    /* The consumer interns C identifiers. Only macro definitions belong
+    ** in the split preprocessor's symbol table; cooked spellings survive
+    ** unchanged, including unexpanded function-like macro names. */
+    cursym = NULL;
+    {
+        SYMBOL *macro = pp_findident_v1(cp);
+        if (macro && !curptr && mexptop(macro, 0, raw_token_line_v60i))
+            return nextpp_token_v66k();
+    }
+#else
     /* See if this symbol is already defined as a macro or C sym. */
     /* Note that if curptr is set, token came from cooked tokenlist and so
     ** is not to be expanded.
@@ -2913,6 +2927,7 @@ findident(void)
 	    cursym = shmacsym(symgcreat(cp));	/* create shadow sym */
 	    }
 	}
+#endif
     return curpp;
 }
 

@@ -109,7 +109,7 @@ ppinit(void)
     d = getbyte(in);
     if (a != KCC_PHASE_MAGIC_0 || b != KCC_PHASE_MAGIC_1 ||
         c != KCC_PHASE_MAGIC_2 || d != KCC_PHASE_MAGIC_3)
-        jerr("Input is not a KCC KPTB preprocessor stream");
+        fatal("Input is not a KCC KPTB preprocessor stream");
 }
 
 int
@@ -135,17 +135,19 @@ nextpp(void)
     if (stream_eof)
         return T_EOF;
 
+    /* Malformed streams cannot be resynchronized. Stop before using
+     * partially initialized record lengths, tags or payloads. */
     for (;;) {
         tag = getbyte(in);
         if (tag < 0)
-            jerr("Unexpected EOF in KCC preprocessor stream");
+            fatal("Unexpected EOF in KCC preprocessor stream");
 
         if (tag == KCC_PHASE_LOCATION) {
             if (get18(in, &fl) != 0 || get18(in, &tl) != 0 ||
                 get18(in, &pg) != 0 || get18(in, &ln) != 0 ||
                 get16(in, &n) != 0 || n >= FNAMESIZE ||
                 ensure_tokbuf(n) != 0 || getchars(in, tokbuf, n) != 0)
-                jerr("Corrupt location record in KCC preprocessor stream");
+                fatal("Corrupt location record in KCC preprocessor stream");
             fline = (int)fl;
             tline = (int)tl;
             page = (int)pg;
@@ -160,11 +162,11 @@ nextpp(void)
         }
 
         if (tag != KPT_ATTR_EVENT_V63T && tag != KPT_KEYWORD_V63S && (tag <= 0 || tag >= NTOKDEFS))
-            jerr("Corrupt token type %d in KCC preprocessor stream", tag);
+            fatal("Corrupt token type %d in KCC preprocessor stream", tag);
         if (get16(in, &n) != 0)
-            jerr("Corrupt token record in KCC preprocessor stream");
+            fatal("Corrupt token record in KCC preprocessor stream");
         if (ensure_tokbuf(n) != 0 || getchars(in, tokbuf, n) != 0)
-            jerr("Corrupt token record in KCC preprocessor stream");
+            fatal("Corrupt token record in KCC preprocessor stream");
 
         if (tag == T_FCONST &&
             (n != KPT_FP_BYTES ||
@@ -173,31 +175,31 @@ nextpp(void)
              (unsigned char)tokbuf[2] > 1 ||
              (unsigned char)tokbuf[3] > 017 ||
              (unsigned char)tokbuf[8] > 017))
-            jerr("Corrupt floating token in KCC preprocessor stream");
+            fatal("Corrupt floating token in KCC preprocessor stream");
 
         if (tag == T_ICONST) {
             unsigned int kind=(unsigned char)tokbuf[0];
             if (n<6 || kind>KPT_INT_ULL || n!=KPT_INT_PREFIX(kind) ||
                 (unsigned char)tokbuf[1]>(kind>=KPT_INT_LL ? 7 : 017) ||
                 (kind>=KPT_INT_LL && (unsigned char)tokbuf[6]>017))
-                jerr("Corrupt integer token in KCC preprocessor stream");
+                fatal("Corrupt integer token in KCC preprocessor stream");
         }
 
         if (tag==KPT_ATTR_EVENT_V63T) {
             unsigned int e=(unsigned char)tokbuf[0], v;
             if (!n || e>ATTR_NOINSTR_V66F)
-                jerr("Corrupt attribute event");
+                fatal("Corrupt attribute event");
             if (e==ATTR_ALIGN_V63T || e==ATTR_WIDTH_V63T) {
                 v=(unsigned char)tokbuf[1];
                 if (n!=2 || (e==ATTR_ALIGN_V63T ?
                     (v!=1 && v!=2 && v!=4) :
                     (v!=6 && v!=7 && v!=8 && v!=9 && v!=16 &&
                      v!=18 && v!=32 && v!=36)))
-                    jerr("Corrupt attribute event operand");
+                    fatal("Corrupt attribute event operand");
             } else if (e>=ATTR_UNKNOWN_V63T && e<=ATTR_LEX_WIDE_OVERFLOW_V65T) {
                 if (n<2 || strlen(tokbuf+1)!=n-1)
-                    jerr("Corrupt attribute event name");
-            } else if (n!=1) jerr("Corrupt attribute event length");
+                    fatal("Corrupt attribute event name");
+            } else if (n!=1) fatal("Corrupt attribute event length");
         }
 
         curpp = tag;
@@ -207,7 +209,7 @@ nextpp(void)
             unsigned int k=(unsigned char)tokbuf[0];
             if (n!=1 || !k || k>=NTOKDEFS ||
                 TOKTYPE_V67C(k)<TKTY_RWTYPE || TOKTYPE_V67C(k)>TKTY_RWOP)
-                jerr("Corrupt keyword token");
+                fatal("Corrupt keyword token");
             curpp=k;
             curval.cp=NULL;
         }
@@ -225,6 +227,6 @@ void
 pushpp(void)
 {
     if (pushed)
-        jerr("KCC preprocessor stream pushback overflow");
+        fatal("KCC preprocessor stream pushback overflow");
     pushed = 1;
 }

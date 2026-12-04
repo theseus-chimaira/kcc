@@ -3620,11 +3620,29 @@ implicit_exit_v65v(SYMBOL *s)
     return s;
 }
 
+/* A full SYMBOL is needed only for an implicit function declaration.
+** Keep it out of the recursive primary-expression frame: nested
+** parentheses otherwise reserve a symbol for every expression level. */
+static SYMBOL *
+implicit_function_decl_v1(SYMBOL *s, TYPE **declared)
+{
+    SYMBOL d;
+
+    note("Call to undeclared function %S", s);
+    d.Sclass = SC_EXTREF;
+    d.Sflags = 0; /* No explicit function attributes. */
+    d.Stype = findftype(inttype, (TYPE *)NULL);
+    s = funchk(0, SC_EXTREF, &d, s);
+    *declared = d.Stype;
+    ++s->Srefs;
+    return s;
+}
+
 static NODE *
 primary(void)
 {
     NODE *n;
-    SYMBOL *s, d;
+    SYMBOL *s;
     TYPE *declared = NULL;
 
     switch (token)
@@ -3690,13 +3708,7 @@ primary(void)
 			/* Pretend we declared this identifier as
 			** "extern int ident();" in the current block.
 			*/
-			    note("Call to undeclared function %S", s);
-			    d.Sclass = SC_EXTREF;
-			    d.Sflags = 0; /* No explicit function attributes. */
-			    d.Stype = findftype(inttype, (TYPE *)NULL);
-			    s = funchk(0, SC_EXTREF, &d, s);
-                            declared = d.Stype;
-			    s->Srefs++;	/* Referenced by call */
+			    s = implicit_function_decl_v1(s, &declared);
 			}
 
 	    /* Now can drop through to handle normally */

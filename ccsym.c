@@ -272,8 +272,8 @@ syminit(void)
     minsym = symbol;
 }
 
-SYMBOL *
-symfind(char *str, int creatf)
+static SYMBOL *
+pp_lookup_v1(char *str, int creatf, int diagnose)
 {
     SYMBOL tmp;
     SYMBOL *s;
@@ -289,15 +289,30 @@ symfind(char *str, int creatf)
 	    break;
 	}
     if (s == NULL) {
-	if (!creatf)
-	    return NULL;
-	s = pp_symmk(&tmp, h);
+	if (creatf)
+	    s = pp_symmk(&tmp, h);
     }
-    if (trunc) {
-        if (cstdmode >= CSTD_C99) error("Identifier exceeds 63 characters: %S", s);
-        else note("Identifer truncated: %S", s);
+    if (trunc && (s || diagnose)) {
+        SYMBOL *name = s ? s : &tmp;
+        if (cstdmode >= CSTD_C99) error("Identifier exceeds 63 characters: %S", name);
+        else note("Identifer truncated: %S", name);
     }
     return s;
+}
+
+SYMBOL *
+symfind(char *str, int creatf)
+{
+    return pp_lookup_v1(str, creatf, 0);
+}
+
+/* Lookup without allocating a C symbol, but preserve the normal identifier
+** length diagnostic even when no macro definition matches. */
+SYMBOL *
+pp_findident_v1(char *str)
+{
+    SYMBOL *s = pp_lookup_v1(str, 0, 1);
+    return s && s->Sclass == SC_MACRO ? s : NULL;
 }
 
 SYMBOL *

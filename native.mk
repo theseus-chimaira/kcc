@@ -180,7 +180,7 @@ $(NATIVE_KOPT_DXR): $(NATIVE_BACKEND_RUNTIME) $(NATIVE_KOPT_OBJS) $(NATIVE_FP36_
 
 # Ordinary native sources share their suffixes with the host source inventory.
 # The KIR reader and writer are native-only in the split bootstrap.
-NATIVE_PLAIN_ASMS = $(NATIVE_ASMS) $(NATIVE_BUILD_DIR)/cckirread.s \
+NATIVE_PLAIN_ASMS = $(filter-out $(NATIVE_BUILD_DIR)/ccpp.s,$(NATIVE_ASMS)) $(NATIVE_BUILD_DIR)/cckirread.s \
     $(NATIVE_BUILD_DIR)/cckirwrite.s
 
 $(NATIVE_PLAIN_ASMS): $(KCC)
@@ -190,7 +190,7 @@ $(NATIVE_PLAIN_ASMS): $(KCC)
 
 # CPP assembly variant.
 NATIVE_CPP_ASMS = \
-	$(NATIVE_BUILD_DIR)/ccppout.s $(NATIVE_BUILD_DIR)/cc-cpp.s $(NATIVE_BUILD_DIR)/ccout-cpp.s $(NATIVE_BUILD_DIR)/ccerr-cpp.s $(NATIVE_BUILD_DIR)/ccsym-cpp.s \
+	$(NATIVE_BUILD_DIR)/ccpp.s $(NATIVE_BUILD_DIR)/ccppout.s $(NATIVE_BUILD_DIR)/cc-cpp.s $(NATIVE_BUILD_DIR)/ccout-cpp.s $(NATIVE_BUILD_DIR)/ccerr-cpp.s $(NATIVE_BUILD_DIR)/ccsym-cpp.s \
 	$(NATIVE_BUILD_DIR)/ccdata-cpp.s
 
 $(NATIVE_CPP_ASMS): $(KCC)

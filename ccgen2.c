@@ -2455,16 +2455,18 @@ gassign(NODE *n)
 	    }
 	else if (Register_Id(nod))	/* approximate stomem for registers */
 	    {
-	    r_preserve = nod->Nid->Sreg;
-	    if (siz == 1)
-		{
-		ra = vrtyped_v66z(0, nod->Ntype);
-		code00(P_MOVE, ra->Vrloc, r1->Vrloc);
-		}
-	    else
-		int_error ("gassign: reg argument size > 1");
-	    vrfree (r1);
-	    return ra;
+            /* The assignment value is independent of the stored register
+            ** variable. An enclosing cast or arithmetic operation may
+            ** destructively transform its temporary. Never bind that
+            ** temporary to the lvalue's preserved physical register. */
+            if (siz == 1)
+                {
+                code00(P_MOVE, nod->Nid->Sreg, vrtoreal(r1));
+                return r1;
+                }
+            int_error("gassign: reg argument size > 1");
+            vrfree(r1);
+            return NULL;
 	    }
 	else
 	    {
