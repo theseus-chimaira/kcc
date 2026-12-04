@@ -1,58 +1,50 @@
 	.text
 	.globl	memcmp
-; PDP-6 freestanding memcmp: unsigned 9-bit characters.
-; AC1/AC2 byte pointers, AC3 length. Return -1, 0, or +1 in AC1.
-; Word comparisons are legal only at equal 36-bit word boundaries and
-; when at least four bytes remain. A mismatching word is resolved using
-; byte pointers, preserving the ordering of its first differing byte.
-; No stack use. All scratch registers are call-clobbered (AC0..AC7).
+; Unsigned 9-bit comparison. Return -1/0/+1, no stack.
+; AC1 and AC2 remain canonical local byte pointers. At equal word
+; boundaries skip complete equal words, then compare bytes in order.
+; AC7 selects the byte-only loop for unequal pointer left halves.
+; Equal halves permit peeling to the canonical word boundary; testing
+; the full half preserves the original P/S/I/X restrictions.
 memcmp:
 	jumpe	3,memcmp_v2_equal
+	movei	7,memcmp_v2_byte
 	move	4,1
-	move	5,2
+	xor	4,2
+	tlne	4,0777777
+	jrst	memcmp_v2_byte
+	movei	7,memcmp_v2_check
 memcmp_v2_check:
 	caige	3,4
 	jrst	memcmp_v2_byte
-	hlrz	6,4
-	cain	6,0331100
-	jrst	memcmp_v2_second
-	jrst	memcmp_v2_byte
-memcmp_v2_second:
-	hlrz	6,5
-	cain	6,0331100
-	jrst	memcmp_v2_word
+	hlrz	4,1
+	caie	4,0331100
 	jrst	memcmp_v2_byte
 memcmp_v2_word:
-	hrrz	6,4
-	move	6,(6)
-	hrrz	7,5
-	came	6,(7)
+	hrrz	4,1
+	move	4,(4)
+	hrrz	5,2
+	came	4,(5)
 	jrst	memcmp_v2_byte
-	hrrz	4,4
-	addi	4,1
-	hrli	4,0331100
-	addi	7,1
-	move	5,7
-	hrli	5,0331100
+	addi	1,1
+	addi	2,1
 	subi	3,4
-	jumpn	3,memcmp_v2_check
-	jrst	memcmp_v2_equal
+	jumpe	3,memcmp_v2_equal
+	cail	3,4
+	jrst	memcmp_v2_word
 memcmp_v2_byte:
-	ldb	6,4
-	ldb	7,5
-	camn	6,7
+	ldb	4,1
+	ldb	5,2
+	camn	4,5
 	jrst	memcmp_v2_next
-	caml	6,7
-	jrst	memcmp_v2_greater
 	seto	1,
-	popj	17,
-memcmp_v2_greater:
+	caml	4,5
 	movei	1,1
 	popj	17,
 memcmp_v2_next:
-	ibp	4
-	ibp	5
-	sojn	3,memcmp_v2_check
+	ibp	1
+	ibp	2
+	sojn	3,(7)
 memcmp_v2_equal:
 	setz	1,
 	popj	17,

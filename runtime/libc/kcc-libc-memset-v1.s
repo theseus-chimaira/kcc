@@ -5,19 +5,12 @@
 ; Char units are 9 bits and four chars form a 36-bit word.  The short
 ; path touches only requested bytes; the aligned path fills full words.
 memset:
-	move	6,1
 	jumpe	3,memset_done
+	move	6,1
 	andi	2,777
-	move	4,2
-	lsh	4,11	; 9 bits (DAS reads bare literals as octal)
-	ior	4,2
-	move	5,4
-	lsh	5,22	; 18 bits
-	ior	4,5
 
 memset_peel:
-	cail	3,4
-	trna
+	caige	3,4
 	jrst	memset_bytes
 	hlrz	5,6
 	cain	5,0331100
@@ -27,6 +20,12 @@ memset_peel:
 	soja	3,memset_peel
 
 memset_words:
+	move	4,2
+	lsh	4,11	; 9 bits (DAS reads bare literals as octal)
+	ior	4,2
+	move	5,4
+	lsh	5,22	; 18 bits
+	ior	4,5
 	move	5,3
 	ash	5,-2
 	andi	3,3
@@ -39,21 +38,17 @@ memset_words:
 	hrrz	7,6
 	addi	7,1
 	hrl	7,6
-	move	2,6
-	add	2,5
-	subi	2,1
-	blt	7,(2)
-	add	6,5
-	jumpe	3,memset_done
-	; Restore the 9-bit fill value after borrowing AC2 for BLT's end.
-	move	2,4
-	andi	2,777
-	hrli	6,0331100
-	jrst	memset_bytes
+	; Keep the byte fill in AC2 and share the scalar word tail.
+	add	5,6
+	move	6,5
+	subi	5,1
+	blt	7,(5)
+	jrst	memset_tail
 memset_word_loop:
 	movem	4,(6)
 	addi	6,1
 	sojn	5,memset_word_loop
+memset_tail:
 	jumpe	3,memset_done
 	hrli	6,0331100
 
