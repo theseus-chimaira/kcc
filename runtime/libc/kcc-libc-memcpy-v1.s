@@ -27,9 +27,9 @@ memcpy_words:
 	andi 3,3
 	hrrz 6,6
 	hrrz 2,2
-	; On large aligned transfers BLT copies all complete words with one
-	; instruction. The byte tail is handled by the original DPB path.
-	caige 5,4
+	; With two or more complete words BLT amortizes its setup on
+	; the Type 166 (Task E v59). Preserve the DPB byte tail.
+	caige 5,2
 	jrst memcpy_word_loop
 	hrrz 4,6
 	hrl 4,2

@@ -32,9 +32,9 @@ p10bcopy_v2:
 p10bcopy_v2_word:
 	camge	3,5
 	jrst	p10bcopy_v2_byte
-	; BLT setup is amortized once at least four complete words remain.
+	; Type 166 Task E: copy crossover at two complete words.
 	move	2,5
-	imuli	2,4
+	imuli	2,2
 	camge	3,2
 	jrst	p10bcopy_v2_one_word
 	; IDIV gives complete words in AC3 and trailing bytes in AC4.
@@ -126,11 +126,11 @@ p10bfill_v2_thirtysix:
 p10bfill_v2_word:
 	camge	3,7
 	jrst	p10bfill_v2_bytes
-	; Four or more whole words: seed the first destination word and
+	; Three or more whole words: seed the first destination word and
 	; forward-BLT its contents through the remainder. Preserve the
 	; original byte value (AC2) via the replicated word in AC0.
 	move	5,7
-	imuli	5,4
+	imuli	5,3
 	camge	3,5
 	jrst	p10bfill_v2_one_word
 	move	0,4
