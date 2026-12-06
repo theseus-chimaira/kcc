@@ -213,6 +213,20 @@ frameindex_v11(void)
     return fnvla_v11 ? R_MAXREG : R_SP;
 }
 
+/* An aggregate call result is a fixed automatic, including in a
+** function with VLAs or alloca. autooff_v11 already selects the
+** proper displacement; its base must match. */
+static void
+retstructaddr_v1(VREG *r, SYMBOL *s)
+{
+    if (fnvla_v11)
+        codemdx(P_MOVEI, vrtoreal(r), (SYMBOL *)NULL,
+                autooff_v11(s), R_MAXREG);
+    else
+        code13(P_MOVE, r, autooff_v11(s));
+}
+
+
 /* Internal functions */
 static VREG *gexpr(NODE *),
 	*gternary(NODE *);
@@ -6499,8 +6513,7 @@ gcall (NODE* n)
 		}
 
 	    if (siz > GCCABI_RET_REGS)
-		code13(P_MOVE, VR_RETVAL,
-		    autooff_v11(n->Nretstruct));
+		retstructaddr_v1(VR_RETVAL, n->Nretstruct);
 	    abiregwords = gccabi_load_args(arglist,
 		    siz > GCCABI_RET_REGS ? 1 : 0, n->Nleft->Ntype->Tproto);
 	    if (abiregwords) {
@@ -6511,8 +6524,7 @@ gcall (NODE* n)
 		}
 	    }
 	else if (siz > GCCABI_RET_REGS)
-	    code13(P_MOVE, VR_RETVAL,
-		autooff_v11(n->Nretstruct));
+	    retstructaddr_v1(VR_RETVAL, n->Nretstruct);
 	}
     /* The direct ABI path may use transient stack storage while evaluating
     ** register arguments.  Such spill/temporary state belongs to expression
@@ -6578,8 +6590,9 @@ gcall (NODE* n)
 	INT roff;
 	roff = autooff_v11(n->Nretstruct);
 	for (narg = 0; narg < siz; ++narg)
-	    codemdx(P_MOVEM, narg + 1, (SYMBOL *)NULL, roff + narg, R_SP);
-	code13(P_MOVE, (r = vrretget()), roff);
+	    codemdx(P_MOVEM, narg + 1, (SYMBOL *)NULL, roff + narg,
+                frameindex_v11());
+	retstructaddr_v1((r = vrretget()), n->Nretstruct);
 	}
     else if (siz == 1)
 	r = vrretget ();		/* one return register */
@@ -6590,8 +6603,7 @@ gcall (NODE* n)
     }
     else if (siz > GCCABI_RET_REGS)
 	{
-	code13 (P_MOVE, (r = vrretget ()),
-		autooff_v11(n->Nretstruct));
+	retstructaddr_v1((r = vrretget()), n->Nretstruct);
 	}
     else
 	return NULL;			/* Returning void */

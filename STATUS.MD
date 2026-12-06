@@ -1,3 +1,23 @@
+## 2026-12-06: corrected host compiler release
+
+Main source rebuild byte-identical to the private KCC qualified
+for VLA aggregate return and DAS V14. User authorized release.
+The shared runtime and native bootstrap remain unchanged;
+native KGEN and full ABI qualification are separate work.
+
+## 2026-12-06: dynamic-frame aggregate-result ABI correction
+
+Fixed hidden aggregate return pointers and 3/4-word register-result
+spill slots in VLA-bearing functions. All fixed slots use AC14 with
+the fixed-frame displacement; non-VLA paths unchanged. Pinned old
+1c01dc1 reproduces installed KCC assembly exactly. Independent
+PDP-6 SIMH/D6FS probes: eight old negative controls fail, eight
+corrected optimized/unoptimized cases pass. Includes 5-word result
+with stack arguments, 3/4-word register results and retained VLA
+data. Source correction adopted, no shared-prefix installation or
+native compiler self-host qualification. See
+pdp10-doc/TOOLCHAIN/KCC-VLA-AGGREGATE-RETURN-20261206-V1.MD.
+
 ## v66u Additional C99 translation limits and restrict compatibility (2026-12-01)
 
 Raise the switch limit to 1023 cases and KPCODED to version 30

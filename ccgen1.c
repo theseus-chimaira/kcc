@@ -1488,8 +1488,16 @@ greturn (NODE *n)
 	else
 	    {				/* Larger aggregate: hidden result ptr in AC1 */
 	    r2 = vrget();
-	    code13(P_MOVE, r2, -1 - stackoffset); /* Get addr of arg 0 */
-	    code4(P_MOVE, r2, r2);	/* Get ptr to place to return block */
+            /* The hidden result pointer occupies the first argument
+            ** slot. In a dynamic frame, SP no longer addresses that
+            ** slot; use the same fixed anchor as ordinary arguments. */
+            if (fnvla_v11)
+                codemdx(P_MOVE, vrtoreal(r2), (SYMBOL *)NULL,
+                    -1 - fnframesave - maxauto, R_MAXREG);
+            else {
+                code13(P_MOVE, r2, -1 - stackoffset);
+                code4(P_MOVE, r2, r2);
+            }
 	    code4s(P_SMOVE, r2, r, 0, siz);	/* Copy the block */
 	    vrfree(r2);
 	    }
