@@ -1,3 +1,15 @@
+## 2026-12-06: TLZ target halfword output correction
+
+Hosted realcode P_AND lowering complemented a host-width INT
+and shifted by 18 without truncating to the target halfword.
+Limit the extracted complement to 18 bits. Old compiler emits
+oversized TLZ operands; new compiler emits exact legal operands.
+39 immediate checks and 234 PDP-6 SIMH mask-result checks pass.
+V19 DAS executable/bundle rebuilt with corrected KCC exactly
+matches the qualified old-compiler pair. Adopted source only,
+no full compiler/native bootstrap requalification or install.
+See pdp10-doc/TOOLCHAIN/KCC-TLZ-HOST-WIDTH-20261206-V1.MD.
+
 ## 2026-12-06: corrected host compiler release
 
 Main source rebuild byte-identical to the private KCC qualified

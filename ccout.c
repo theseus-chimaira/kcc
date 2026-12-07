@@ -1297,7 +1297,10 @@ realcode (PCODE *p)
 		{
 		p->Pop = P_TLZ;
 		typ = PTA_RCONST;
-		p->Pvalue = (unsigned INT) (~p->Pvalue) >> 18;
+		/* The host INT may be wider than a target word.
+                 * Complement and extract only the target left half. */
+                p->Pvalue = ((unsigned INT) (~p->Pvalue) >> 18)
+                    & 0777777L;
 		}
 	    else if (( (unsigned INT)p->Pvalue >> 18) == 0777777L) /* 777777,,x */
 		{
