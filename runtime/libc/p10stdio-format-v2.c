@@ -18,12 +18,29 @@
 #include <stddef.h>
 #include <limits.h>
 
+/* Buffer-only selection keeps the small legacy formatter ABI, but
+ * shares its implementation with the callback and floating profiles. */
+#ifdef P10STDIO_BUFFER_ONLY_V329
+#ifdef P10STDIO_FLOAT_V3
+#error "buffer-only v1 and floating v3 are separate profiles"
+#endif
+#define p10stdio_sink_v2 p10stdio_sink_v1
+#define p10stdio_emit_v2 p10stdio_emit_v1
+#define p10stdio_repeat_v2 p10stdio_repeat_v1
+#define p10stdio_digits_v2 p10stdio_digits_v1
+#define p10stdio_number_v2 p10stdio_number_v1
+#define p10stdio_decimal_v2 p10stdio_decimal_v1
+#define p10stdio_render_v2 p10stdio_render_v1
+#endif
+
 struct p10stdio_sink_v2 {
     char *buffer;
     size_t capacity;
     size_t count;
+#ifndef P10STDIO_BUFFER_ONLY_V329
     int (*emit)(void *, int);
     void *emit_context;
+#endif
     int failed;
 };
 
@@ -32,18 +49,23 @@ p10stdio_emit_v2(struct p10stdio_sink_v2 *out, int ch)
 {
     /* Numerical formatting may issue several emissions in one call.
      * Once an I/O sink fails, never invoke it a second time. */
+#ifndef P10STDIO_BUFFER_ONLY_V329
     if (out->failed)
         return;
+#endif
     if (out->count == (size_t)-1) {
         out->failed = 1;
         return;
     }
+#ifndef P10STDIO_BUFFER_ONLY_V329
     if (out->emit != (int (*)(void *, int))0) {
         if ((*out->emit)(out->emit_context, ch) != 0) {
             out->failed = 1;
             return;
         }
-    } else if (out->capacity != 0 && out->count < out->capacity - 1)
+    } else
+#endif
+    if (out->capacity != 0 && out->count < out->capacity - 1)
         out->buffer[out->count] = (char)ch;
     ++out->count;
 }
@@ -336,8 +358,10 @@ vsnprintf(char *destination, size_t size, const char *format, va_list args)
     out.buffer = destination;
     out.capacity = size;
     out.count = 0;
+#ifndef P10STDIO_BUFFER_ONLY_V329
     out.emit = (int (*)(void *, int))0;
     out.emit_context = (void *)0;
+#endif
     out.failed = 0;
     rc = p10stdio_render_v2(&out, format, args);
     if (size != 0) {
@@ -349,6 +373,7 @@ vsnprintf(char *destination, size_t size, const char *format, va_list args)
     return (int)out.count;
 }
 
+#ifndef P10STDIO_BUFFER_ONLY_V329
 /*
  * Backend extension: one character is written immediately per callback.
  * Only the OS-specific archive provides a callback.  A failed write
@@ -373,6 +398,8 @@ __p10stdio_vformat_v2(const char *format, va_list args,
         return -1;
     return (int)out.count;
 }
+
+#endif
 
 int
 snprintf(char *destination, size_t size, const char *format, ...)
