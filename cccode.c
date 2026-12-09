@@ -1307,7 +1307,8 @@ codek4(int op, struct vreg * reg, struct vreg * idx)
     r = ufcreg(vrtoreal(idx));
     s = vrstoreal(r3 = vrget(), idx);
     code00(P_SETM, s, r);	/* Use this to avoid losing r2 */
-    r = vrstoreal(reg, r3);
+    /* Like code4, allow an opcode with no AC operand (IBP). */
+    r = reg ? vrstoreal(reg, r3) : 0;
     s = vrreal(r3);
     vrfree(r3);
     code40(op, r, s, 0);
