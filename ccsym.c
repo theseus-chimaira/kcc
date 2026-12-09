@@ -3080,24 +3080,33 @@ sizeptobj(struct type * t)
 {
     TYPE *p;
 
+    /* Packed records and arrays of packed records use a continuous
+    ** byte stream.  Count the full extent of all fixed dimensions, in
+    ** native pointer units (bits for an S=1 logical pointer). */
+    if (t->Tspec == TS_PTR && (p = t->Tsubt) != NULL)
+        {
+        INT count = 1;
+        while (p->Tspec == TS_ARRAY && p->Tsubt != NULL)
+            {
+            count *= p->Tsize;
+            p = p->Tsubt;
+            }
+        if (tispacked(p))
+            return count * p->Tbytes * (tisbitptr(t) ? TGSIZ_CHAR : 1);
+        }
+
     if (tisbitptr(t) && (p = t->Tsubt) != NULL)
         {
         INT bits;
-        if (tispacked(p))
-            return p->Tbytes * TGSIZ_CHAR;
         bits = tbitsize(p);
         if (bits > 0 && bits <= TGSIZ_WORD)
             return ((bits + TGSIZ_CHAR - 1) / TGSIZ_CHAR) * TGSIZ_CHAR;
         }
-    if (t->Tspec == TS_PTR && (p = t->Tsubt) != NULL && tispacked(p))
-        return p->Tbytes;
     if (tispackedptr(t) && (p = t->Tsubt) != NULL)
         {
         INT bits = tbitsize(p);
         if (bits > 0 && bits <= TGSIZ_WORD)
             return (bits + TGSIZ_CHAR - 1) / TGSIZ_CHAR;
-        if (tispacked(p))
-            return p->Tbytes;
         }
     return (tisbytepointer(t)		/* If byte pointer, handle specially */
 	? sizearray(t->Tsubt)		/* Bytes: either 1 or # elements */

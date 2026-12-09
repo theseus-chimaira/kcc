@@ -7150,8 +7150,13 @@ gaddress(NODE *n)
 
 	    if (offset > 0)
 		code1(P_ADD, r, offset);	/* perform offset */
-	    if (tisbytearray(n->Ntype))	/* If addr of byte array, */
-		pitopc(r, elembsize(n->Ntype), 0, 1);	/* make BP to start */
+            /* A word-aligned packed subaggregate still has a byte-pointer
+            ** address, just like a standalone packed object.  Its enclosing
+            ** ordinary aggregate supplies only a word address. */
+            if (tispacked(n->Ntype))
+                pitopc(r, TGSIZ_CHAR, 0, 1);
+            else if (tisbytearray(n->Ntype)) /* If addr of byte array, */
+                pitopc(r, elembsize(n->Ntype), 0, 1); /* make BP to start */
 	    else if (tisbyte(n->Ntype))	/* If addr of single byte, */
 		pitopc(r, tbitsize(n->Ntype),	/* point to low byte */
 			    (TGSIZ_WORD/tbitsize(n->Ntype))-1, 1);
