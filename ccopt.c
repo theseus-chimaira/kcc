@@ -708,6 +708,30 @@ foldinc(struct pcode * p)
 **    it in itself.
 */
 
+/* Destructive arithmetic may only reuse a free allocator-owned AC.
+** Fixed ACs outside the allocation range are not tracked by rfree.
+** Register_Nopreserve includes incoming ABI argument reservations.
+*/
+static int
+add_scratch_v176(int reg)
+{
+    return reg >= r_minnopreserve && reg <= r_maxnopreserve
+        && Register_Nopreserve(reg) && rfree(reg);
+}
+
+/* Moving ADD before MOVE also changes which value its address sees.
+** Only an adjacent, unconditional pair with an independent operand may
+** write the original MOVE source. Intervening arithmetic is not a copy.
+*/
+static int
+add_retarget_v176(PCODE *move, PCODE *add)
+{
+    return add_scratch_v176(move->Pr2) && before(add) == move
+        && !prevskips(move) && !prevskips(add)
+        && !(add->Ptype & PTF_IND)
+        && !(rbinaddr(add) & rbits[move->Preg]);
+}
+
 void
 foldplus(struct pcode * p)
 {
@@ -726,8 +750,7 @@ foldplus(struct pcode * p)
 	q = before(p);
 	if (q != NULL && q->Pop == P_MOVE && q->Ptype == PTA_REGIS
 	  && q->Preg == p->Preg
-	  && (Register_Preserve(q->Pr2)
-	      || (fnargkeepmask & (1 << q->Pr2))))
+	  && !add_retarget_v176(q, p))
 	    return;
     }
 #if SYS_CSI		/*  Reg linkage */
@@ -759,8 +782,11 @@ foldplus(struct pcode * p)
 	**        P_ADD R,x
 	*/
 
-		if ((q->Ptype&PTF_ADRMODE) == PTA_MINDEXED
-		  && q->Preg == q->Pindex)
+		/* The old result AC is discarded; X must not read either
+		** AC whose value changes when the additions are reordered. */
+		if (q->Preg == p->Preg || !add_scratch_v176(q->Preg)
+		  || (q->Ptype & PTF_IND)
+		  || (rbinaddr(q) & (rbits[q->Preg] | rbits[p->Preg])))
 		    return;
 		q->Preg = p->Preg;		/* fix up operation */
 		swappseudo(p,q);		/* swap the two */
@@ -777,7 +803,8 @@ foldplus(struct pcode * p)
 	    ** into:  P_ADD  S,x
 	    **        P_MOVE R,S
 	    */
-		    if (Register_Preserve(q->Pr2))
+		    /* Incoming ABI arguments are live despite call volatility. */
+		    if (!add_retarget_v176(q, p))
 			return;
 		    p->Preg = (char) (q->Pr2);		/* fix up register again */	// FW KCC-NT
 		    swappseudo(p,q);		/* switch them around again */
@@ -874,8 +901,7 @@ foldplus(struct pcode * p)
 					    return;
 
 
-					if (Register_Preserve(q->Pr2)
-					  || (fnargkeepmask & (1 << q->Pr2)))
+					if (!add_retarget_v176(q, p))
 					    return;
 					swappseudo(p, q); /* swap the ops */
 					r = q->Preg = (char) (p->Pr2); /* fix reg in P_ADDI */ // FW KCC-NT
@@ -932,8 +958,7 @@ foldplus(struct pcode * p)
 			** into:  P_ADDI  S,x
 			**        P_MOVE  R,S
 			*/
-					if (Register_Preserve(q->Pr2)
-					  || (fnargkeepmask & (1 << q->Pr2)))
+					if (!add_retarget_v176(q, p))
 					    return;
 					swappseudo(p, q); /* swap the ops */
 					r = q->Preg = (char) (p->Pr2); /* fix reg in P_ADDI */ // FW KCC-NT
@@ -995,8 +1020,8 @@ foldplus(struct pcode * p)
 		    ** into:  P_ADD   S,T
 		    **	      P_MOVE  R,S
 		    */
-			    if (q->Pr2 == R_SP || Register_Preserve(q->Pr2))
-				    return; /* don't break stack */
+			    if (!add_retarget_v176(q, p))
+				    return; /* keep stack and live arguments intact */
 				p->Preg = (char) (q->Pr2);	/* set register */ // FW KCC-NT
 				}
 			    else
@@ -1046,8 +1071,7 @@ foldplus(struct pcode * p)
 			** into:  P_ADDI  S,x
 			**        P_MOVE  R,S
 			*/
-					if (Register_Preserve(q->Pr2)
-					  || (fnargkeepmask & (1 << q->Pr2)))
+					if (!add_retarget_v176(q, p))
 					    return;
 					swappseudo(p, q); /* swap the ops */
 					r = q->Preg = (char) (p->Pr2); /* fix reg in P_ADDI */ // FW KCC-NT
