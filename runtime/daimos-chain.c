@@ -63,7 +63,7 @@ daimos_exec_image(char *path, char **argv, unsigned int argc)
                 if (pack_record(block, &used, argv[i]) != 0)
                         return 126;
         exec = (struct sys_exec_v1 *)block;
-        exec->version_words = SYS_RUN_HEADER(SYS_EXEC_VERSION_1, used);
+        exec->version_words = SYS_RUN_HEADER(SYS_EXEC_VERSION_2, used);
         exec->argc = (kword_t)argc;
         exec->envc = 0UL;
         i = (unsigned int)dsys_exec(exec);

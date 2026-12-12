@@ -17,7 +17,8 @@ HOST_SOURCE_FILES = \
 NATIVE_BUILD_SRCS != for src in $(HOST_SOURCE_FILES); do printf '%s/%s ' '$(NATIVE_BUILD_DIR)' "$$src"; done
 NATIVE_ASMS = $(NATIVE_BUILD_SRCS:.c=.s)
 NATIVE_OBJS = $(NATIVE_BUILD_SRCS:.c=.dobj)
-NATIVE_DAIMOS_LIBC_ROOT = $(KCC_ROOT)/$(NATIVE_BUILD_DIR)/daimos-libc
+KCC_ROOT != pwd
+NATIVE_DAIMOS_LIBC_ROOT != case '$(NATIVE_BUILD_DIR)' in /*) printf '%s/daimos-libc\n' '$(NATIVE_BUILD_DIR)' ;; *) printf '%s/%s/daimos-libc\n' '$(KCC_ROOT)' '$(NATIVE_BUILD_DIR)' ;; esac
 NATIVE_DAIMOS_LIBC_DIR = $(NATIVE_DAIMOS_LIBC_ROOT)/libc
 NATIVE_DAIMOS_LIBC = $(NATIVE_DAIMOS_LIBC_DIR)/libc.a
 NATIVE_DAIMOS_SYSCALL_OBJ = $(NATIVE_DAIMOS_LIBC_DIR)/syscall.dobj
@@ -114,7 +115,6 @@ ASMS = $(HOST_BUILD_SRCS:.c=.s)
 # Build layout and external source trees.
 # Override DAIMOS_REPO to use a different checkout; never assume KCC and
 # DAIMOS are sibling directories. The default matches the project layout.
-KCC_ROOT != pwd
 DAIMOS_REPO ?= $(HOME)/git/DAIMOS
 NATIVE_RUNTIME_DIR = $(NATIVE_BUILD_DIR)/runtime
 RUNTIMEDIR = runtime
@@ -150,13 +150,8 @@ DAIMOS_CPP_INCLUDES = -I$(DAIMOS_REPO)/userland/libc \
 	-I$(DAIMOS_REPO)/system/kernel/mm -I$(DAIMOS_REPO)/system/kernel/modules \
 	-I$(DAIMOS_REPO)/system/kernel/proc -I$(DAIMOS_REPO)/system/kernel/storage \
 	-I$(PDP10_PREFIX)/include
-DAIMOS_LIBC_SRCS = $(DAIMOS_REPO)/userland/libc/Makefile \
-	$(DAIMOS_REPO)/userland/libc/crt0.s $(DAIMOS_REPO)/userland/libc/logevent.c \
-	$(DAIMOS_REPO)/userland/libc/memcpy.s $(DAIMOS_REPO)/userland/libc/memmove.s \
-	$(DAIMOS_REPO)/userland/libc/process_ctype.c $(DAIMOS_REPO)/userland/libc/stat_time.c \
-	$(DAIMOS_REPO)/userland/libc/stdlib.c $(DAIMOS_REPO)/userland/libc/string.c \
-	$(DAIMOS_REPO)/userland/libc/syscall.s $(DAIMOS_REPO)/userland/libc/syscall_helpers.s \
-	$(DAIMOS_REPO)/userland/libc/text.c $(DAIMOS_REPO)/userland/libc/u.c
+# Track the actual libc source directory, not a second file inventory.
+DAIMOS_LIBC_SRCS != printf '%s\n' '$(DAIMOS_REPO)/userland/libc/Makefile' '$(DAIMOS_REPO)'/userland/libc/*.[csh]
 
 # Discard built-in suffix rules; retain only PDP-10 assembly inference.
 .SUFFIXES:
