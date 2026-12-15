@@ -60,15 +60,15 @@ enum kpcode_record_kind {
     KPCODE_REC_SEGMENT,
     KPCODE_REC_TEXT,
     KPCODE_REC_MODULE_END,
-    KPCODE_REC_WIDE_V63A,
-    KPCODE_REC_ASM_V63B,
-    KPCODE_REC_INIT_V63C,
-    KPCODE_REC_INITDIFF_V63C,
-    KPCODE_REC_PACKED_V63D,
-    KPCODE_REC_SWITCH_V63P,
-    KPCODE_REC_SYMSCOPE_V64S,
-    KPCODE_REC_WORD36_V65H,
-    KPCODE_REC_STREAM_BEGIN_V65L
+    KPCODE_REC_WIDE,
+    KPCODE_REC_ASM,
+    KPCODE_REC_INIT,
+    KPCODE_REC_INITDIFF,
+    KPCODE_REC_PACKED,
+    KPCODE_REC_SWITCH,
+    KPCODE_REC_SYMSCOPE,
+    KPCODE_REC_WORD36,
+    KPCODE_REC_STREAM_BEGIN
 };
 
 #define KPCODE_MAX_RECORD_WORDS 2051 /* 5 + 2 * 1023 cases */
@@ -76,7 +76,7 @@ enum kpcode_record_kind {
 /* Finalized flush records are a wire contract, not the allocator's
 ** ring layout. Accept the largest existing producer (256 slots),
 ** even when the consumer is built with a smaller MAXCODE. */
-#define KPCODE_MAX_FLUSH_SLOTS KCC_FINAL_SLOTS_V65L
+#define KPCODE_MAX_FLUSH_SLOTS KCC_FINAL_SLOTS
 
 /* Only these addressing modes use Pptr.  The peephole buffer may retain
 ** inactive fields from earlier instructions and already-freed graphs. */

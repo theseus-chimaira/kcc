@@ -24,12 +24,12 @@
 #ifndef __COMPILER_KCC__
 extern unsigned long host_u32_from_bytes(unsigned char *);
 extern void host_double_bits(double, unsigned long *, unsigned long *);
-extern unsigned INT host_pdp10_float_word_v1(double);
+extern unsigned INT host_pdp10_float_word(double);
 extern void host_pdp10_double_words(double, unsigned INT *, unsigned INT *);
 #endif
 
-GEXT int fninstrument_v66f;
-extern void profilecall_v66f(int);
+GEXT int fninstrument;
+extern void profilecall(int);
 extern char fnargregs;	/* GCC-ABI arg words shimmed for current fn */
 
 extern SYMBOL *newlabel(void);	/* get new internal label */
@@ -196,7 +196,7 @@ GEXT int maxcode, mincode;	/* top and bottom indices into codes */
 /* Only these modes own the secondary register field. Ring slots retain
 ** inactive operands; a constant or one-register instruction cannot
 ** acquire a register dependency from its predecessor's old contents. */
-#define PCODE_REG2_VALID_V66X(p) \
+#define PCODE_REG2_VALID(p) \
     (((p)->Ptype & PTF_ADRMODE) >= PTA_REGIS && \
      ((p)->Ptype & PTF_ADRMODE) <= PTA_BYTEPOINT)
 
@@ -395,13 +395,13 @@ extern void fixprev(void), flushcode(void), codefnreset(void),
     dropinstr(PCODE *), swappseudo(PCODE *, PCODE *);
 extern int codcreg(VREG *, VREG *), immedop(int);
 extern void code0(int, VREG *, VREG *), coderetmove(VREG *);
-extern void code0ea_v65i(int, VREG *, VREG *);
+extern void code0ea(int, VREG *, VREG *);
 extern void codek0(int, VREG *, VREG *), code00(int, int, int);
 extern void code1(int, VREG *, INT), code3(int, VREG *, SYMBOL *);
 extern void code4(int, VREG *, VREG *), code40(int, int, int, INT);
 extern void code4s(int, VREG *, VREG *, int, INT);
 extern void code5(int, VREG *), code6(int, VREG *, SYMBOL *);
-extern void codereturn_v65q(INT);
+extern void codereturn(INT);
 extern void code8(int, VREG *, INT), code9(int, VREG *, double, int);
 extern void code9words(int, VREG *, const INT *, int);
 extern void code10(int, VREG *, SYMBOL *, INT, INT);

@@ -26,10 +26,10 @@ NATIVE_LINK_RUNTIME = $(NATIVE_RUNTIME_DIR)/crt0.dobj
 NATIVE_LINK_RUNTIME += $(NATIVE_RUNTIME_DIR)/daimos-bootstrap.dobj \
     $(NATIVE_DAIMOS_SYSCALL_OBJ) $(NATIVE_RUNTIME_DIR)/syscall-helpers.dobj
 # KPARSE links only the bootstrap entry points it actually needs.
-NATIVE_PARSE_RUNTIME = $(NATIVE_LINK_RUNTIME:$(NATIVE_RUNTIME_DIR)/daimos-bootstrap.dobj=$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-parse-v63w.dobj)
+NATIVE_PARSE_RUNTIME = $(NATIVE_LINK_RUNTIME:$(NATIVE_RUNTIME_DIR)/daimos-bootstrap.dobj=$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-parse.dobj)
 # Backend phases need binary input, not source-text or seeking machinery.
-NATIVE_BACKEND_RUNTIME = $(NATIVE_LINK_RUNTIME:$(NATIVE_RUNTIME_DIR)/daimos-bootstrap.dobj=$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-backend-v64v.dobj)
-NATIVE_GEN_RUNTIME = $(NATIVE_LINK_RUNTIME:$(NATIVE_RUNTIME_DIR)/daimos-bootstrap.dobj=$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-gen-v67c.dobj)
+NATIVE_BACKEND_RUNTIME = $(NATIVE_LINK_RUNTIME:$(NATIVE_RUNTIME_DIR)/daimos-bootstrap.dobj=$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-backend.dobj)
+NATIVE_GEN_RUNTIME = $(NATIVE_LINK_RUNTIME:$(NATIVE_RUNTIME_DIR)/daimos-bootstrap.dobj=$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-gen.dobj)
 NATIVE_KCPP_DXR = $(NATIVE_BUILD_DIR)/KCPP.dxr
 NATIVE_KPARSE_DXR = $(NATIVE_BUILD_DIR)/KPARSE.dxr
 NATIVE_KGEN_DXR = $(NATIVE_BUILD_DIR)/KGEN.dxr
@@ -81,7 +81,7 @@ NATIVE_KPARSE_MODULES += \
     $(NATIVE_BUILD_DIR)/ccsym-parse.c $(NATIVE_BUILD_DIR)/cctype-parse.c \
     $(NATIVE_BUILD_DIR)/ccoututil-parse.c $(NATIVE_BUILD_DIR)/cckirwrite-parse.c \
     $(NATIVE_BUILD_DIR)/ccvla-parse.c
-NATIVE_KPARSE_OBJS = $(NATIVE_KPARSE_MODULES:.c=.dobj) $(NATIVE_RUNTIME_DIR)/daimos-chain-parse-v63y.dobj $(NATIVE_RUNTIME_DIR)/daimos-path.dobj
+NATIVE_KPARSE_OBJS = $(NATIVE_KPARSE_MODULES:.c=.dobj) $(NATIVE_RUNTIME_DIR)/daimos-chain-parse.dobj $(NATIVE_RUNTIME_DIR)/daimos-path.dobj
 
 NATIVE_KGEN_MODULES = $(NATIVE_BUILD_DIR)/cckgen-gen.c
 NATIVE_KGEN_MODULES += $(NATIVE_BUILD_DIR)/cccreg-gen.c $(NATIVE_BUILD_DIR)/cccse-gen.c \
@@ -95,7 +95,7 @@ NATIVE_KGEN_MODULES += $(NATIVE_BUILD_DIR)/cccreg-gen.c $(NATIVE_BUILD_DIR)/cccs
     $(NATIVE_BUILD_DIR)/ccopt-gen.c $(NATIVE_BUILD_DIR)/ccoututil-gen.c \
     $(NATIVE_BUILD_DIR)/cckpout-gen.c $(NATIVE_BUILD_DIR)/cckpwrite-gen.c \
     $(NATIVE_BUILD_DIR)/cckirread-gen.c $(NATIVE_BUILD_DIR)/ccvla-gen.c
-NATIVE_KGEN_OBJS = $(NATIVE_KGEN_MODULES:.c=.dobj) $(NATIVE_RUNTIME_DIR)/daimos-chain-gen-v67c.dobj $(NATIVE_RUNTIME_DIR)/daimos-path.dobj
+NATIVE_KGEN_OBJS = $(NATIVE_KGEN_MODULES:.c=.dobj) $(NATIVE_RUNTIME_DIR)/daimos-chain-gen.dobj $(NATIVE_RUNTIME_DIR)/daimos-path.dobj
 
 NATIVE_KOPT_MODULES = $(NATIVE_BUILD_DIR)/cckopt-opt.c
 NATIVE_KOPT_MODULES += $(NATIVE_BUILD_DIR)/cckpread-opt.c \
@@ -170,8 +170,8 @@ RUNTIME = \
 	$(RUNTIMEDIR)/ks10rt-kdfsb.s $(RUNTIMEDIR)/ks10rt-kdfmp.s \
 	$(RUNTIMEDIR)/ks10rt-kdfdv.s $(RUNTIMEDIR)/kccrt-zero.s \
 	$(RUNTIMEDIR)/kccrt-dimode-div.s \
-	$(RUNTIMEDIR)/kccrt-dfcore-v62a.s $(RUNTIMEDIR)/kccrt-dfadd-v62a.s \
-	$(RUNTIMEDIR)/kccrt-dfmul-v62a.s $(RUNTIMEDIR)/kccrt-dfdiv-v62a.s
+	$(RUNTIMEDIR)/kccrt-dfcore.s $(RUNTIMEDIR)/kccrt-dfadd.s \
+	$(RUNTIMEDIR)/kccrt-dfmul.s $(RUNTIMEDIR)/kccrt-dfdiv.s
 
 # Sources scanned by host makedepend (ordinary KCC and native-only files).
 NATIVE_SOURCE_FILES = $(HOST_SOURCE_FILES) cckirread.c cckirwrite.c \

@@ -34,7 +34,7 @@ int nodeidx(NODE *);		/* CCERR */
 ** without needing a separate signed intermediate expression. Keep the
 ** existing tree so KIR needs no new node kind or serialized metadata. */
 NODE *
-labeldiff_v61o(NODE *e)
+labeldiff(NODE *e)
 {
     if (!e) return NULL;
     while (e->Nop == N_CAST) {
@@ -61,7 +61,7 @@ labeldiff_v61o(NODE *e)
 ** Retain the original tree and use the same classifier in parser and
 ** generator. No new AST node or KIR field is needed. */
 NODE *
-word36_init_v65h(NODE *e, unsigned INT *addend)
+word36_init(NODE *e, unsigned INT *addend)
 {
     unsigned INT a = 0;
     NODE *p, *c;
@@ -140,16 +140,16 @@ static NODE *nget();
 
 /* The parser uses compact blocks: derive diagnostic indices on demand
 ** instead of reserving an extra word for every dynamically allocated node. */
-#define COMPACT_PARSE_NODES_V67F (HOST_DAIMOS && KCC_PHASE_PARSE && !DEBUG_KCC)
+#define COMPACT_PARSE_NODES (HOST_DAIMOS && KCC_PHASE_PARSE && !DEBUG_KCC)
 
 /* Internal data & defs */
-#if HOST_DAIMOS && (KCC_PHASE_GEN || COMPACT_PARSE_NODES_V67F)
+#if HOST_DAIMOS && (KCC_PHASE_GEN || COMPACT_PARSE_NODES)
  #define NODEBLKSIZ 32		/* Keep KGEN overflow allocations bounded. */
 #else
  #define NODEBLKSIZ 100
 #endif
 
-#if !COMPACT_PARSE_NODES_V67F
+#if !COMPACT_PARSE_NODES
 struct xnode {
 	NODE xn;	/* only used indireclty, DO NOT REMOVE */
 	int xn_idx;
@@ -158,7 +158,7 @@ struct xnode {
 
 struct nodeblk {		/* Dynamically allocated node blocks */
 	struct nodeblk *nb_next;
-#if COMPACT_PARSE_NODES_V67F
+#if COMPACT_PARSE_NODES
         NODE nb_nodes[NODEBLKSIZ];
 #else
 	char nb_check[4];	/* To hold "NODE" for possible debug check */
@@ -178,8 +178,8 @@ nodeinit(void)
     struct nodeblk *this;
 
 #if KCC_PHASE_GEN
-    extern unsigned kir_static_nodes_v67c(void);
-    maxnode = kir_static_nodes_v67c(); /* Imported prefix is still live. */
+    extern unsigned kir_static_nodes(void);
+    maxnode = kir_static_nodes(); /* Imported prefix is still live. */
 #else
     maxnode = 0;		/* Init static table */
 #endif
@@ -197,7 +197,7 @@ nget(void)
 {
     NODE *nd;
 
-    #if COMPACT_PARSE_NODES_V67F
+    #if COMPACT_PARSE_NODES
     if (++maxnode <= MAXNODE)
 #else
     if (++maxnode < MAXNODE)
@@ -207,7 +207,7 @@ nget(void)
 	/* Static table full, try to get dynamic allocation */
 	struct nodeblk *nb;
 
-	#if COMPACT_PARSE_NODES_V67F
+	#if COMPACT_PARSE_NODES
         if (!nodehd || nodebcnt >= NODEBLKSIZ)
 #else
         if (!nodehd || nodebcnt >= NODEBLKSIZ-1)
@@ -217,7 +217,7 @@ nget(void)
 		    (1, sizeof(struct nodeblk)))==NULL)
 		efatal("Out of memory, cannot allocate more nodes (%d used)", 
 			maxnode);
-#if !COMPACT_PARSE_NODES_V67F
+#if !COMPACT_PARSE_NODES
 	    memcpy(nb->nb_check, "NODE", 4);
 #endif	/* Install check value */
 	    nb->nb_next = nodehd;		/* Link into block list */
@@ -225,7 +225,7 @@ nget(void)
 	    nodebcnt = 0;			/* Initialize count */
 	}
 	nd = (NODE *) &(nodehd->nb_nodes[nodebcnt++]);
-#if !COMPACT_PARSE_NODES_V67F
+#if !COMPACT_PARSE_NODES
 	((struct xnode *)nd)->xn_idx = maxnode;
 #endif		/* Put in index # */
     }
@@ -241,12 +241,12 @@ nodeidx(NODE *n)
     INT i;
 #if KCC_PHASE_GEN
     /* Imported nodes may occupy the reserved prefix of the static pool. */
-    extern int kir_nodeidx_v64u(NODE *);
-    i = kir_nodeidx_v64u(n);
+    extern int kir_nodeidx(NODE *);
+    i = kir_nodeidx(n);
     if (i >= 0) return (int)i;
 #endif
 
-#if COMPACT_PARSE_NODES_V67F
+#if COMPACT_PARSE_NODES
     {
         struct nodeblk *b;
         int count = nodebcnt, base = maxnode - count;
@@ -300,9 +300,9 @@ ndef(int op, TYPE *t, int f, NODE *l, NODE *r)
 
 #if KCC_PHASE_PARSE
 /* Share node initialization in the parser; wrappers supply defaults. */
-#define NSET_SMALL_V67D(op,t,f,l,r) return ndef(op,t,f,l,r);
+#define NSET_SMALL(op,t,f,l,r) return ndef(op,t,f,l,r);
 #else
-#define NSET_SMALL_V67D(op,t,f,l,r) NSET(op,t,f,l,r)
+#define NSET_SMALL(op,t,f,l,r) NSET(op,t,f,l,r)
 #endif
 /* Handy variations for defining a node.  The op is always required.
 **	NDEFOP	- Op
@@ -317,24 +317,24 @@ ndef(int op, TYPE *t, int f, NODE *l, NODE *r)
 /* The non-debug split generator uses only the general constructor
 ** and three convenience forms; omit the parser-only wrappers. */
 #if !KCC_PHASE_GEN || DEBUG_KCC
-NODE *ndefop(int op)                     { NSET_SMALL_V67D(op,0,0,0,0) }
+NODE *ndefop(int op)                     { NSET_SMALL(op,0,0,0,0) }
 #endif
-NODE *ndeft(int op, TYPE *t)              { NSET_SMALL_V67D(op,t,0,0,0) }
+NODE *ndeft(int op, TYPE *t)              { NSET_SMALL(op,t,0,0,0) }
 #if !KCC_PHASE_GEN || DEBUG_KCC
-NODE *ndeftf(int op, TYPE *t, int f)      { NSET_SMALL_V67D(op,t,f,0,0) }
+NODE *ndeftf(int op, TYPE *t, int f)      { NSET_SMALL(op,t,f,0,0) }
 #endif
-NODE *ndeftl(int op, TYPE *t, NODE *l)     { NSET_SMALL_V67D(op,t,0,l,0) }
+NODE *ndeftl(int op, TYPE *t, NODE *l)     { NSET_SMALL(op,t,0,l,0) }
 #if !KCC_PHASE_GEN || DEBUG_KCC
 #if !KCC_PHASE_PARSE
-NODE *ndeftr(int op, TYPE *t, NODE *r)    { NSET_SMALL_V67D(op,t,0,0,r) }
+NODE *ndeftr(int op, TYPE *t, NODE *r)    { NSET_SMALL(op,t,0,0,r) }
 #endif
-NODE *ndefl(int op, NODE *l)              { NSET_SMALL_V67D(op,0,0,l,0) }
+NODE *ndefl(int op, NODE *l)              { NSET_SMALL(op,0,0,l,0) }
 #if !KCC_PHASE_PARSE
-NODE *ndefr(int op, NODE *r)              { NSET_SMALL_V67D(op,0,0,0,r) }
+NODE *ndefr(int op, NODE *r)              { NSET_SMALL(op,0,0,0,r) }
 #endif
 #endif
-NODE *ndeflr(int op, NODE *l, NODE *r)	{ NSET_SMALL_V67D(op,0,0,l,r) }
-#undef NSET_SMALL_V67D
+NODE *ndeflr(int op, NODE *l, NODE *r)	{ NSET_SMALL(op,0,0,l,r) }
+#undef NSET_SMALL
 
 #if !KCC_PHASE_PARSE
 /* Decode literal storage independently of host byte size or endianness.
@@ -519,7 +519,7 @@ int ind;
 
     }
 
-    if (TOKTYPE_V67C(n->Nop) == TKTY_ASOP && (n->Nascast != CAST_NONE)) {
+    if (TOKTYPE(n->Nop) == TKTY_ASOP && (n->Nascast != CAST_NONE)) {
 	fprintf(fdeb, ", ascast=");
 	dmpcast(n->Nascast);
     }

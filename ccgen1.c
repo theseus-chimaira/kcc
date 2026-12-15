@@ -31,20 +31,20 @@ extern TYPE *findtype(int, TYPE *);
 extern void outlab(SYMBOL *), outstr(char *), outnum(INT);	/* CCOUT */
 extern void relflush(VREG *), gboolean(NODE *, SYMBOL *, int), freelabel(SYMBOL *);
 #if !KCC_PHASE_GEN
-extern int for_entry_v64h(NODE *);
+extern int for_entry(NODE *);
 #endif
 extern NODE *evalexpr(NODE *);
 extern int sideffp(NODE *);
 extern int deadjump(void);		/* CCJSKP */
-extern void gccabi_frame_restore_v66w(int, int);
+extern void gccabi_frame_restore(int, int);
 extern void killstack(void);	/* CCOPT */
 extern void codemdx(int, int, SYMBOL *, INT, int), code00(int, int, int),
     code4(int, VREG *, VREG *);
-extern SYMBOL *vlabase_v11(SYMBOL *), *vlaboundsym_v11(TYPE *),
-    *vlaobjmarkget_v12(SYMBOL *); /* CCDECL */
-extern NODE *vlaboundexpr_v11(TYPE *);
-extern int vlaboundcaptured_v12(TYPE *);
-extern void vlaboundsetcaptured_v12(TYPE *);
+extern SYMBOL *vlabase(SYMBOL *), *vlaboundsym(TYPE *),
+    *vlaobjmarkget(SYMBOL *); /* CCDECL */
+extern NODE *vlaboundexpr(TYPE *);
+extern int vlaboundcaptured(TYPE *);
+extern void vlaboundsetcaptured(TYPE *);
 
 extern void outepilog(SYMBOL *);	/* CCOUT */
 #if SYS_CSI
@@ -62,11 +62,11 @@ static void gdo(NODE *), gfor(NODE *), gif(NODE *),
 	gwhile(NODE *), greturn(NODE *);
 static SYMBOL *gtoplab(void); 
 #if KCC_PHASE_GEN
-#define labchk(n) ((n) && ((n)->Nflag & NF_LABEL_V64I))
-#define stmtends_v32(n) ((n) && ((n)->Nflag & NF_END_V64I))
+#define labchk(n) ((n) && ((n)->Nflag & NF_LABEL))
+#define stmtends(n) ((n) && ((n)->Nflag & NF_END))
 #else
 static int labchk(NODE *);
-static int stmtends_v32(NODE *);
+static int stmtends(NODE *);
 #endif
 static int indloopmatch(NODE *, NODE **, SYMBOL **, SYMBOL **);
 static int indbodywrites(NODE *, SYMBOL *);
@@ -85,11 +85,11 @@ static int dsedeadonce(NODE *);
 #endif /* !KCC_PHASE_GEN */
 static SYMBOL *retlabel;
 static NODE *retfall;
-static INT autooff1_v11(SYMBOL *);
-static int frameindex1_v11(void);
+static INT autooff1(SYMBOL *);
+static int frameindex1(void);
 #if 0
 static void genadata();
-static void genvla_v11(SYMBOL *);
+static void genvla(SYMBOL *);
 static void gdo(), gfor(), gif(), gwhile(), greturn();
 static SYMBOL *gtoplab();
 static int labchk();
@@ -203,7 +203,7 @@ cbbranchsafe(NODE *n, struct constbind *b, int nb)
         return cbbranchsafe(n->Nleft, b, nb);
     }
 
-    typ = TOKTYPE_V67C(n->Nop);
+    typ = TOKTYPE(n->Nop);
     switch (typ) {
     case TKTY_UNOP:
     case TKTY_BOOLUN:
@@ -408,7 +408,7 @@ genstmt(NODE *n)
 	    ** that tail may still be entered by a goto or switch, so in
 	    ** that case preserve the complete suffix.
 	    */
-	    if (n->Nright && stmtends_v32(n->Nleft)
+	    if (n->Nright && stmtends(n->Nleft)
 	      && !labchk(n->Nright))
 		break;
 
@@ -445,8 +445,8 @@ genstmt(NODE *n)
 
     case N_VLARST:
         if (n->Nid != NULL) {
-            INT off = autooff1_v11(n->Nid);
-            codemdx(P_MOVE, R_SP, (SYMBOL *)NULL, off, frameindex1_v11());
+            INT off = autooff1(n->Nid);
+            codemdx(P_MOVE, R_SP, (SYMBOL *)NULL, off, frameindex1());
             flushcode();
         }
         break;
@@ -504,7 +504,7 @@ laststmt(struct node * n)
 */
 #if !KCC_PHASE_GEN
 static int
-stmtends_v32(NODE *n)
+stmtends(NODE *n)
 {
     if (n == NULL)
         return 0;
@@ -515,11 +515,11 @@ stmtends_v32(NODE *n)
     case Q_CONTINUE:
         return 1;
     case N_FNCALL:
-        return optgen && (n->Nflag & NF_NORETURN_V65V);
+        return optgen && (n->Nflag & NF_NORETURN);
     case Q_IF:
         if (n->Nleft && n->Nleft->Nop == N_ICONST && n->Nright
             && !(n->Nleft->Nflag & NF_WIDE) && !labchk(n))
-            return stmtends_v32(n->Nleft->Niconst
+            return stmtends(n->Nleft->Niconst
                 ? n->Nright->Nleft : n->Nright->Nright);
         return 0;
     default:
@@ -530,20 +530,20 @@ stmtends_v32(NODE *n)
 
 
 static INT
-autooff1_v11(SYMBOL *s)
+autooff1(SYMBOL *s)
 {
-    return fnvla_v11 ? (s->Svalue + 1 - maxauto)
+    return fnvla ? (s->Svalue + 1 - maxauto)
                      : ((s->Svalue + 1) + fnframesave - stackoffset);
 }
 
 static int
-frameindex1_v11(void)
+frameindex1(void)
 {
-    return fnvla_v11 ? R_MAXREG : R_SP;
+    return fnvla ? R_MAXREG : R_SP;
 }
 
 static void
-vla_evalbounds_v11(TYPE *t)
+vla_evalbounds(TYPE *t)
 {
     NODE *as, *rhs;
     SYMBOL *bs;
@@ -551,39 +551,39 @@ vla_evalbounds_v11(TYPE *t)
     if (t == NULL)
         return;
     if (t->Tspec == TS_PTR) {
-        vla_evalbounds_v11(t->Tsubt);
+        vla_evalbounds(t->Tsubt);
         return;
     }
     if (t->Tspec != TS_ARRAY)
         return;
     if (tisvla(t)) {
-        bs = vlaboundsym_v11(t);
-        rhs = vlaboundexpr_v11(t);
+        bs = vlaboundsym(t);
+        rhs = vlaboundexpr(t);
         if (bs == NULL || rhs == NULL) {
-            int_error("vla_evalbounds_v11: missing bound state");
+            int_error("vla_evalbounds: missing bound state");
             return;
         }
-        if (!vlaboundcaptured_v12(t)) {
+        if (!vlaboundcaptured(t)) {
             if (rhs->Ntype != inttype || bs->Stype != inttype)
                 efatal("VLA: bound capture is not an address word");
             as = ndeflr(Q_ASGN, ndefident(bs), rhs);
             as->Ntype = bs->Stype;
             genxrelease(as);
-            vlaboundsetcaptured_v12(t);
+            vlaboundsetcaptured(t);
         }
     }
-    vla_evalbounds_v11(t->Tsubt);
+    vla_evalbounds(t->Tsubt);
 }
 
 static void
-genvla_v11(SYMBOL *s)
+genvla(SYMBOL *s)
 {
     SYMBOL *base;
     NODE *bytes, *words;
     VREG *rb, *rw;
     INT off;
 
-    base = vlabase_v11(s);
+    base = vlabase(s);
     if (base == NULL) {
         TYPE *pt = s->Stype;
         /* Typedefs, adjusted parameters and fixed-size variably modified
@@ -592,28 +592,28 @@ genvla_v11(SYMBOL *s)
             ((s->Sclass == SC_ARG || s->Sclass == SC_RARG ||
               s->Sclass == SC_AUTO || s->Sclass == SC_RAUTO ||
               s->Sclass == SC_ISTATIC) &&
-             pt != NULL && !vla_array_v64y(pt))) {
-            vla_evalbounds_v11(pt);
+             pt != NULL && !vla_array(pt))) {
+            vla_evalbounds(pt);
             return;
         }
-        int_error("genvla_v11: missing base symbol");
+        int_error("genvla: missing base symbol");
         return;
     }
 
     {
-        SYMBOL *mark = vlaobjmarkget_v12(s);
+        SYMBOL *mark = vlaobjmarkget(s);
         if (mark != NULL) {
-            INT moff = autooff1_v11(mark);
-            codemdx(P_MOVEM, R_SP, (SYMBOL *)NULL, moff, frameindex1_v11());
+            INT moff = autooff1(mark);
+            codemdx(P_MOVEM, R_SP, (SYMBOL *)NULL, moff, frameindex1());
             flushcode();
         }
     }
 
     /* Each variably-modified dimension is evaluated exactly once at the
     ** declaration point and retained in a hidden fixed-frame local. */
-    vla_evalbounds_v11(s->Stype);
+    vla_evalbounds(s->Stype);
 
-    bytes = vla_bytes_v64y(s->Stype,1);
+    bytes = vla_bytes(s->Stype,1);
     bytes = ndef(Q_PLUS,inttype,0,bytes,
                     ndeficonst((TGSIZ_WORD / TGSIZ_CHAR) - 1));
     words = ndef(Q_RSHFT,inttype,0,bytes,ndeficonst(2));
@@ -624,7 +624,7 @@ genvla_v11(SYMBOL *s)
     rw = genexpr(words);
     if (rw == NULL) {
         vrfree(rb);
-        int_error("genvla_v11: null runtime size");
+        int_error("genvla: null runtime size");
         return;
     }
     {
@@ -633,8 +633,8 @@ genvla_v11(SYMBOL *s)
     vrfree(rw);
     }
 
-    off = autooff1_v11(base);
-    codemdx(P_MOVEM, vrtoreal(rb), (SYMBOL *)NULL, off, frameindex1_v11());
+    off = autooff1(base);
+    codemdx(P_MOVEM, vrtoreal(rb), (SYMBOL *)NULL, off, frameindex1());
     vrfree(rb);
 }
 
@@ -689,11 +689,11 @@ genaggcopy(SYMBOL *s, NODE *l)
     ra = vrget();
     code3(P_MOVE, r, litnodes->Nendlab);
     r = getmem(r, t, 0, 0);
-    if (fnvla_v11)
+    if (fnvla)
         codemdx(P_MOVEI, vrtoreal(ra), (SYMBOL *)NULL,
-                autooff1_v11(s), R_MAXREG);
+                autooff1(s), R_MAXREG);
     else
-        code13(P_MOVE, ra, autooff1_v11(s));
+        code13(P_MOVE, ra, autooff1(s));
     r = stomem(r, ra, sizetype(t), 0);
     relflush(r);
 }
@@ -794,7 +794,7 @@ genadata(struct node * n)
     for (; n && n->Nop == N_DATA; n = n->Nright) {
         if (n->Nleft != NULL && n->Nleft->Nright != NULL) {
             if (n->Nleft->Nright->Nop == N_VLA) {
-                genvla_v11(n->Nleft->Nleft->Nid);
+                genvla(n->Nleft->Nleft->Nid);
                 continue;
             }
             if (n->Nleft->Nright->Nop == N_IZLIST) {
@@ -1084,7 +1084,7 @@ indref(NODE *n, SYMBOL *iv, NODE **basep, SYMBOL **basesp)
 
 /* These nodes have no traversable expression children. */
 static int
-indleaf_v67c(NODE *n)
+indleaf(NODE *n)
 {
     switch (n->Nop) {
     case Q_IDENT: case N_ICONST: case N_FCONST: case N_PCONST:
@@ -1102,7 +1102,7 @@ indfindref(NODE *n, SYMBOL *iv, NODE **basep, SYMBOL **basesp, int *budget)
         return 0;
     if (indref(n, iv, basep, basesp))
         return 1;
-    if (indleaf_v67c(n))
+    if (indleaf(n))
         return 0;
     return indfindref(n->Nleft, iv, basep, basesp, budget)
         || indfindref(n->Nright, iv, basep, basesp, budget);
@@ -1141,7 +1141,7 @@ indbodywrites(NODE *n, SYMBOL *iv)
     default:
         break;
     }
-    if (indleaf_v67c(n))
+    if (indleaf(n))
         return 0;
     return indbodywrites(n->Nleft, iv) || indbodywrites(n->Nright, iv);
 }
@@ -1185,7 +1185,7 @@ indbodyhazards(NODE *n)
     default:
         break;
     }
-    if (indleaf_v67c(n))
+    if (indleaf(n))
         return 0;
     return indbodyhazards(n->Nleft) || indbodyhazards(n->Nright);
 }
@@ -1338,9 +1338,9 @@ gfor(struct node * n)
 	((body == NULL && incr == NULL)	/* OK if no body or increment */
 	 ||
 #if KCC_PHASE_GEN
-           (n->Nflag & NF_FOR_ENTRY_V64H));
+           (n->Nflag & NF_FOR_ENTRY));
 #else
-           for_entry_v64h(n));
+           for_entry(n));
 #endif
 
     if (init)
@@ -1446,8 +1446,8 @@ greturn (NODE *n)
 	    }
 
         if (siz > 2 && tispacked(n->Ntype)) {
-            extern void gpackedreturn_v63d(VREG *, TYPE *);
-            gpackedreturn_v63d(r, n->Ntype);
+            extern void gpackedreturn(VREG *, TYPE *);
+            gpackedreturn(r, n->Ntype);
         }
         else
 	if ((n->Ntype->Tspec == TS_STRUCT || n->Ntype->Tspec == TS_UNION)
@@ -1491,7 +1491,7 @@ greturn (NODE *n)
             /* The hidden result pointer occupies the first argument
             ** slot. In a dynamic frame, SP no longer addresses that
             ** slot; use the same fixed anchor as ordinary arguments. */
-            if (fnvla_v11)
+            if (fnvla)
                 codemdx(P_MOVE, vrtoreal(r2), (SYMBOL *)NULL,
                     -1 - fnframesave - maxauto, R_MAXREG);
             else {
@@ -1532,7 +1532,7 @@ greturn (NODE *n)
 void
 genretinit(NODE *body)
 {
-    retlabel = (!isr && !fnvla_v11 &&
+    retlabel = (!isr && !fnvla &&
         (maxauto > 0 || _reg_count > 0 || fnindreg || fnsavescr || fnargregs > 0))
         ? newlabel() : NULL;
     retfall = retlabel ? laststmt(body) : NULL;
@@ -1582,7 +1582,7 @@ genretepilog(int i)
 
     if (!isr)
 	{
-        if (fnvla_v11)
+        if (fnvla)
             {
             /* Discard all dynamic VLA storage before touching fixed save
             ** slots.  AC14 points at the top of the fixed frame. */
@@ -1590,12 +1590,12 @@ genretepilog(int i)
             flushcode();
             }
 	/* Fixed save slots are restored before discarding the frame. */
-	gccabi_frame_restore_v66w(i, 1);
+	gccabi_frame_restore(i, 1);
 	}
 
     code8 (P_ADJSP, VR_SP, -stackoffset); /* flush local vars from stk */
-    if (fninstrument_v66f)
-        profilecall_v66f(0);
+    if (fninstrument)
+        profilecall(0);
 
 #if !HOST_DAIMOS
     if (profbliss)
@@ -1627,7 +1627,7 @@ genretepilog(int i)
 	codemdx(P_JRST, 0, (SYMBOL *)NULL, 0, R_ABITMP);
 	}
     else if (curfn && !(curfn->Sflags & (TF_BLISS | TF_FORTRAN | TF_INTERRUPT)))
-        codereturn_v65q(sizetype(curfn->Stype->Tsubt));
+        codereturn(sizetype(curfn->Stype->Tsubt));
     else
         code5(P_POPJ, VR_SP);
     }

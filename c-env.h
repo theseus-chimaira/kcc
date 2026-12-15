@@ -42,10 +42,10 @@
 #endif
 /* Actual split KGEN has no source symbol lookups. Keep the historical
 ** hosted GEN driver compatible with the full evaluator. */
-#ifndef KCC_GEN_HELPERS_V65A
-# define KCC_GEN_HELPERS_V65A 0
+#ifndef KCC_GEN_HELPERS
+# define KCC_GEN_HELPERS 0
 #endif
-#if KCC_GEN_HELPERS_V65A && (!KCC_PHASE_GEN || !HOST_DAIMOS)
+#if KCC_GEN_HELPERS && (!KCC_PHASE_GEN || !HOST_DAIMOS)
 # error "Helper-only symbols require the DAIMOS split generator"
 #endif
 #define KCC_PHASE_CORELIKE \
@@ -70,9 +70,9 @@
 ** KGEN instead uses final KIR linkage, before producing KPCODE. */
 #if !KCC_PHASE_CPP && !KCC_PHASE_PARSE && !KCC_PHASE_GEN && !KCC_PHASE_OPT && \
     (HOST_UNIX || (HOST_DAIMOS && !defined(__COMPILER_KCC__)))
-# define KCC_INLINE_SPOOL_V66M 1
+# define KCC_INLINE_SPOOL 1
 #else
-# define KCC_INLINE_SPOOL_V66M 0
+# define KCC_INLINE_SPOOL 0
 #endif
 
 

@@ -371,7 +371,7 @@ enum symbolspec {
 /* Symbol flags */
 /* The static-storage object/function classes form a contiguous range
 ** in the symbol-class enumeration. */
-#define static_storage_v66z(c) ((c) >= SC_XEXTREF && (c) <= SC_ISTATIC)
+#define static_storage(c) ((c) >= SC_XEXTREF && (c) <= SC_ISTATIC)
 
 #define SF_LOCAL	01	/* Local symbol (not file scope) */
 #define SF_XLOCAL	02	/* Local symbol no longer active */
@@ -391,7 +391,7 @@ enum symbolspec {
 				** same identifier).
 				*/
 #define SF_MACRO	040	/* SC_MACRO only: overloading class flag */
-#define SF_NOINSTR_V66F 0400 /* GNU no_instrument_function */
+#define SF_NOINSTR 0400 /* GNU no_instrument_function */
 #define SF_MEMBER	01000	/* SC_MEMBER only: overloading class flag */
 #define SF_TAG		02000	/* SC_TAG/SC_UTAG only: ditto */
 #define SF_LABEL	04000	/* SC_LABEL/SC_ULABEL only: ditto */
@@ -403,13 +403,13 @@ enum symbolspec {
 #define SF_INLINE	0400000	/* Function was declared inline */
 /* ISO inline provenance, only on external function symbols. These bits
 ** overlap tag/parameter/macro-only flags deliberately. */
-#define SF_INLINE_ONLY_V66M 04
-#define SF_INLINE_NONPLAIN_V66M 010
-#define SF_INLINE_STATIC_V66M 040000
-#define SF_INLINE_INTERNAL_V66M 0100
-#define ISO_INLINE_CANDIDATE_V66M(s) \
+#define SF_INLINE_ONLY 04
+#define SF_INLINE_NONPLAIN 010
+#define SF_INLINE_STATIC 040000
+#define SF_INLINE_INTERNAL 0100
+#define ISO_INLINE_CANDIDATE(s) \
     ((s)->Sclass == SC_EXTDEF && ((s)->Sflags & SF_INLINE) && \
-     !((s)->Sflags & SF_INLINE_NONPLAIN_V66M))
+     !((s)->Sflags & SF_INLINE_NONPLAIN))
 
 #define SF_ALIGN1	040000000	/* C11 _Alignas(1): byte alignment request */
 #define SF_ALIGN2	01000000	/* GNU/C11 halfword alignment */
@@ -424,12 +424,12 @@ enum symbolspec {
 #define SF_ENUMUNSIGNED 04000000000L /* Enum tag: all enumerators nonnegative */
 /* Parser-only provenance for the diagnosed legacy block-static
 ** function extension. These bits do not change assembler linkage. */
-#define SF_BLOCKSTATIC_V65U ((INT)1 << 31)
-#define SF_DEFAULTINT_V65U ((INT)1 << 32)
+#define SF_BLOCKSTATIC ((INT)1 << 31)
+#define SF_DEFAULTINT ((INT)1 << 32)
 #define SF_SCOPEALIAS ((INT)1 << 33) /* Parser-only local linkage binding */
 /* Provisional GNU _exit library identity. If it becomes internal,
 ** retain its original assembler spelling, but never export it. */
-#define SF_EXIT_BIND_V65V ((INT)1 << 34)
+#define SF_EXIT_BIND ((INT)1 << 34)
 /* SC_EXTREF with SF_SCOPEALIAS uses Ssym for its linkage symbol. */
 /* Backend runtime references are assembler linkage names, not C declarations. */
 #define SF_GENREF 010000000000L
@@ -813,8 +813,8 @@ enum typespecs {
                          && tbitsize(t) < TGSIZ_LONGLONG)
 #if KCC_PHASE_GEN || KCC_PHASE_PARSE
 /* Share the complete predicate in the split parser and generator. */
-extern int tisdimode_v66y(TYPE *);
-#define tisdimode(t) tisdimode_v66y(t)
+extern int tisdimode_impl(TYPE *);
+#define tisdimode(t) tisdimode_impl(t)
 #else
 #define tisdimode(t)		((t) && tisinteg(t) && sizetype(t) == 2 && !tisfloat(t))
 #endif
@@ -832,8 +832,8 @@ extern int tisdimode_v66y(TYPE *);
     ((((unsigned INT)(lo) & dimode_word_signbit()) != 0) ? (INT)(-1) : 0)
 #if KCC_PHASE_GEN || KCC_PHASE_PARSE
 struct node;
-extern void dimode_iconst_words_v66z(struct node *, INT *, INT *);
-#define dimode_iconst_words(n, hi, lo) dimode_iconst_words_v66z(n, hi, lo)
+extern void dimode_iconst_words_impl(struct node *, INT *, INT *);
+#define dimode_iconst_words(n, hi, lo) dimode_iconst_words_impl(n, hi, lo)
 #else
 #define dimode_iconst_words(n, hip, lop) do { \
     INT _di_lo = (n)->Niconst; \
@@ -856,14 +856,14 @@ extern void dimode_iconst_words_v66z(struct node *, INT *, INT *);
 #if KCC_PHASE_GEN || KCC_PHASE_PARSE
 /* Share the compound type checks in the compact phases. Keep their
 ** null and kind tests: flags alone are not a pointer/aggregate type. */
-extern int tisptrflags_v66z(TYPE *, INT);
-extern int tispacked_v66z(TYPE *);
-extern int tisvla_v66z(TYPE *);
-#define tispackedptr(t) tisptrflags_v66z((t), TF_PACKEDPTR)
-#define tisbitptr(t) tisptrflags_v66z((t), TF_BITPTR)
-#define tismaybitptr(t) tisptrflags_v66z((t), TF_MAYBITPTR)
-#define tispacked(t) tispacked_v66z(t)
-#define tisvla(t) tisvla_v66z(t)
+extern int tisptrflags(TYPE *, INT);
+extern int tispacked_impl(TYPE *);
+extern int tisvla_impl(TYPE *);
+#define tispackedptr(t) tisptrflags((t), TF_PACKEDPTR)
+#define tisbitptr(t) tisptrflags((t), TF_BITPTR)
+#define tismaybitptr(t) tisptrflags((t), TF_MAYBITPTR)
+#define tispacked(t) tispacked_impl(t)
+#define tisvla(t) tisvla_impl(t)
 #else
 #define tispackedptr(t) ((t) && (t)->Tspec == TS_PTR && ((t)->Tflag & TF_PACKEDPTR))
 #define tisbitptr(t) ((t) && (t)->Tspec == TS_PTR && ((t)->Tflag & TF_BITPTR))
@@ -943,9 +943,9 @@ enum castspecs {
 EXT SYMBOL
     *symbol,		/* Global symbol table head ptr */
     *minsym;		/* minimum variable ptr (CC, CCSYM) */
-GEN_UNUSED_EXT_V67C SYMBOL *csymbol; /* Current symbol */
+GEN_UNUSED_EXT SYMBOL *csymbol; /* Current symbol */
 #if !KCC_PHASE_PARSE
-GEN_UNUSED_EXT_V67C SYMBOL bytsym;	/* Symbol for $BYTE */
+GEN_UNUSED_EXT SYMBOL bytsym;	/* Symbol for $BYTE */
 #endif
 
 extern SYMBOL *htable[];	/* Symbol hash table (CCSYM, CCDATA) */

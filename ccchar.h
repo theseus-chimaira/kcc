@@ -109,7 +109,7 @@ int (torad50)(char c)  { return (((c) ==  0) ? 0 : ((c) == '_')  ? 37 :
 #endif
 #endif
 
-#if !KCC_NATIVE_GEN_V67C
+#if !KCC_NATIVE_GEN
 int ctftab[] = {
 	0,		/* ( -1) EOF */
 	CTF_CTL,	/* (  0)  ^@ */
@@ -267,5 +267,5 @@ chr2lo(char c) { return (isupper(c) ? _tolower(c) : c); }
 /* CHR2UP - Implements TOUPPER(c) facility */
 int 
 chr2up(char c) { return (islower(c) ? _toupper(c) : c); }
-#endif /* !KCC_NATIVE_GEN_V67C */
+#endif /* !KCC_NATIVE_GEN */
 #endif /* CHARTABLE */

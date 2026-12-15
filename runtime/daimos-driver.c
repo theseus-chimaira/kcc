@@ -11,18 +11,18 @@
 #define KDRV_REC_WORDS      18U
 #define KDRV_ARG_MAX        SYS_RUN_ARG_MAX
 #define KDRV_BLOCK_WORDS \
-    (SYS_EXEC_V1_FIXED_WORDS + KDRV_REC_WORDS + \
+    (SYS_EXEC_FIXED_WORDS + KDRV_REC_WORDS + \
      KDRV_ARG_MAX * KDRV_REC_WORDS)
 
 /* Keep the launch block off the small native stack. */
 static kword_t kdrv_launch_block[KDRV_BLOCK_WORDS];
 static char kparse_path[] = "/OPTION/BASE/LIBEXEC/KCC/KPARSE";
 static char kpt[40], kir[40], kp2[40], config[40];
-int daimos_parse_relay_v67f;
-extern int kcc_parse_one_v67f(char *, char *, char *, char *, int);
-int daimos_driver_active_v64j;
-FILE *daimos_driver_stream_v64j;
-extern int kcpp_main_v64j(int, char **);
+int daimos_parse_relay;
+extern int kcc_parse_one(char *, char *, char *, char *, int);
+int daimos_driver_active;
+FILE *daimos_driver_stream;
+extern int kcpp_main(int, char **);
 
 static int
 pack_record(kword_t *dst, unsigned int *used, char *text)
@@ -45,20 +45,20 @@ static int
 exec_child(char *path, char **argv, unsigned int argc)
 {
     kword_t *block = kdrv_launch_block;
-    struct sys_exec_v1 *exec;
+    struct sys_exec_args *exec;
     unsigned int used;
     unsigned int i;
 
     if (argc == 0U || argc > KDRV_ARG_MAX)
         return 126;
-    used = SYS_EXEC_V1_FIXED_WORDS;
+    used = SYS_EXEC_FIXED_WORDS;
     if (pack_record(block, &used, path) != 0)
         return 126;
     for (i = 0U; i < argc; ++i)
         if (pack_record(block, &used, argv[i]) != 0)
             return 126;
-    exec = (struct sys_exec_v1 *)block;
-    exec->version_words = SYS_RUN_HEADER(SYS_EXEC_VERSION_2, used);
+    exec = (struct sys_exec_args *)block;
+    exec->version_words = SYS_RUN_HEADER(SYS_EXEC_VERSION, used);
     exec->argc = (kword_t)argc;
     exec->envc = 0UL;
     i = (unsigned int)dsys_exec(exec);
@@ -124,7 +124,7 @@ remove_file(char *name)
 /* The launch manifest is a cold, versioned stream, owned by KPARSE
  * after successful EXEC. It is not retained in resident memory. */
 char *
-daimos_parse_manifest_v67f(void)
+daimos_parse_manifest(void)
 {
     temp_name(config, ".CFG");
     remove_file(config);
@@ -132,7 +132,7 @@ daimos_parse_manifest_v67f(void)
 }
 
 int
-daimos_parse_launch_v67f(char *name)
+daimos_parse_launch(char *name)
 {
     char arg[44];
     char *av[2];
@@ -148,18 +148,18 @@ daimos_parse_launch_v67f(char *name)
 /* Fatal lexer exits also use this cleanup hook. Standalone KCPP
  * never owns temporary paths, and its requested output is untouched. */
 void
-daimos_driver_cleanup_v64j(void)
+daimos_driver_cleanup(void)
 {
     if (*config) remove_file(config);
-    if (!daimos_driver_active_v64j) return;
-    if (daimos_driver_stream_v64j) {
-        fclose(daimos_driver_stream_v64j);
-        daimos_driver_stream_v64j = NULL;
+    if (!daimos_driver_active) return;
+    if (daimos_driver_stream) {
+        fclose(daimos_driver_stream);
+        daimos_driver_stream = NULL;
     }
     remove_file(kpt);
     remove_file(kir);
     remove_file(kp2);
-    daimos_driver_active_v64j = 0;
+    daimos_driver_active = 0;
 }
 
 static int
@@ -179,7 +179,7 @@ compile_one(char *source, char *output, int optimize,
     temp_name(kp2, ".KP2");
     if (phase_arg(kptarg, sizeof(kptarg), 'R', kpt)) return 126;
 
-    daimos_driver_active_v64j=1;
+    daimos_driver_active=1;
     remove_file(kpt);
     remove_file(kir);
     remove_file(kp2);
@@ -192,12 +192,12 @@ compile_one(char *source, char *output, int optimize,
 #ifdef KCC_NATIVE_PHASE_TRACE
     fprintf(stderr,"kcc-phase: enter in-process KCPP\n");
 #endif
-    rc=kcpp_main_v64j((int)(cpp_option_count+4U),av);
+    rc=kcpp_main((int)(cpp_option_count+4U),av);
     if (rc) goto done;
 
-    rc=kcc_parse_one_v67f(kpt, kir, kp2, output, optimize);
+    rc=kcc_parse_one(kpt, kir, kp2, output, optimize);
 done:
-    daimos_driver_cleanup_v64j();
+    daimos_driver_cleanup();
     return rc;
 }
 
@@ -218,16 +218,16 @@ main(int argc, char **argv)
         name=name ? name+1 : argv[0];
         if (!strcmp(name,"KPARSE") || !strcmp(name,"kparse")) {
             int rc;
-            daimos_parse_relay_v67f=1;
-            rc=kcpp_main_v64j(argc,argv);
-            daimos_driver_cleanup_v64j();
+            daimos_parse_relay=1;
+            rc=kcpp_main(argc,argv);
+            daimos_driver_cleanup();
             return rc;
         }
         if (!strcmp(name,"KCPP") || !strcmp(name,"kcpp"))
-            return kcpp_main_v64j(argc,argv);
+            return kcpp_main(argc,argv);
     }
     if (argc>1 && !strcmp(argv[1],"-KPT"))
-        return kcpp_main_v64j(argc-1,argv+1);
+        return kcpp_main(argc-1,argv+1);
 
     source = 0;
     output = 0;

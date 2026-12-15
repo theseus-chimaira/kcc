@@ -74,7 +74,7 @@ cbsubst(NODE *n, struct constbind *b, int nb)
         }
         return;
     }
-    typ = TOKTYPE_V67C(n->Nop);
+    typ = TOKTYPE(n->Nop);
     switch (typ) {
     case TKTY_UNOP:
     case TKTY_BOOLUN:

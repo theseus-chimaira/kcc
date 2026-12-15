@@ -9,7 +9,7 @@
 */
 
 #include "cc.h"
-#include "ccucnid-v66t.h"
+#include "ccucnid.h"
 #if KCC_PHASE_CPP
 
 /*
@@ -52,8 +52,8 @@ outnl(void)
 #include <string.h>
 #include <stdlib.h>	/* calloc () */
 
-#if KCC_INLINE_SPOOL_V66M
-extern void kcc_inline_ref_v32(SYMBOL *);
+#if KCC_INLINE_SPOOL
+extern void kcc_inline_ref(SYMBOL *);
 #endif
 
 /*
@@ -129,16 +129,16 @@ extern char mainname[];
 int	    _word_cnt;		/* KAR-2/91, function wd cnt stat */
 static int whichseg;	/* 1 = code, -1 = data, 0 = unknown */
 
-#if KCC_INLINE_SPOOL_V66M
+#if KCC_INLINE_SPOOL
 /* Section state belongs to the active assembler output stream. */
 int
-kcc_inline_segment_v32(void)
+kcc_inline_segment(void)
 {
     return whichseg;
 }
 
 void
-kcc_inline_set_segment_v32(int seg)
+kcc_inline_set_segment(int seg)
 {
     whichseg = seg;
 }
@@ -209,10 +209,10 @@ kcc_inline_set_segment_v32(int seg)
 	crtsym(CRT_RETN, "$RETN")	/* CRT    ditto, returns -1 */\
 	crtsym(CRT_ZERO, "$ZERO")	/* CRT Double 0.0 constant */\
 	crtsym(CRT_ADJBP, "$ADJBP")	/* CRT ADJBP simulation rtn */\
-	crtsym(CRT_KDFAD, "__kcc_dfadd_rt_v62a")	/* KA10 double floating add */\
-	crtsym(CRT_KDFSB, "__kcc_dfsub_rt_v62a")	/* KA10 double floating subtract */\
-	crtsym(CRT_KDFMP, "__kcc_dfmul_rt_v62a")	/* KA10 double floating multiply */\
-	crtsym(CRT_KDFDV, "__kcc_dfdiv_rt_v62a")	/* KA10 double floating divide */\
+	crtsym(CRT_KDFAD, "__kcc_dfadd_rt")	/* KA10 double floating add */\
+	crtsym(CRT_KDFSB, "__kcc_dfsub_rt")	/* KA10 double floating subtract */\
+	crtsym(CRT_KDFMP, "__kcc_dfmul_rt")	/* KA10 double floating multiply */\
+	crtsym(CRT_KDFDV, "__kcc_dfdiv_rt")	/* KA10 double floating divide */\
 	crtsym(CRT_BPMUL, "$BPMUL")	/* CRT BP mul table (for P_SUBBP) */\
 	crtsym(CRT_BPADT, "$BPADT")	/* CRT BP table of $BPADn (for ") */\
 	crtsym(CRT_BPAD6, "$BPAD6")	/* CRT BP 6-bit add table (for ") */\
@@ -279,10 +279,10 @@ kcc_inline_set_segment_v32(int seg)
 	crtsym(CRT_RETN, "$RETN")	/* CRT    ditto, returns -1 */\
 	crtsym(CRT_ZERO, "$ZERO")	/* CRT Double 0.0 constant */\
 	crtsym(CRT_ADJBP, "$ADJBP")	/* CRT ADJBP simulation rtn */\
-	crtsym(CRT_KDFAD, "__kcc_dfadd_rt_v62a")	/* KA10 double floating add */\
-	crtsym(CRT_KDFSB, "__kcc_dfsub_rt_v62a")	/* KA10 double floating subtract */\
-	crtsym(CRT_KDFMP, "__kcc_dfmul_rt_v62a")	/* KA10 double floating multiply */\
-	crtsym(CRT_KDFDV, "__kcc_dfdiv_rt_v62a")	/* KA10 double floating divide */\
+	crtsym(CRT_KDFAD, "__kcc_dfadd_rt")	/* KA10 double floating add */\
+	crtsym(CRT_KDFSB, "__kcc_dfsub_rt")	/* KA10 double floating subtract */\
+	crtsym(CRT_KDFMP, "__kcc_dfmul_rt")	/* KA10 double floating multiply */\
+	crtsym(CRT_KDFDV, "__kcc_dfdiv_rt")	/* KA10 double floating divide */\
 	crtsym(CRT_BPMUL, "$BPMUL")	/* CRT BP mul table (for P_SUBBP) */\
 	crtsym(CRT_BPADT, "$BPADT")	/* CRT BP table of $BPADn (for ") */\
 	crtsym(CRT_BPAD6, "$BPAD6")	/* CRT BP 6-bit add table (for ") */\
@@ -621,7 +621,7 @@ outdecl (void)
 #if !HOST_UNIX
     int actual_refs = 0;
     for (s = symbol->Snext; s != NULL; s = s->Snext)
-        if (s->Sclass == SC_EXTREF && (s->Sflags & SF_INLINE_ONLY_V66M)) {
+        if (s->Sclass == SC_EXTREF && (s->Sflags & SF_INLINE_ONLY)) {
             actual_refs = 1;
             break;
         }
@@ -3667,8 +3667,8 @@ outmidef (SYMBOL *s)
 void
 outmiref (SYMBOL *s)
     {
-#if KCC_INLINE_SPOOL_V66M
-    kcc_inline_ref_v32(s);
+#if KCC_INLINE_SPOOL
+    kcc_inline_ref(s);
 #endif
     /* A GNU builtin has its own parser symbol, independent of a local
     ** function with the same ordinary library name.  Only an external
@@ -3698,7 +3698,7 @@ outmiref (SYMBOL *s)
     /* Late static resolution of a provisional library declaration:
     ** GAS local symbols need no prefix. Earlier references already
     ** used this spelling. Export selection still uses Sclass. */
-    if ((s->Sflags & SF_EXIT_BIND_V65V) && GAS_DIALECT && longidents) {
+    if ((s->Sflags & SF_EXIT_BIND) && GAS_DIALECT && longidents) {
         outid(s->Sname);
         return;
     }
@@ -3709,7 +3709,7 @@ outmiref (SYMBOL *s)
 	case SC_INTDEF:
 	case SC_INLINK:
             if (GAS_DIALECT && longidents &&
-                UCN_MAPPED_INTERNAL_V66T(s->Sname)) {
+                UCN_MAPPED_INTERNAL(s->Sname)) {
                 /* '$$I' cannot be formed by prefixing a C identifier.
                 ** Unlike a truncated spelling, this ID is collision-free
                 ** within the module, including separate output phases. */
@@ -3860,7 +3860,7 @@ outpnum (unsigned INT n)
 /* Canonical unsigned spelling for the complete target word. The
 ** KPCODE reader sign-extends transport words on hosted KOPT. */
 void
-outword36_v65h(INT n)
+outword36(INT n)
 {
     outpnum((unsigned INT)n & (unsigned INT)0777777777777);
 }

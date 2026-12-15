@@ -161,7 +161,7 @@ nextpp(void)
             continue;
         }
 
-        if (tag != KPT_ATTR_EVENT_V63T && tag != KPT_KEYWORD_V63S && (tag <= 0 || tag >= NTOKDEFS))
+        if (tag != KPT_ATTR_EVENT && tag != KPT_KEYWORD && (tag <= 0 || tag >= NTOKDEFS))
             fatal("Corrupt token type %d in KCC preprocessor stream", tag);
         if (get16(in, &n) != 0)
             fatal("Corrupt token record in KCC preprocessor stream");
@@ -185,18 +185,18 @@ nextpp(void)
                 fatal("Corrupt integer token in KCC preprocessor stream");
         }
 
-        if (tag==KPT_ATTR_EVENT_V63T) {
+        if (tag==KPT_ATTR_EVENT) {
             unsigned int e=(unsigned char)tokbuf[0], v;
-            if (!n || e>ATTR_NOINSTR_V66F)
+            if (!n || e>ATTR_NOINSTR)
                 fatal("Corrupt attribute event");
-            if (e==ATTR_ALIGN_V63T || e==ATTR_WIDTH_V63T) {
+            if (e==ATTR_ALIGN || e==ATTR_WIDTH) {
                 v=(unsigned char)tokbuf[1];
-                if (n!=2 || (e==ATTR_ALIGN_V63T ?
+                if (n!=2 || (e==ATTR_ALIGN ?
                     (v!=1 && v!=2 && v!=4) :
                     (v!=6 && v!=7 && v!=8 && v!=9 && v!=16 &&
                      v!=18 && v!=32 && v!=36)))
                     fatal("Corrupt attribute event operand");
-            } else if (e>=ATTR_UNKNOWN_V63T && e<=ATTR_LEX_WIDE_OVERFLOW_V65T) {
+            } else if (e>=ATTR_UNKNOWN && e<=ATTR_LEX_WIDE_OVERFLOW) {
                 if (n<2 || strlen(tokbuf+1)!=n-1)
                     fatal("Corrupt attribute event name");
             } else if (n!=1) fatal("Corrupt attribute event length");
@@ -205,10 +205,10 @@ nextpp(void)
         curpp = tag;
         curptr = NULL;
         curval.cp = n != 0U ? tokbuf : NULL;
-        if (tag == KPT_KEYWORD_V63S) {
+        if (tag == KPT_KEYWORD) {
             unsigned int k=(unsigned char)tokbuf[0];
             if (n!=1 || !k || k>=NTOKDEFS ||
-                TOKTYPE_V67C(k)<TKTY_RWTYPE || TOKTYPE_V67C(k)>TKTY_RWOP)
+                TOKTYPE(k)<TKTY_RWTYPE || TOKTYPE(k)>TKTY_RWOP)
                 fatal("Corrupt keyword token");
             curpp=k;
             curval.cp=NULL;

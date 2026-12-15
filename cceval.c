@@ -288,7 +288,7 @@ foldptrdiff(NODE *e)
 static NODE *
 eval(NODE *e)
 {
-    if (e) switch (TOKTYPE_V67C(e->Nop)) {
+    if (e) switch (TOKTYPE(e->Nop)) {
 
     /* FALLTHROUGH */
     case TKTY_RWOP:			/* Built-in Reserved-Word ops */
@@ -537,7 +537,7 @@ chkovf(void)			/* check for arithmetic overflow */
 
 #if KCC_PHASE_PARSE
 void
-dimode_iconst_words_v66z(NODE *n, INT *hi, INT *lo)
+dimode_iconst_words_impl(NODE *n, INT *hi, INT *lo)
 {
     INT l = n->Niconst;
     INT h = (n->Nflag & NF_WIDE) ? n->n_var1.n_int :
@@ -812,7 +812,7 @@ dimode_hfrom_int(DIMODE_HACC *a, INT v, int signext)
 /* Interpret a three-way comparison result. All callers have already
 ** classified the operation as a relational operator. */
 static int
-fold_relation_v67d(int op, int cmp)
+fold_relation(int op, int cmp)
 {
     switch (op) {
     case Q_EQUAL: return cmp == 0;
@@ -876,7 +876,7 @@ evalbinop(NODE *e)
             case Q_LESS: case Q_GREAT: case Q_LEQ: case Q_GEQ:
                 l = ul == ul2 ? 0 :
                     (uns ? ul < ul2 : (INT)ul < (INT)ul2) ? -1 : 1;
-                return setlog(e, fold_relation_v67d(e->Nop, (int)l));
+                return setlog(e, fold_relation(e->Nop, (int)l));
             default: return e;
             }
             eleft->Niconst = (INT)ul;
@@ -980,7 +980,7 @@ evalbinop(NODE *e)
     case TS_DOUBLE:
     case TS_LNGDBL:
         {
-            int cmp = fp_cmp_v62c(eleft->Nfpwords,e->Nright->Nfpwords);
+            int cmp = fp_cmp(eleft->Nfpwords,e->Nright->Nfpwords);
             int single = eleft->Ntype->Tspec == TS_FLOAT;
             /* Keep PDP-6 single arithmetic's positive-direction ties.
             ** The portable double helpers round to nearest/even;
@@ -995,9 +995,9 @@ evalbinop(NODE *e)
             switch (e->Nop) {
             case Q_EQUAL: case Q_NEQ: case Q_LESS:
             case Q_GREAT: case Q_LEQ: case Q_GEQ:
-                return setlog(e, fold_relation_v67d(e->Nop, cmp));
+                return setlog(e, fold_relation(e->Nop, cmp));
             case Q_PLUS: case Q_MINUS: case Q_MPLY: case Q_DIV:
-                fp_bin_v62c(eleft->Nfpwords,e->Nright->Nfpwords,
+                fp_bin(eleft->Nfpwords,e->Nright->Nfpwords,
                             e->Nop,single,mode);
                 break;
             default: return e;
@@ -1056,7 +1056,7 @@ evalbinop(NODE *e)
                            hi1 < hi2) ? -1 : 1;
                 else
                     cmp = lo1 < lo2 ? -1 : lo1 != lo2;
-                return setlog(e, fold_relation_v67d(e->Nop, cmp));
+                return setlog(e, fold_relation(e->Nop, cmp));
             default: break;
             }
             a = dimode_to_acc(hi1, lo1);
@@ -1278,7 +1278,7 @@ evalunop(NODE *e)
         case TS_FLOAT:
         case TS_DOUBLE:
         case TS_LNGDBL:
-            fp_neg_v62c(e->Nleft->Nfpwords,e->Ntype->Tspec==TS_FLOAT);
+            fp_neg(e->Nleft->Nfpwords,e->Ntype->Tspec==TS_FLOAT);
             break;
 	default:
 	    if (tisdimode(e->Ntype))
@@ -1342,7 +1342,7 @@ evalunop(NODE *e)
 /* Return -1/0/1 only for these exact floating constants, 2 otherwise.
 ** Ignore the copied low sign for doubles when testing integral units. */
 static int
-fp_unit_v62c(NODE *n)
+fp_unit(NODE *n)
 {
     unsigned INT h;
     if (n->Nop!=N_FCONST ||
@@ -1506,7 +1506,7 @@ evalb1op(NODE *e)
 	if (e->Ntype->Tspec != TS_LNGDBL)	/* Someday may be different */
 	    switch (e->Nop) {
 	    case Q_DIV:
-		if (eisconst(e->Nleft) && fp_unit_v62c(e->Nleft)==0)
+		if (eisconst(e->Nleft) && fp_unit(e->Nleft)==0)
 		    return ekeepleft(e);	/* 0/f => (f,0) */
 
 		/* Drop thru to check for f/0, f/1 and f/(-1) */
@@ -1514,26 +1514,26 @@ evalb1op(NODE *e)
 	    case Q_MPLY:
 		if (!eisconst(e->Nright))
 		    break;
-		if (fp_unit_v62c(e->Nright)==0) {
+		if (fp_unit(e->Nright)==0) {
 		    if (e->Nop == Q_DIV) {
 			advise("Division by zero ignored");
 			return e->Nleft;
 		    }
 		    return ekeepright(e);	/* f*0 => (f,0) */
 		}
-		if (fp_unit_v62c(e->Nright)==1)
+		if (fp_unit(e->Nright)==1)
 		    return e->Nleft;		/* f*1 or f/1 => f */
-		if (fp_unit_v62c(e->Nright)==-1) {
+		if (fp_unit(e->Nright)==-1) {
 		    e->Nop = N_NEG;		/* f*(-1) or f/(-1) => -f */
 		    return e;
 		}
 		break;
 	    case Q_PLUS:
-		if (e->Nright->Nop == N_FCONST && fp_unit_v62c(e->Nright)==0)
+		if (e->Nright->Nop == N_FCONST && fp_unit(e->Nright)==0)
 		    return e->Nleft;		/* f+0 => f */
 		break;
 	    case Q_MINUS:
-		if (eisconst(e->Nleft) && fp_unit_v62c(e->Nleft)==0) {
+		if (eisconst(e->Nleft) && fp_unit(e->Nleft)==0) {
 		    e->Nop = N_NEG;
 		    e->Nleft = e->Nright;
 		    return e;			/* 0-f => -f */
@@ -1779,7 +1779,7 @@ evalasop(NODE *e)
 	    int fcon;
 	    if (e->Nright->Nop != N_FCONST)
 		return e;			/* Just in case */
-	    fcon = fp_unit_v62c(e->Nright);
+	    fcon = fp_unit(e->Nright);
 	    if (fcon != 2) switch (e->Nop) {
 	    case Q_ASMPLY:
 		if (fcon == 0) {
@@ -1921,7 +1921,7 @@ setlog(NODE *e, int res) /* Operator node and Result (either 0 or 1) */
 ** Share the reconstruction between integer and pointer conversions.
 */
 static INT
-dimode_narrow_word_v61g(NODE *n)
+dimode_narrow_word(NODE *n)
 {
     INT hi, lo;
 
@@ -1987,7 +1987,7 @@ evalcast(NODE *e)
 		}
 	    else if (tisdimode(tfrom) && !tisdimode(tto))
 		{
-		cn->Niconst = tolong(tto, dimode_narrow_word_v61g(cn));
+		cn->Niconst = tolong(tto, dimode_narrow_word(cn));
 		cn->Nflag &= ~NF_WIDE;
 		}
 	    else if (tisdimode(tto))
@@ -1997,10 +1997,10 @@ evalcast(NODE *e)
 	    break;
         case CAST_FP_IT:
             {
-                struct fp_parts_v62c p;
+                struct fp_parts p;
                 unsigned INT v;
                 if (tisdimode(tto)) return e;
-                fp_unpack_v62c(cn->Nfpwords,&p);
+                fp_unpack(cn->Nfpwords,&p);
                 if (p.exp>164) return e; /* outside one-word range */
                 v=p.exp<=128?0:(unsigned INT)(p.frac>>(190-p.exp));
                 cn->Niconst=tolong(tto,(INT)(p.neg?-v:v));
@@ -2025,7 +2025,7 @@ evalcast(NODE *e)
 
         case CAST_FP_FP:
             if ((tfrom->Tspec==TS_FLOAT)!=(tto->Tspec==TS_FLOAT))
-                fp_cast_v62c(cn->Nfpwords,tto->Tspec==TS_FLOAT);
+                fp_cast(cn->Nfpwords,tto->Tspec==TS_FLOAT);
             break;
 
         case CAST_IT_FP:
@@ -2037,7 +2037,7 @@ evalcast(NODE *e)
                 v=tolong(tfrom,cn->Niconst);
                 neg=tissigned(tfrom)&&v<0;
                 mag=neg?-(unsigned long long)v:(unsigned long long)(unsigned INT)v;
-                fp_from_int_v62c(cn->Nfpwords,mag,neg,tto->Tspec==TS_FLOAT);
+                fp_from_int(cn->Nfpwords,mag,neg,tto->Tspec==TS_FLOAT);
                 cn->Nop=N_FCONST;
             }
             break;
@@ -2071,7 +2071,7 @@ evalcast(NODE *e)
 
 	case CAST_IT_PT:	/* Integer type to pointer type */
             if (tisdimode(tfrom)) {
-                cn->Niconst = dimode_narrow_word_v61g(cn);
+                cn->Niconst = dimode_narrow_word(cn);
                 cn->Nflag &= ~NF_WIDE;
             }
 	    cn->Nop = N_PCONST;
@@ -2206,7 +2206,7 @@ ecanon(NODE *n)
     case N_FNCALL:
 	return (n->Nright == NULL) ? FWEIGHT : ecanon(n->Nright)+FWEIGHT;
     default:
-	switch (TOKTYPE_V67C(n->Nop)) {
+	switch (TOKTYPE(n->Nop)) {
 	case TKTY_BINOP:
 	    x = ecanon(n->Nleft);
 	    y = ecanon(n->Nright);
@@ -2347,7 +2347,7 @@ edisc(NODE *n)
     if (n == NULL) return n;
     n->Nflag |= NF_DISCARD;		/* Set flag for this node */
 
-    switch(TOKTYPE_V67C(n->Nop)) {
+    switch(TOKTYPE(n->Nop)) {
 	case TKTY_RWOP:		/* Reserved-word Op, similar to primary */
 	    switch (n->Nop) {
 		case Q_ASM:		/* asm() has side effects! */
@@ -2527,7 +2527,7 @@ edisc(NODE *n)
 */
 /* Small evaluator shared with the native KGEN phase. */
 #include "ccevalshared.h"
-#include "ccloopproof-v64h.h"
+#include "ccloopproof.h"
 
 /* Canonical target floating images. The normalized magnitude always has
 ** 62 bits (single precision has its low 35 bits zero). The low storage
@@ -2539,7 +2539,7 @@ edisc(NODE *n)
 #define FPM36 ((unsigned INT)0777777777777ULL)
 
 void
-fp_unpack_v62c(const INT *w, struct fp_parts_v62c *p)
+fp_unpack(const INT *w, struct fp_parts *p)
 {
     unsigned INT h=(unsigned INT)w[0]&FPM36, l=(unsigned INT)w[1]&FPM35;
     p->neg=(h&FPSIGN)!=0;
@@ -2558,19 +2558,19 @@ fp_unpack_v62c(const INT *w, struct fp_parts_v62c *p)
 ** ties-away (hardware D format). Negative biased exponents flush
 ** to zero; exponent zero is valid. High overflow is a diagnostic.
 */
-#include "ccfppack-v63k.h"
+#include "ccfppack.h"
 
 void
-fp_pack_v62c(INT *w, unsigned long long f, int e, int neg,
+fp_pack(INT *w, unsigned long long f, int e, int neg,
              int single, int tail, int mode)
 {
-    if (fp_pack_core_v63k(w,f,e,neg,single,tail,mode) != 0)
+    if (fp_pack_core(w,f,e,neg,single,tail,mode) != 0)
         error("Floating constant exponent exceeds PDP-10 %s format",
               single?"F":"D");
 }
 
 void
-fp_neg_v62c(INT *w, int single)
+fp_neg(INT *w, int single)
 {
     unsigned INT h=(unsigned INT)w[0]&FPM36, l=(unsigned INT)w[1]&FPM35;
     if (!h && !l) return;
@@ -2581,7 +2581,7 @@ fp_neg_v62c(INT *w, int single)
 }
 
 int
-fp_cmp_v62c(const INT *a, const INT *b)
+fp_cmp(const INT *a, const INT *b)
 {
     unsigned INT h=(unsigned INT)a[0]&FPM36, k=(unsigned INT)b[0]&FPM36;
     unsigned INT l=(unsigned INT)a[1]&FPM35, m=(unsigned INT)b[1]&FPM35;
@@ -2591,7 +2591,7 @@ fp_cmp_v62c(const INT *a, const INT *b)
 }
 
 void
-fp_from_int_v62c(INT *w, unsigned long long f, int neg, int single)
+fp_from_int(INT *w, unsigned long long f, int neg, int single)
 {
     int e=190, tail=-2;
     if (!f) { w[0]=w[1]=0; return; }
@@ -2602,15 +2602,15 @@ fp_from_int_v62c(INT *w, unsigned long long f, int neg, int single)
         f>>=1; ++e;
     }
     while (f<FPBIT(61)) { f<<=1; --e; }
-    fp_pack_v62c(w,f,e,neg,single,tail,0);
+    fp_pack(w,f,e,neg,single,tail,0);
 }
 
 void
-fp_cast_v62c(INT *w, int single)
+fp_cast(INT *w, int single)
 {
-    struct fp_parts_v62c p;
-    fp_unpack_v62c(w,&p);
-    fp_pack_v62c(w,p.frac,p.exp,p.neg,single,-2,0);
+    struct fp_parts p;
+    fp_unpack(w,&p);
+    fp_pack(w,p.frac,p.exp,p.neg,single,-2,0);
 }
 
 /* Alignment with guard/round/sticky in a pair of base-2^32 limbs.
@@ -2619,7 +2619,7 @@ fp_cast_v62c(INT *w, int single)
 */
 #ifdef __COMPILER_KCC__
 static unsigned long long
-fp_align_native_v67d(unsigned long long f, unsigned d)
+fp_align_native(unsigned long long f, unsigned d)
 {
     unsigned long long v = f << 3;
     if (d >= 65) return f != 0;
@@ -2628,7 +2628,7 @@ fp_align_native_v67d(unsigned long long f, unsigned d)
 #else
 #define FPLOW32 ((unsigned INT)0xffffffffUL)
 static void
-fp_align_v62c(unsigned long long f, unsigned d,
+fp_align(unsigned long long f, unsigned d,
               unsigned INT *h, unsigned INT *l)
 {
     unsigned long long q;
@@ -2649,15 +2649,15 @@ fp_align_v62c(unsigned long long f, unsigned d,
 
 /* Return the exact remainder relation represented by guard/round/sticky. */
 static int
-fp_tail_v62c(unsigned g)
+fp_tail(unsigned g)
 {
     return !g?-2:g<4?-1:g==4?0:1;
 }
 
 void
-fp_bin_v62c(INT *w, const INT *rhs, int op, int single, int mode)
+fp_bin(INT *w, const INT *rhs, int op, int single, int mode)
 {
-    struct fp_parts_v62c a,b,t;
+    struct fp_parts a,b,t;
     unsigned long long f,r,hi,lo,p0,p1,x0,x1,y0,y1;
 #ifdef __COMPILER_KCC__
     unsigned long long av,bv;
@@ -2665,17 +2665,17 @@ fp_bin_v62c(INT *w, const INT *rhs, int op, int single, int mode)
     unsigned INT ah,al,bh,bl;
 #endif
     int e,neg,tail,i;
-    fp_unpack_v62c(w,&a); fp_unpack_v62c(rhs,&b);
+    fp_unpack(w,&a); fp_unpack(rhs,&b);
     if (op==Q_MINUS) b.neg=!b.neg;
     if (op==Q_PLUS || op==Q_MINUS) {
-        if (!a.frac) { fp_pack_v62c(w,b.frac,b.exp,b.neg,single,-2,mode); return; }
+        if (!a.frac) { fp_pack(w,b.frac,b.exp,b.neg,single,-2,mode); return; }
         if (!b.frac) return;
         if (a.exp<b.exp || (a.exp==b.exp && a.frac<b.frac)) {
             t=a; a=b; b=t;
         }
 #ifdef __COMPILER_KCC__
         av=a.frac<<3;
-        bv=fp_align_native_v67d(b.frac,(unsigned)(a.exp-b.exp));
+        bv=fp_align_native(b.frac,(unsigned)(a.exp-b.exp));
         e=a.exp; neg=a.neg;
         if (a.neg==b.neg) {
             av+=bv;
@@ -2689,10 +2689,10 @@ fp_bin_v62c(INT *w, const INT *rhs, int op, int single, int mode)
             while (av<FPBIT(64)) { av<<=1; --e; }
         }
         f=av>>3;
-        tail=fp_tail_v62c((unsigned)(av&7));
+        tail=fp_tail((unsigned)(av&7));
 #else
-        fp_align_v62c(a.frac,0,&ah,&al);
-        fp_align_v62c(b.frac,(unsigned)(a.exp-b.exp),&bh,&bl);
+        fp_align(a.frac,0,&ah,&al);
+        fp_align(b.frac,(unsigned)(a.exp-b.exp),&bh,&bl);
         e=a.exp; neg=a.neg;
         if (a.neg==b.neg) {
             al+=bl; ah+=bh+(al>>32); al&=FPLOW32;
@@ -2708,7 +2708,7 @@ fp_bin_v62c(INT *w, const INT *rhs, int op, int single, int mode)
             }
         }
         f=((unsigned long long)ah<<29)|(al>>3);
-        tail=fp_tail_v62c((unsigned)(al&7));
+        tail=fp_tail((unsigned)(al&7));
 #endif
     } else if (op==Q_MPLY) {
         if (!a.frac || !b.frac) { w[0]=w[1]=0; return; }
@@ -2735,5 +2735,5 @@ fp_bin_v62c(INT *w, const INT *rhs, int op, int single, int mode)
         }
         tail=!r?-2:r<b.frac?-1:r==b.frac?0:1;
     }
-    fp_pack_v62c(w,f,e,neg,single,tail,mode);
+    fp_pack(w,f,e,neg,single,tail,mode);
 }

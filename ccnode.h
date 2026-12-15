@@ -129,17 +129,17 @@ NODE {
 
 /* N_FCONST: exact target words, using the existing two-word union. */
 #define Nfpwords n_vu.n_fpwords
-struct fp_parts_v62c {
+struct fp_parts {
     unsigned long long frac;
     int exp, neg;
 };
-extern void fp_unpack_v62c(const INT *, struct fp_parts_v62c *);
-extern void fp_pack_v62c(INT *, unsigned long long, int, int, int, int, int);
-extern void fp_neg_v62c(INT *, int);
-extern int fp_cmp_v62c(const INT *, const INT *);
-extern void fp_from_int_v62c(INT *, unsigned long long, int, int);
-extern void fp_cast_v62c(INT *, int);
-extern void fp_bin_v62c(INT *, const INT *, int, int, int);
+extern void fp_unpack(const INT *, struct fp_parts *);
+extern void fp_pack(INT *, unsigned long long, int, int, int, int, int);
+extern void fp_neg(INT *, int);
+extern int fp_cmp(const INT *, const INT *);
+extern void fp_from_int(INT *, unsigned long long, int, int);
+extern void fp_cast(INT *, int);
+extern void fp_bin(INT *, const INT *, int, int, int);
 
 /* N_SCONST - Nsconst, Nsclen, Nsclab, Nscnext
 **	Nsconst, Nsclen - Describe a string literal.
@@ -174,11 +174,11 @@ extern void fp_bin_v62c(INT *, const INT *, int, int, int);
 #define NF_STR9         020000  /* N_SCONST: 9-bit elements, 2 octets each */
 #define STRLIT_STRIDE(f) (((f)&NF_STRWIDE) ? 5 : ((f)&NF_STR9) ? 2 : 1)
 extern unsigned INT strlit_get(NODE *, int);
-#define NF_FOR_ENTRY_V64H 040000 /* Q_FOR: first condition proven true */
-#define NF_LABEL_V64I   0100000 /* Statement subtree/suffix has entry label */
-#define NF_END_V64I     0200000 /* Statement cannot fall through */
-#define NF_INSTRUMENT_V66F 01000000 /* Function entry/exit hooks */
-#define NF_NORETURN_V65V 0400000 /* Direct call has a noreturn contract */
+#define NF_FOR_ENTRY 040000 /* Q_FOR: first condition proven true */
+#define NF_LABEL   0100000 /* Statement subtree/suffix has entry label */
+#define NF_END     0200000 /* Statement cannot fall through */
+#define NF_INSTRUMENT 01000000 /* Function entry/exit hooks */
+#define NF_NORETURN 0400000 /* Direct call has a noreturn contract */
 #define NF_VLA          04000   /* function contains variable length arrays */
 /* Null-pointer detection flag; used in N_PTR and Q_MEMBER nodes. */
 #define NF_USENPD  020000000000 /* Null pointer detection flag */

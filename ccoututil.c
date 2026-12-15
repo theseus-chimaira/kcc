@@ -153,7 +153,7 @@ host_double_bits (double d, unsigned long * lo, unsigned long * hi)
 ** host toolchain builds; native KCC uses its own target representation.
 */
 unsigned INT
-host_pdp10_float_word_v1 (double d)
+host_pdp10_float_word (double d)
 {
     unsigned long lo32, hi32;
     unsigned long long fraction, low, word;

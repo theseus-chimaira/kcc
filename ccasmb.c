@@ -11,7 +11,7 @@
 #include "ccsite.h"
 #include "ccchar.h"
 #include "cc.h"
-#include "ccparsecfg-v67f.h"
+#include "ccparsecfg.h"
 #include <stdlib.h>			/* calloc, realloc, free */
 #include <sys/types.h>			/* For stat(), for symval stuff */
 #include <sys/stat.h>
@@ -864,7 +864,7 @@ hackfork (char* pgmname, int* argblk, int blklen, int stoffset, int chainf)
  *	name component, and everything else is derived from that.
  */
 
-#if !KCC_PARSE_WORKER_V67F
+#if !KCC_PARSE_WORKER
 char *
 fnparse (char* source, char* dir, char* name, char* ext, char* suf)
     {

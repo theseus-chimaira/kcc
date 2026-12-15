@@ -2,19 +2,19 @@
 
 #include "ccsite.h"
 #include "cckpcode.h"
-#include "ccwideemit-v63a.h"
-#include "ccasemit-v63b.h"
-#include "ccinitlayout-v64q.h"
-#include "ccpackedemit-v63d.h"
-#include "cclate-v63h.h"
+#include "ccwideemit.h"
+#include "ccasemit.h"
+#include "ccinitlayout.h"
+#include "ccpackedemit.h"
+#include "cclate-local.h"
 /* Finalized wire slots are stored in order, never in the KGEN ring. */
 #define LATE_AT(b,i) (&(b)[i])
-#include "cclate-v63i.h"
-#include "cclate-window-v65q.h"
+#include "cclate-block.h"
+#include "cclate-window.h"
 #include <stdlib.h>
 #include <limits.h>
 #include <string.h>
-#include "ccswitch-v63p.h"
+#include "ccswitch.h"
 
 extern void outinit(void), outdone(int), realcode(PCODE *);
 extern void outlab(SYMBOL *), outmidef(SYMBOL *), outmiref(SYMBOL *);
@@ -74,7 +74,7 @@ getsym(unsigned INT id)
 /* No output instruction or global-declaration list may retain these
 ** pointers at an external-definition boundary. */
 static void
-release_symbols_v64s(void)
+release_symbols(void)
 {
     unsigned int i;
     for (i = 1; i <= idused; ++i) {
@@ -111,7 +111,7 @@ apply_symbol(const INT *w, unsigned int n)
 ** for the resolved case vector, just as the short-record block reuses
 ** the same workspace. The case conversion runs toward higher addresses;
 ** the five-word header provides slack ahead of every unread input. */
-union replay_storage_v67b {
+union replay_storage {
     INT words[KPCODE_MAX_RECORD_WORDS];
     struct lablist cases[MAXCASE];
     struct {
@@ -123,7 +123,7 @@ union replay_storage_v67b {
 /* Validate all case and label operands before producing any output.
 ** Do not create symbols for unknown references in a malformed record. */
 static SYMBOL *
-switch_sym_v63p(INT id)
+switch_sym(INT id)
 {
     if (id<=0 || (unsigned INT)id>=idcap || !idtab[id] ||
         idtab[id]->Sclass!=SC_ILABEL || !idtab[id]->Sname[0])
@@ -132,29 +132,29 @@ switch_sym_v63p(INT id)
 }
 
 static int
-replay_switch_v63p(union replay_storage_v67b *storage, unsigned int n)
+replay_switch(union replay_storage *storage, unsigned int n)
 {
     int i, count, ac, tmp, first;
     INT *w = storage->words;
     struct lablist item;
     SYMBOL *def;
 
-    if (sizeof(item) > 2 * sizeof(INT) || n<SWITCH_HEAD_V63P || w[0]<1 || w[0]>014 ||
+    if (sizeof(item) > 2 * sizeof(INT) || n<SWITCH_HEAD || w[0]<1 || w[0]>014 ||
         w[1]<1 || w[1]>013 || w[0]==w[1] || w[0]==w[1]+1 ||
         w[2]<1 || w[4]<6 || w[4]>MAXCASE ||
-        w[2]>(INT)INT_MAX-w[4] || n!=SWITCH_HEAD_V63P+2*w[4])
+        w[2]>(INT)INT_MAX-w[4] || n!=SWITCH_HEAD+2*w[4])
         return -1;
-    def=switch_sym_v63p(w[3]);
+    def=switch_sym(w[3]);
     if (!def) return -1;
     count=(int)w[4];
     ac=(int)w[0]; tmp=(int)w[1]; first=(int)w[2];
     for (i=0;i<count;++i) {
-        item.caseval=w[SWITCH_HEAD_V63P+2*i];
-        item.label=switch_sym_v63p(w[SWITCH_HEAD_V63P+2*i+1]);
+        item.caseval=w[SWITCH_HEAD+2*i];
+        item.label=switch_sym(w[SWITCH_HEAD+2*i+1]);
         if (!item.label) return -1;
         memcpy(&storage->cases[i], &item, sizeof(item));
     }
-    switch_emit_v63p(ac,tmp,first,def,storage->cases,count);
+    switch_emit(ac,tmp,first,def,storage->cases,count);
     return 0;
 }
 
@@ -214,7 +214,7 @@ replay(FILE *fp)
      * processes only one record at a time. */
     /* A finalized block needs only short PCODE/symbol records. Reuse
     ** the ordinary large record buffer for that block's storage. */
-    static union replay_storage_v67b storage;
+    static union replay_storage storage;
     INT *w;
     unsigned int capacity;
     unsigned int kind, n;
@@ -243,7 +243,7 @@ replay(FILE *fp)
             kind != KPCODE_REC_FLUSH_END)
             return -1;
         switch (kind) {
-        case KPCODE_REC_STREAM_BEGIN_V65L:
+        case KPCODE_REC_STREAM_BEGIN:
             if (n || active || !optobj) return -1;
             active = 2;
             count = 0;
@@ -255,7 +255,7 @@ replay(FILE *fp)
             break;
         case KPCODE_REC_FLUSH_END:
             if (n || !active) return -1;
-            late_block_v63i(storage.block.code, 0, count, LATE_ALL_LIVE_V63I);
+            late_block(storage.block.code, 0, count, LATE_ALL_LIVE);
             for (i = 0; i < count; ++i)
                 realcode(&storage.block.code[i]);
             active = 0;
@@ -278,12 +278,12 @@ replay(FILE *fp)
             sym->Ssym = getsym((unsigned INT)w[1]);
             if (sym->Ssym == NULL) return -1;
             break;
-        case KPCODE_REC_SYMSCOPE_V64S:
+        case KPCODE_REC_SYMSCOPE:
             if (n || globaltail != &rootsym ||
-                init_depth_v64q || init_width_v64q)
+                init_depth || init_width)
                 return -1;
-            release_symbols_v64s();
-            init_loc_v64q = 0;
+            release_symbols();
+            init_loc = 0;
             break;
         case KPCODE_REC_GLOBAL_SYMBOL:
             if (n != 1U || w[0] <= 0) return -1;
@@ -304,30 +304,30 @@ replay(FILE *fp)
             if (active) {
                 if (count >= KPCODE_MAX_FLUSH_SLOTS) {
                     if (active != 2) return -1;
-                    count = late_capacity_v65q(storage.block.code, count);
+                    count = late_capacity(storage.block.code, count);
                 }
                 storage.block.code[count++] = p;
             } else realcode(&p);
             break;
-        case KPCODE_REC_SWITCH_V63P:
-            if (replay_switch_v63p(&storage,n)!=0) return -1;
+        case KPCODE_REC_SWITCH:
+            if (replay_switch(&storage,n)!=0) return -1;
             break;
-        case KPCODE_REC_PACKED_V63D:
-            if (n != PACKED_RECORD_WORDS_V63D || packed_emit_v63d(w) != 0)
+        case KPCODE_REC_PACKED:
+            if (n != PACKED_RECORD_WORDS || packed_emit(w) != 0)
                 return -1;
             break;
-        case KPCODE_REC_INIT_V63C:
+        case KPCODE_REC_INIT:
             if (n != 3 + KPCODE_INT_CHUNKS ||
-                w[0] < 1 || w[0] > INIT_LAYOUT_SCALAR_V64W ||
+                w[0] < 1 || w[0] > INIT_LAYOUT_SCALAR ||
                 w[1] || w[2] < 0 || w[2] > 0777777L*TGSIZ_WORD)
                 return -1;
             for (i = 3; i < 3 + KPCODE_INT_CHUNKS; ++i)
                 if (w[i] < 0 || w[i] > 0777777) return -1;
-            if (init_layout_v64q((int)w[0], 0, (int)w[2],
+            if (init_layout((int)w[0], 0, (int)w[2],
                     kpcode_unpack_int(w+3)) != 0)
                 return -1;
             break;
-        case KPCODE_REC_INITDIFF_V63C:
+        case KPCODE_REC_INITDIFF:
             if ((n != 3U && n != 4U && n != 5U) || w[0] <= 0 || w[1] <= 0)
                 return -1;
             {
@@ -336,25 +336,25 @@ replay(FILE *fp)
                 if (!left || !right) return -1;
                 if (n == 3U) {
                     if (w[2] < 0 || w[2] > TGSIZ_LONGLONG ||
-                        init_diff_v63c(left, right, (int)w[2]) != 0)
+                        init_diff(left, right, (int)w[2]) != 0)
                         return -1;
                 } else if (n == 4U) {
                     if (w[2]<1 || w[2]>TGSIZ_WORD || w[3]<0 || w[3]>3 ||
-                        init_scalar_diff_v64w(left,right,(int)w[2],(int)w[3])!=0)
+                        init_scalar_diff(left,right,(int)w[2],(int)w[3])!=0)
                         return -1;
                 } else if (w[2] ||
                            w[3] < 1 || w[3] > TGSIZ_WORD || w[4] ||
-                           init_run_v64q((int)w[3], 0, left, right) != 0)
+                           init_run((int)w[3], 0, left, right) != 0)
                     return -1;
             }
             break;
-        case KPCODE_REC_ASM_V63B:
+        case KPCODE_REC_ASM:
             if (!n || (h.version < 33 &&
-                (w[0] == ASM_POWER2_V67A || w[0] == ASM_STORE_PAIR_V67A)) ||
-                asm_emit_v63b(w, n) != 0) return -1;
+                (w[0] == ASM_POWER2 || w[0] == ASM_STORE_PAIR)) ||
+                asm_emit(w, n) != 0) return -1;
             break;
-        case KPCODE_REC_WIDE_V63A:
-            if (n != WIDE_WORDS_V63A || wide_emit_v63a(w) != 0)
+        case KPCODE_REC_WIDE:
+            if (n != WIDE_WORDS || wide_emit(w) != 0)
                 return -1;
             break;
         case KPCODE_REC_OUTLAB:
@@ -369,10 +369,10 @@ replay(FILE *fp)
             if (n != 1U || (sym = getsym((unsigned INT)w[0])) == NULL) return -1;
             outmiref(sym);
             break;
-        case KPCODE_REC_WORD36_V65H:
+        case KPCODE_REC_WORD36:
             if (n != 2U || w[0] <= 0 ||
                 (sym = getsym((unsigned INT)w[0])) == NULL ||
-                init_word36_v65h(sym,w[1]) != 0)
+                init_word36(sym,w[1]) != 0)
                 return -1;
             break;
         case KPCODE_REC_OUTPTR:
@@ -380,7 +380,7 @@ replay(FILE *fp)
             sym = w[0] != 0 ? getsym((unsigned INT)w[0]) : NULL;
             if (w[0] != 0 && sym == NULL) return -1;
             if (w[1]<0 || w[1]>TGSIZ_WORD ||
-                init_pointer_v64w(sym,(int)w[1],w[2])!=0)
+                init_pointer(sym,(int)w[1],w[2])!=0)
                 return -1;
             break;
         case KPCODE_REC_OUTID:
@@ -424,7 +424,7 @@ replay(FILE *fp)
             }
             break;
         case KPCODE_REC_MODULE_END:
-            if (n != 1U || init_layout_done_v64q() != 0) return -1;
+            if (n != 1U || init_layout_done() != 0) return -1;
             outdone((int)w[0]);
             return 0;
         default:
@@ -486,8 +486,8 @@ main(int argc, char **argv)
     }
     outmsgs = stderr;
     rc = replay(infile);
-    if (init_layout_done_v64q() != 0) rc = -1;
-    release_symbols_v64s();
+    if (init_layout_done() != 0) rc = -1;
+    release_symbols();
     free(idtab);
     fclose(infile);
     fclose(out);

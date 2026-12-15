@@ -713,7 +713,7 @@ foldinc(struct pcode * p)
 ** Register_Nopreserve includes incoming ABI argument reservations.
 */
 static int
-add_scratch_v176(int reg)
+add_scratch(int reg)
 {
     return reg >= r_minnopreserve && reg <= r_maxnopreserve
         && Register_Nopreserve(reg) && rfree(reg);
@@ -724,9 +724,9 @@ add_scratch_v176(int reg)
 ** write the original MOVE source. Intervening arithmetic is not a copy.
 */
 static int
-add_retarget_v176(PCODE *move, PCODE *add)
+add_retarget(PCODE *move, PCODE *add)
 {
-    return add_scratch_v176(move->Pr2) && before(add) == move
+    return add_scratch(move->Pr2) && before(add) == move
         && !prevskips(move) && !prevskips(add)
         && !(add->Ptype & PTF_IND)
         && !(rbinaddr(add) & rbits[move->Preg]);
@@ -750,7 +750,7 @@ foldplus(struct pcode * p)
 	q = before(p);
 	if (q != NULL && q->Pop == P_MOVE && q->Ptype == PTA_REGIS
 	  && q->Preg == p->Preg
-	  && !add_retarget_v176(q, p))
+	  && !add_retarget(q, p))
 	    return;
     }
 #if SYS_CSI		/*  Reg linkage */
@@ -784,7 +784,7 @@ foldplus(struct pcode * p)
 
 		/* The old result AC is discarded; X must not read either
 		** AC whose value changes when the additions are reordered. */
-		if (q->Preg == p->Preg || !add_scratch_v176(q->Preg)
+		if (q->Preg == p->Preg || !add_scratch(q->Preg)
 		  || (q->Ptype & PTF_IND)
 		  || (rbinaddr(q) & (rbits[q->Preg] | rbits[p->Preg])))
 		    return;
@@ -804,7 +804,7 @@ foldplus(struct pcode * p)
 	    **        P_MOVE R,S
 	    */
 		    /* Incoming ABI arguments are live despite call volatility. */
-		    if (!add_retarget_v176(q, p))
+		    if (!add_retarget(q, p))
 			return;
 		    p->Preg = (char) (q->Pr2);		/* fix up register again */	// FW KCC-NT
 		    swappseudo(p,q);		/* switch them around again */
@@ -901,7 +901,7 @@ foldplus(struct pcode * p)
 					    return;
 
 
-					if (!add_retarget_v176(q, p))
+					if (!add_retarget(q, p))
 					    return;
 					swappseudo(p, q); /* swap the ops */
 					r = q->Preg = (char) (p->Pr2); /* fix reg in P_ADDI */ // FW KCC-NT
@@ -958,7 +958,7 @@ foldplus(struct pcode * p)
 			** into:  P_ADDI  S,x
 			**        P_MOVE  R,S
 			*/
-					if (!add_retarget_v176(q, p))
+					if (!add_retarget(q, p))
 					    return;
 					swappseudo(p, q); /* swap the ops */
 					r = q->Preg = (char) (p->Pr2); /* fix reg in P_ADDI */ // FW KCC-NT
@@ -1020,7 +1020,7 @@ foldplus(struct pcode * p)
 		    ** into:  P_ADD   S,T
 		    **	      P_MOVE  R,S
 		    */
-			    if (!add_retarget_v176(q, p))
+			    if (!add_retarget(q, p))
 				    return; /* keep stack and live arguments intact */
 				p->Preg = (char) (q->Pr2);	/* set register */ // FW KCC-NT
 				}
@@ -1071,7 +1071,7 @@ foldplus(struct pcode * p)
 			** into:  P_ADDI  S,x
 			**        P_MOVE  R,S
 			*/
-					if (!add_retarget_v176(q, p))
+					if (!add_retarget(q, p))
 					    return;
 					swappseudo(p, q); /* swap the ops */
 					r = q->Preg = (char) (p->Pr2); /* fix reg in P_ADDI */ // FW KCC-NT
@@ -1519,7 +1519,7 @@ foldboth(void)
 	&& b->Ptype == PTA_REGIS /* !prevskips */
 	&& Register_Nopreserve (b->Pr2)
 	&& b->Pop == P_MOVE && b->Preg == previous->Preg
-	&& (!PCODE_REG2_VALID_V66X(previous) || previous->Pr2 != b->Preg)
+	&& (!PCODE_REG2_VALID(previous) || previous->Pr2 != b->Preg)
 					/* FEW, 2A(37) 17-Jul-92 (SPR 9877) */
 					/* Cannot perform this fold if 2d   */
 					/* operand of 2d instr ('x' below)  */

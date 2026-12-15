@@ -51,8 +51,8 @@ extern VREG vr_retval, vr_retdbl, vr_sp;	/* Initialized in CCREG */
 #define Register_CallVolatile(r) (((r) <= r_maxnopreserve) || \
     ((r) > R_MAXREG))
 #if defined(__COMPILER_KCC__) && KCC_PHASE_GEN
-extern int register_nopreserve_v67c(int);
-#define Register_Nopreserve(r) register_nopreserve_v67c(r)
+extern int register_nopreserve(int);
+#define Register_Nopreserve(r) register_nopreserve(r)
 #else
 #define Register_Nopreserve(r) (Register_CallVolatile(r) && \
     !(fnargkeepmask & (1 << (r))))
@@ -61,8 +61,8 @@ extern int register_nopreserve_v67c(int);
 
 #if KCC_PHASE_GEN
 /* Common generator lvalue classification, without repeated tree reads. */
-extern int register_id_v66y(NODE *);
-#define Register_Id(node) register_id_v66y(node)
+extern int register_id(NODE *);
+#define Register_Id(node) register_id(node)
 #else
 #define Register_Id(node)  ((node)->Nop == Q_IDENT &&	\
     ((node)->Nid->Sclass == SC_RAUTO ||	(node)->Nid->Sclass == SC_RARG))

@@ -72,22 +72,22 @@
 ** listing storage owner. Keep declarations for source compatibility;
 ** an accidental new reference is a link error, not a hidden allocation. */
 #if defined(__COMPILER_KCC__) && HOST_DAIMOS && KCC_PHASE_GEN && !DEBUG_KCC
-#define KCC_NATIVE_GEN_V67C 1
-#define GEN_UNUSED_EXT_V67C extern
+#define KCC_NATIVE_GEN 1
+#define GEN_UNUSED_EXT extern
 #else
-#define KCC_NATIVE_GEN_V67C 0
-#define GEN_UNUSED_EXT_V67C EXT
+#define KCC_NATIVE_GEN 0
+#define GEN_UNUSED_EXT EXT
 #endif
 
 /* The native parser receives a completed configuration from KCC.
 ** Do not allocate driver-only or backend-only state in this image. */
-#include "ccparsecfg-v67f.h"
-#if KCC_PARSE_WORKER_V67F
-#define PARSE_UNUSED_EXT_V67F extern
-#define GENPARSE_UNUSED_EXT_V67F extern
+#include "ccparsecfg.h"
+#if KCC_PARSE_WORKER
+#define PARSE_UNUSED_EXT extern
+#define GENPARSE_UNUSED_EXT extern
 #else
-#define PARSE_UNUSED_EXT_V67F EXT
-#define GENPARSE_UNUSED_EXT_V67F GEN_UNUSED_EXT_V67C
+#define PARSE_UNUSED_EXT EXT
+#define GENPARSE_UNUSED_EXT GEN_UNUSED_EXT
 #endif
 
 #include <stdio.h>
@@ -111,17 +111,17 @@ extern int cverdist, cverkcc;	/* Info-only version numbers (no switches) */
 */
 
 /* Simple switches and flags */
-PARSE_UNUSED_EXT_V67F int
+PARSE_UNUSED_EXT int
     assemble,			/*      1 Assemble after compile */
 				/*	  (set/cleared by other switches) */
     delete,			/*      1 Delete assembler file when done */
 				/* -S = 0 Don't (don't run anything either) */
     link;			/*      1 run link after assembling */
 				/* -c = 0 Compile only, don't run link */
-GENPARSE_UNUSED_EXT_V67F int
+GENPARSE_UNUSED_EXT int
     condccf;			/* -q = 1 Compile files conditionally */
-GEN_UNUSED_EXT_V67C int prepf;	/* -E = 1 Run through preprocessor only */
-GENPARSE_UNUSED_EXT_V67F int keepcmts;			/* -C = 1 For -E, leave comments in output */
+GEN_UNUSED_EXT int prepf;	/* -E = 1 Run through preprocessor only */
+GENPARSE_UNUSED_EXT int keepcmts;			/* -C = 1 For -E, leave comments in output */
 
 /*
  * Register-allocation macros.  These set up the default boundary
@@ -149,11 +149,11 @@ EXT int _reg_count;		/* count of regs in a function */
 EXT
 FILE*	    outmsgs;			/* -s redirect errors to stdout */
 
-GEN_UNUSED_EXT_V67C
+GEN_UNUSED_EXT
 char	    _ch_cpy,	/* 12/90 set in ccpp.c and used in CCSTMT */
 	    title[TITLE_SIZE], /* title #pragma module(title) */
 	    module_pragma;	/* flags if #pragma module(title) */
-GENPARSE_UNUSED_EXT_V67F char insert_all_files;	/* -i which #includes files only once each */
+GENPARSE_UNUSED_EXT char insert_all_files;	/* -i which #includes files only once each */
 
 EXT char
 
@@ -165,25 +165,25 @@ EXT char
 
 	    r_minnopreserve,	/* FW 2A(52) replaces R_MIN_NOPRESERVE macro */
 	    r_maxnopreserve;	/* FW 2A(47) replaces R_MAX_NOPRESERVE macro */
-PARSE_UNUSED_EXT_V67F char r_preserve,		/* flags vrget() with preserved reg#, else 0 */
+PARSE_UNUSED_EXT char r_preserve,		/* flags vrget() with preserved reg#, else 0 */
 	    XF4_call_spill;	/* spill preserved regs if XF4 */
 EXT char fn_main,		/* set in ccdecl, used in ccgen and ccgen1 */
 	    fnabidirect,	/* current function uses direct ABI register params */
 	    fnargkeepmask,	/* selected ABI args stay in volatile AC1..AC4 */
 	    fnargdropmask,	/* direct ABI args dead after first bare call */
 	    fnargpredropmask;	/* direct ABI args dead before first bare call */
-PARSE_UNUSED_EXT_V67F char fnsavescr,		/* current function must preserve scratch AC16 */
+PARSE_UNUSED_EXT char fnsavescr,		/* current function must preserve scratch AC16 */
 	    fnframesave;	/* fixed save words below local autos */
 EXT char longidents;	/* FW 2A(51) */
-PARSE_UNUSED_EXT_V67F char isr;	/* FW 2A(52) compiling an ISR */
+PARSE_UNUSED_EXT char isr;	/* FW 2A(52) compiling an ISR */
 EXT char err_waiting;	/* signals if error is waiting to be printed*/
 
-EXT int fnvla_v11;             /* current function contains a VLA */
-PARSE_UNUSED_EXT_V67F int fndimodcalls;		/* general DImode div/mod operations in current fn */
-GENPARSE_UNUSED_EXT_V67F int
+EXT int fnvla;             /* current function contains a VLA */
+PARSE_UNUSED_EXT int fndimodcalls;		/* general DImode div/mod operations in current fn */
+GENPARSE_UNUSED_EXT int
     profbliss;		/* -p = 1 Include BLISS profiling stuff */
-PARSE_UNUSED_EXT_V67F int mlist;			/* -d=list Generate mixed listing KAR 8/90 */
-GENPARSE_UNUSED_EXT_V67F int stksz;			/* -Nxxxx User selectable run time stack
+PARSE_UNUSED_EXT int mlist;			/* -d=list Generate mixed listing KAR 8/90 */
+GENPARSE_UNUSED_EXT int stksz;			/* -Nxxxx User selectable run time stack
 				   	  size (default 4K or 8 pages)  */
 
 /* Mixed listings consume source/preprocessor state and are therefore a
@@ -198,12 +198,12 @@ GENPARSE_UNUSED_EXT_V67F int stksz;			/* -Nxxxx User selectable run time stack
 #endif
 
 #if !KCC_PHASE_CORE && !KCC_PHASE_PARSE
-GEN_UNUSED_EXT_V67C char creatime[30], comptime[30];   /* Time variables for mixed listing */
-GEN_UNUSED_EXT_V67C filename dspfname;	/* Mixed listing input file name -- KAR 8/90	   */
-GEN_UNUSED_EXT_V67C char *errbuf;		/* contains buffered err msgs (mlist)
+GEN_UNUSED_EXT char creatime[30], comptime[30];   /* Time variables for mixed listing */
+GEN_UNUSED_EXT filename dspfname;	/* Mixed listing input file name -- KAR 8/90	   */
+GEN_UNUSED_EXT char *errbuf;		/* contains buffered err msgs (mlist)
 					-KAR 8/90 */
 #endif
-GENPARSE_UNUSED_EXT_V67F char *ver_str;		/* ptr for version string--KAR 11/90 */
+GENPARSE_UNUSED_EXT char *ver_str;		/* ptr for version string--KAR 11/90 */
 
 #define FN_ENTRY 0
 #define FN_EXIT  1
@@ -232,13 +232,13 @@ extern char *ihfsypaths[];	/*	Pointers to default -h paths */
 extern char *libpath;		/* -Lpath  for -l library files */
 
 /* General "extended syntax" switches */
-GEN_UNUSED_EXT_V67C int optinstrument_v66f; /* Parser-owned opt-in GNU instrumentation */
+GEN_UNUSED_EXT int optinstrument; /* Parser-owned opt-in GNU instrumentation */
 EXT int
 				/* -O or -O=all	All optimizer flags */
     optpar,			/* -O=parse	Parse tree optimizations */
     optgen,			/* -O=gen	Code generator " */
     optobj;			/* -O=object	Obj code (peephole) " */
-GENPARSE_UNUSED_EXT_V67F int
+GENPARSE_UNUSED_EXT int
 				/* -n = 0 Don't optimize anything */
 				/* -d or -d=all All debug flags */
     debpar,			/* -d=parse	Parse tree debug output */
@@ -248,9 +248,9 @@ GENPARSE_UNUSED_EXT_V67F int
 EXT int debcsi,			/* -g=*		CSI Source Lang. Debug  */
 				/* -v or -v=all	  All verboseness flags */
     vrbfun;			/* -v=fundef	Print function names */
-GEN_UNUSED_EXT_V67C int vrbsta;			/* -v=stats	Print stats at end */
-GENPARSE_UNUSED_EXT_V67F int vrbld;			/* -v=load	Print linking loader cmds */
-GENPARSE_UNUSED_EXT_V67F int
+GEN_UNUSED_EXT int vrbsta;			/* -v=stats	Print stats at end */
+GENPARSE_UNUSED_EXT int vrbld;			/* -v=load	Print linking loader cmds */
+GENPARSE_UNUSED_EXT int
     ldddtf;
 #ifdef	MULTI_SECTION /* FW 2A(51) */
 EXT int
@@ -263,7 +263,7 @@ extern struct psect {		/*	Structure for psect specifications */
 	ldpscode,		/* -i=code:<beg>:<len>	Code segment */
 	ldpsstack;		/* -i=stack:<beg>:<len>	Stack segment */
 #endif
-GEN_UNUSED_EXT_V67C int wrnlev;			/* -w=	Specifies warning level, one of: */
+GEN_UNUSED_EXT int wrnlev;			/* -w=	Specifies warning level, one of: */
 #define WLEV_NONE 0		/* Show all warnings */
 #define WLEV_NOTE 1
 #define WLEV_ADVISE 2
@@ -342,15 +342,15 @@ EXT struct {			/* Target CPU/SYS use-feature flags */
 /* Constant variables and tables - not changed at any time */
 
 #if KCC_PHASE_PARSE
-extern unsigned char parsetok_v67f[];
-#define TOKTYPE_V67C(op) (parsetok_v67f[(op)] & 017)
-#define TOKPREC_V67F(op) (parsetok_v67f[(op)] >> 4)
-#elif KCC_NATIVE_GEN_V67C
-extern unsigned char toktypes_v67c[];
-#define TOKTYPE_V67C(op) (toktypes_v67c[(op)])
+extern unsigned char parsetok[];
+#define TOKTYPE(op) (parsetok[(op)] & 017)
+#define TOKPREC(op) (parsetok[(op)] >> 4)
+#elif KCC_NATIVE_GEN
+extern unsigned char toktypes[];
+#define TOKTYPE(op) (toktypes[(op)])
 #else
-#define TOKTYPE_V67C(op) (tok[(op)].tktype)
-#define TOKPREC_V67F(op) (tok[(op)].tkprec)
+#define TOKTYPE(op) (tok[(op)].tktype)
+#define TOKPREC(op) (tok[(op)].tkprec)
 #endif
 extern TOKEN tok[];		/* Token/Node-Op attributes */
 extern char *nopname[];		/* Token/Node-Op names */
@@ -389,22 +389,22 @@ extern char *tsnames[];		/* Type names */
 /* Per-file variables.  These are reset for each file being processed. */
 EXT filename
 	inpfname;	/* Current input file arg (may have .C inserted) */
-GENPARSE_UNUSED_EXT_V67F filename inpfdir, inpfsuf;
-GEN_UNUSED_EXT_V67C filename inpfmodule, outfname;	/* Assembler main output file:	module.FAI/MAC/MID */
+GENPARSE_UNUSED_EXT filename inpfdir, inpfsuf;
+GEN_UNUSED_EXT filename inpfmodule, outfname;	/* Assembler main output file:	module.FAI/MAC/MID */
 #if !KCC_PHASE_PARSE || DEBUG_KCC
-GEN_UNUSED_EXT_V67C filename debfname, phofname, symfname; /* Debug output files */
+GEN_UNUSED_EXT filename debfname, phofname, symfname; /* Debug output files */
 #endif
 
 EXT FILE *in, *out;
-GENPARSE_UNUSED_EXT_V67F FILE *fdeb, *fpho, *fsym;	/* STDIO file I/O pointers */
+GENPARSE_UNUSED_EXT FILE *fdeb, *fpho, *fsym;	/* STDIO file I/O pointers */
 
 /* Variables used during input file processing */
-GEN_UNUSED_EXT_V67C int page,		/* position in input file */
+GEN_UNUSED_EXT int page,		/* position in input file */
     line;		/* ditto - line # on current page */
-GENPARSE_UNUSED_EXT_V67F int opage;
-PARSE_UNUSED_EXT_V67F int oline;
+GENPARSE_UNUSED_EXT int opage;
+PARSE_UNUSED_EXT int oline;
 EXT int fline;		/* ditto - line # in current file */
-GEN_UNUSED_EXT_V67C int tline,		/* total # of lines (including includes) */
+GEN_UNUSED_EXT int tline,		/* total # of lines (including includes) */
     eof,		/* end of file flag */
     token;		/* current input token from lexer */
 EXT int nerrors,	/* # errors in current file being compiled */
@@ -414,9 +414,9 @@ EXT int nerrors,	/* # errors in current file being compiled */
 ** declaration or function.
 */
 extern NODE nodes[];	/* Parse tree node table (CCSTMT, CCDATA) */
-GEN_UNUSED_EXT_V67C int savelits;	/* 0 when OK to reset string literal pool */
+GEN_UNUSED_EXT int savelits;	/* 0 when OK to reset string literal pool */
 EXT SYMBOL *curfn;	/* Name of current function */
-GEN_UNUSED_EXT_V67C int curfnloc, curfnnew;	/* where in file it started (CCERR, CCDECL) */
+GEN_UNUSED_EXT int curfnloc, curfnnew;	/* where in file it started (CCERR, CCDECL) */
 EXT INT maxauto;	/* Current fn: size of auto vars (CCGEN, CCDECL) */
 EXT int stackrefs;	/* Current fn: Whether it addresses locals */
 EXT int stkgoto;	/* Current fn: Whether it contains a non-local goto */

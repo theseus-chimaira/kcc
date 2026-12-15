@@ -10,14 +10,14 @@
 
 #include "cc.h"
 #include "ccgen.h"
-#include "ccjrst-v65n.h"
+#include "ccjrst.h"
 #if !KCC_PHASE_GEN
-#include "cclate-v63h.h"
+#include "cclate-local.h"
 #define LATE_AT(b,i) (&(b)[i])
-#include "cclate-v63i.h"
-#include "cclate-window-v65q.h"
+#include "cclate-block.h"
+#include "cclate-window.h"
 #else
-extern void kpcode_flush_v63h(int);
+extern void kpcode_flush(int);
 #endif
 #include <string.h>		/* For memcpy, memcmp */
 #include <stdlib.h>		/* for calloc() */
@@ -379,22 +379,22 @@ codefnreset(void)
 
 #if KCC_PHASE_GEN
 /* One streaming region may span many allocator drains. */
-static int stream_open_v65l;
+static int stream_open;
 #else
 /* Integrated/reference backend only. Native KGEN has no second array;
 ** KOPT uses its existing record-storage union for the same window. */
-static PCODE final_code_v65l[KCC_FINAL_SLOTS_V65L];
-static int final_count_v65l;
+static PCODE final_code[KCC_FINAL_SLOTS];
+static int final_count;
 
 static void
-final_drain_v65l(void)
+final_drain(void)
 {
     int i;
-    late_block_v63i(final_code_v65l, 0, final_count_v65l,
-        LATE_ALL_LIVE_V63I);
-    for (i = 0; i < final_count_v65l; ++i)
-        realcode(&final_code_v65l[i]);
-    final_count_v65l = 0;
+    late_block(final_code, 0, final_count,
+        LATE_ALL_LIVE);
+    for (i = 0; i < final_count; ++i)
+        realcode(&final_code[i]);
+    final_count = 0;
 }
 #endif
 
@@ -402,7 +402,7 @@ final_drain_v65l(void)
 ** allocator ring. Output writers must not inspect or mutate that ring.
 ** Keep the last emitted skip across deleted slots and partial drains. */
 static void
-emit_first_v65k(void)
+emit_first(void)
 {
     PCODE *p = &codes[mincode & (MAXCODE-1)];
 
@@ -410,10 +410,10 @@ emit_first_v65k(void)
         prvskip = isskip(p->Pop) ? PTF_SKIPPED : 0;
 #if !KCC_PHASE_GEN
     if (optobj) {
-        if (final_count_v65l == KCC_FINAL_SLOTS_V65L)
-            final_count_v65l = late_capacity_v65q(final_code_v65l,
-                final_count_v65l);
-        final_code_v65l[final_count_v65l++] = *p;
+        if (final_count == KCC_FINAL_SLOTS)
+            final_count = late_capacity(final_code,
+                final_count);
+        final_code[final_count++] = *p;
     } else
 #endif
         realcode(p);
@@ -433,13 +433,13 @@ newcode(int type, int op, int reg)
     ** only initialized instructions. */
     if (maxcode - mincode >= MAXCODE - 2) {
 #if KCC_PHASE_GEN
-        if (optobj && !stream_open_v65l) {
-            kpcode_flush_v63h(2);
-            stream_open_v65l = 1;
+        if (optobj && !stream_open) {
+            kpcode_flush(2);
+            stream_open = 1;
         }
 #endif
         for (i = 0; i < OVERINC && mincode < maxcode; ++i)
-            emit_first_v65k();
+            emit_first();
     }
 
     /* fixprev(); */		/* Don't need if all other code is careful */
@@ -590,13 +590,13 @@ flushcode(void)
 	{
         /* Physical identity and branch folds belong to final output. */
 #if KCC_PHASE_GEN
-        if (optobj && !stream_open_v65l) {
-            kpcode_flush_v63h(1);
-            stream_open_v65l = 1;
+        if (optobj && !stream_open) {
+            kpcode_flush(1);
+            stream_open = 1;
         }
 #endif
 	do
-	    emit_first_v65k();
+	    emit_first();
 	while (mincode < maxcode)
 	    ;
 
@@ -611,13 +611,13 @@ flushcode(void)
     /* A semantic flush is a barrier even if the allocator ring was
     ** emptied by earlier optimization or an overflow drain. */
 #if KCC_PHASE_GEN
-    if (stream_open_v65l) {
-        kpcode_flush_v63h(0);
-        stream_open_v65l = 0;
+    if (stream_open) {
+        kpcode_flush(0);
+        stream_open = 0;
     }
 #else
-    if (final_count_v65l)
-        final_drain_v65l();
+    if (final_count)
+        final_drain();
 #endif
     previous = NULL;
 }
@@ -626,7 +626,7 @@ flushcode(void)
 ** Drain the allocator-visible buffer before passing physical registers
 ** to the final emitter. No peephole fact survives this boundary. */
 void
-codefixed_v63d(void)
+codefixed(void)
 {
     flushcode();
     if (prvskip)
@@ -700,15 +700,15 @@ codek0(int op, struct vreg * r1, struct vreg * r2)
     code00(P_SETM, s, vrreal(r2));	/* Use this to avoid losing r2 */
     code00(op, r, s);
 }
-static void code00_flags_v65i(int, int, int, int);
+static void code00_flags(int, int, int, int);
 
 void
-code0ea_v65i(int op, VREG *r1, VREG *r2)
+code0ea(int op, VREG *r1, VREG *r2)
 {
     int s = vrstoreal(r2, r1);
     if (r1 != r2)
         vrfree(r2);
-    code00_flags_v65i(op, vrreal(r1), s,
+    code00_flags(op, vrreal(r1), s,
         tgcpu < TGCPU_KLX ? PTF_EA_SAFE : 0);
 }
 
@@ -929,11 +929,11 @@ foldhalfstore(void)
 void
 code00(int op, int r, int s)
 {
-    code00_flags_v65i(op, r, s, 0);
+    code00_flags(op, r, s, 0);
 }
 
 static void
-code00_flags_v65i(int op, int r, int s, int flags)
+code00_flags(int op, int r, int s, int flags)
 {
     PCODE *p, *prev;
 
@@ -1039,7 +1039,7 @@ code00_flags_v65i(int op, int r, int s, int flags)
     if (prev != NULL &&
 	    Register_Nopreserve(p->Preg) && Register_Nopreserve(p->Pr2) &&
 	    Register_Nopreserve(prev->Preg) &&
-	    (!PCODE_REG2_VALID_V66X(prev) || Register_Nopreserve(prev->Pr2)))
+	    (!PCODE_REG2_VALID(prev) || Register_Nopreserve(prev->Pr2)))
 	if (optobj)
 	    switch (op)
 		{
@@ -1638,7 +1638,7 @@ code5(int op, struct vreg * reg)
 ** Unknown, void and indirect aggregate results retain AC1..AC4.
 ** The proof is stored in the otherwise unused one-register offset. */
 void
-codereturn_v65q(INT words)
+codereturn(INT words)
 {
     code5(P_POPJ, VR_SP);
     previous->Pvalue = words >= 1 && words <= GCCABI_RET_REGS
@@ -1947,7 +1947,7 @@ code9(int op, VREG *vr, double value, int twowds)
         host_pdp10_double_words(value,(unsigned INT *)&words[0],
                                 (unsigned INT *)&words[1]);
     else {
-        words[0]=host_pdp10_float_word_v1(value);
+        words[0]=host_pdp10_float_word(value);
         words[1]=0;
     }
 #endif
@@ -3112,7 +3112,7 @@ rrpopt(struct pcode * p)
 
     p->Ptype &= ~PTF_EA_SAFE;
 
-    if (PCODE_REG2_VALID_V66X(p) && Register_Preserve(p->Pr2))
+    if (PCODE_REG2_VALID(p) && Register_Preserve(p->Pr2))
 	return;
 
     /* P_CAML for an immediate type needs to become P_CAIL... */
@@ -3155,7 +3155,7 @@ rrpopt(struct pcode * p)
 #ifdef __COMPILER_KCC__
 	    p->Pfloat = (float) p->Pvalue;
 #else
-	    p->Pfloatword = (INT)host_pdp10_float_word_v1 (
+	    p->Pfloatword = (INT)host_pdp10_float_word (
 		(double)p->Pvalue);
 #endif
 	    break;			/* return */
@@ -3290,7 +3290,7 @@ rrpop2(struct pcode * p)
 {
     int ea = p->Ptype & PTF_EA_SAFE;
     p->Ptype &= ~PTF_EA_SAFE;
-    if (PCODE_REG2_VALID_V66X(p) && Register_Preserve(p->Pr2))
+    if (PCODE_REG2_VALID(p) && Register_Preserve(p->Pr2))
 	return;
 
     switch (p->Pop & POF_OPCODE)
@@ -3538,7 +3538,7 @@ optjrst(PCODE *p)
         (p->Ptype & ~PTF_SKIPPED) != PTA_MINDEXED ||
         (prev = before(p)) == NULL || prevskips(prev))
         return;
-    if (jrst_pair_v65n(prev, p)) {
+    if (jrst_pair(prev, p)) {
         dropinstr(prev);
         return;
     }

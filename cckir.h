@@ -9,21 +9,21 @@
 #define KIR_VERSION 9 /* Function instrumentation eligibility */
 /* Explicit ISO-inline dialects need final linkage before generation.
 ** Distinct magic/version prevents an old KGEN from accepting the stream. */
-#define KIR_INLINE_MAGIC_V66M "KIRX"
-#define KIR_INLINE_VERSION_V66M 10
+#define KIR_INLINE_MAGIC "KIRX"
+#define KIR_INLINE_VERSION 10
 #define KIR_INT_CHUNKS 4
 #define KIR_MAX_RECORD_WORDS 512
 /* Largest non-string record is the fixed symbol record. String payloads
 ** are streamed directly, retaining KIR7 record sizes on the wire. */
 #define KIR_FIXED_WORDS (22 + IDENTSIZE)
-#define KIR_SHORT_NAME_V66N 32U
-#define KIR_LONG_MAGIC_V66N "KIRL"
-#define KIR_LONG_VERSION_V66N 11
-#define KIR_LONG_INLINE_MAGIC_V66N "KIRM"
-#define KIR_LONG_INLINE_VERSION_V66N 12
+#define KIR_SHORT_NAME 32U
+#define KIR_LONG_MAGIC "KIRL"
+#define KIR_LONG_VERSION 11
+#define KIR_LONG_INLINE_MAGIC "KIRM"
+#define KIR_LONG_INLINE_VERSION 12
 /* UCN keys add a sparse internal-name interpretation to symbol records. */
-#define KIR_UCN_VERSION_V66T 13
-#define KIR_UCN_INLINE_VERSION_V66T 14
+#define KIR_UCN_VERSION 13
+#define KIR_UCN_INLINE_VERSION 14
 #define KIR_LOCAL_ID_FLAG ((unsigned INT)020000000000)
 #define KIR_LOCAL_ID_MASK ((unsigned INT)017777777777)
 
@@ -61,7 +61,7 @@ enum kir_extdef_field {
     KIR_EXT_STKGOTO,
     KIR_EXT_PARSELAB_START,
     KIR_EXT_PARSELAB_END,
-    KIR_EXT_FNSUMMARY_V63Q,
+    KIR_EXT_FNSUMMARY,
     KIR_EXT_REGID0,
     KIR_EXT_WORDS = KIR_EXT_REGID0 + KIR_EXT_REGIDS
 };
@@ -73,8 +73,8 @@ int kir_write_globals(FILE *, SYMBOL *);
 int kir_write_module_end(FILE *, int);
 
 int kir_read_header(FILE *);
-int kir_prepare_inline_v66m(FILE **, char *);
-int kir_has_inline_v66m(void);
+int kir_prepare_inline(FILE **, char *);
+int kir_has_inline(void);
 int kir_read_next(FILE *, int *, NODE **);
 int kir_read_mainflag(void);
 void kir_free_graph(NODE *);

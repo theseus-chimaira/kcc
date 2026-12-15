@@ -11,9 +11,9 @@
 #include "cc.h"
 #include "ccsrc.h"
 #include "ccchar.h"
-#include "ccescape-v64b.h"
-#include "ccescape-v64e.h"
-#include "ccucnid-v66t.h"
+#include "ccescape-simple.h"
+#include "ccescape-numeric.h"
+#include "ccucnid.h"
 #include "cclex.h"
 #include "ccphase.h"
 #include <time.h>	/* Needed for __DATE__ and __TIME__ */
@@ -24,7 +24,7 @@
 extern
 SYMBOL *symfind(char *, int); /*CCSYM to look up macro or identifier */
 #if KCC_PHASE_CPP
-extern SYMBOL *pp_findident_v1(char *);
+extern SYMBOL *pp_findident(char *);
 #endif
 extern
 SYMBOL *symgcreat(char *);	/* CCSYM to create a macro name */
@@ -72,10 +72,10 @@ static
 void pushmp(void), mtlpop(void);
 static
 int findident(void);
-static int nextpp_token_v66k(void);
-static int ispragma_v66k(char *);
-static void pragma_operator_v66k(void);
-static void pragma_apply_v66k(char *);
+static int nextpp_token(void);
+static int ispragma(char *);
+static void pragma_operator(void);
+static void pragma_apply(char *);
 static
 void directive(void);
 static
@@ -282,7 +282,7 @@ ppsource_init(PPSOURCE *s, FILE *fp)
 static
 int scanning_comment = 0;	/* flags true while in scancomm */
 
-struct include_frame_v66u
+struct include_frame
     {
     FILE    *cptr;	/* file pointer  */
     PPSOURCE csrc;	/* decoder and translation state */
@@ -297,9 +297,9 @@ struct include_frame_v66u
     };
 /* Allocate frames only for open includes, rather than reserving fifteen
 ** full filename/decoder snapshots for every translation. */
-static struct include_frame_v66u *inc[MAXINCLNEST];
+static struct include_frame *inc[MAXINCLNEST];
 #if HOST_UNIX || HOST_DAIMOS
-static filename incphysical_v66u;
+static filename incphysical;
 #endif
 
 /* #if handling variables.  Arrays are indexed by iflevel. */
@@ -478,8 +478,8 @@ static
 int rawpp;		/* Current raw token type from nextrawpp() */
 /* Source line at the beginning of a raw token, before scanner lookahead.
 ** Object-like macro replacement inherits the invocation's line. */
-static int raw_token_line_v60i;
-static int object_macro_line_v60i;
+static int raw_token_line;
+static int object_macro_line;
 static
 union pptokval rawval;	/* Current raw token value */
 static
@@ -676,7 +676,7 @@ ppinit(void)
     eof = 0;
     tline = 0;
     fline = page = line = 1;
-    raw_token_line_v60i = object_macro_line_v60i = 0;
+    raw_token_line = object_macro_line = 0;
 
     /* Reset the include-once cache before reading the first token.
     ** lexinit may already process leading includes and pragmas. */
@@ -689,7 +689,7 @@ ppinit(void)
     inlevel = iflevel = flushing = inasm = indirp = maclevel = 0;
     inc_origin_kind = inc_origin_index = 0;
 #if HOST_UNIX || HOST_DAIMOS
-    estrcpy(incphysical_v66u, inpfname);
+    estrcpy(incphysical, inpfname);
 #endif
     iftype[0] = 0;		/* Just in case */
     tadset = 0;			/* Date/time strings not set */
@@ -1026,7 +1026,7 @@ passthru (FILE* fp)
 /* Keep original UCN spelling in preprocessing tokens. Only symbol
 ** identity is canonicalized, so stringizing/pasting retain source text. */
 static int
-ppucn_v66t(int initial)
+ppucn(int initial)
 {
     int n, d;
     unsigned INT v = 0;
@@ -1041,19 +1041,19 @@ ppucn_v66t(int initial)
         ppcput(ch);
     }
     nextch();
-    if (ucn_ident_allowed_v66t(v,initial)) return 1;
+    if (ucn_ident_allowed(v,initial)) return 1;
 invalid:
     error("Invalid universal character name in identifier");
     return 0;
 }
 
 static int
-ppident_v66t(int initial)
+ppident(int initial)
 {
     int valid=1;
     do {
         if (ch=='\\') {
-            if (!ppucn_v66t(initial)) valid=0;
+            if (!ppucn(initial)) valid=0;
         } else { ppcput(ch); nextch(); }
         initial=0;
     } while (iscsym(ch) || (ch=='\\' && CSTD_HAS(CSTD_C99)));
@@ -1061,9 +1061,9 @@ ppident_v66t(int initial)
 }
 
 static int
-ppid_equal_v66t(char *a, char *b)
+ppid_equal(char *a, char *b)
 {
-    return !strcmp(ucn_key_v66t(a),ucn_key_v66t(b));
+    return !strcmp(ucn_key(a),ucn_key(b));
 }
 
 static
@@ -1080,7 +1080,7 @@ pass_ident (FILE* fp)
 
     off = ppcbegoff ();
 
-    if (!ppident_v66t(1)) {
+    if (!ppident(1)) {
         (void)ppcend();
         fputs(ppcatoff(off),fp);
         ppcreset();
@@ -1090,8 +1090,8 @@ pass_ident (FILE* fp)
     (void) ppcend ();		/* Tie off so can look it up */
     cp = ppcatoff (off);
 
-    if (ispragma_v66k(cp)) {
-        pragma_operator_v66k();
+    if (ispragma(cp)) {
+        pragma_operator();
         /* Removing an operator must not paste its neighboring tokens. */
         putc(' ', fp);
     } else if (((sym = findmacsym (cp)) == NULL)	/* If not a macro, */
@@ -1114,8 +1114,8 @@ pass_ident (FILE* fp)
 	{
         while ((p = tlpcur(curtl)) != NULL) {
             tlpskip(curtl);
-            if (p->pt_typ == T_IDENT && ispragma_v66k(p->pt_val.cp)) {
-                pragma_operator_v66k();
+            if (p->pt_typ == T_IDENT && ispragma(p->pt_val.cp)) {
+                pragma_operator();
                 putc(' ', fp);
             } else
                 pptfput(p, fp);
@@ -1585,7 +1585,7 @@ account_char:
 		ch_ungot = 1;
 		estrcpy(inpfname, inc[inlevel]->cname);
 #if HOST_UNIX || HOST_DAIMOS
-                estrcpy(incphysical_v66u, inc[inlevel]->physical);
+                estrcpy(incphysical, inc[inlevel]->physical);
 #endif
                 free(inc[inlevel]);
                 inc[inlevel]=NULL;
@@ -1911,7 +1911,7 @@ nextrawpp (void)
     size_t  rawoff = 0;
 
 
-    raw_token_line_v60i = fline;
+    raw_token_line = fline;
     rawval.i = 0;
     
     switch (ch)
@@ -2327,7 +2327,7 @@ nextrawpp (void)
 		    }
 		}
 
-	    rawpp = ppident_v66t(ppclen()==0) ? T_IDENT : T_UNKNWN;
+	    rawpp = ppident(ppclen()==0) ? T_IDENT : T_UNKNWN;
 
 	    rawpplen = ppcend();
 	    rawval.cp = ppcatoff(rawoff);
@@ -2498,7 +2498,7 @@ examine_number:
 	    {
             case '\\':
                 if (!CSTD_HAS(CSTD_C99)) break;
-                if (!ppucn_v66t(0)) { rawpp=T_UNKNWN; break; }
+                if (!ppucn(0)) { rawpp=T_UNKNWN; break; }
                 if (ch=='+' || ch=='-') break;
                 goto examine_number;
 	    case 'x':
@@ -2780,7 +2780,7 @@ ppcreserve(size_t need)
 **	Returns curpp after setting all current stuff.
 */
 static int
-pp_canonical_v66j(int t)
+pp_canonical(int t)
 {
     switch (t) {
     case T_DGLBRACK: return T_LBRACK;
@@ -2794,12 +2794,12 @@ pp_canonical_v66j(int t)
 }
 
 static int
-nextpp_token_v66k(void)
+nextpp_token(void)
 {
     if ((curptr = curtl.tl_head) != NULL)	/* If using token list, */
 	{
 	curpp = curptr->pt_typ; /* consume first token */
-        if (curpp >= T_DGLBRACK) curpp = pp_canonical_v66j(curpp);
+        if (curpp >= T_DGLBRACK) curpp = pp_canonical(curpp);
 	curval = curptr->pt_val;
 	if (tlpskip(curtl) == NULL)
 	    {
@@ -2807,7 +2807,7 @@ nextpp_token_v66k(void)
 	    tlzinit(curtl);		/* No active cooked token list */
 	    pptreset();			/* Free all tokens (curptr still OK) */
 	    if (inasm)			/* If in #asm, refill token list */
-		return curtl = asmrefill(), nextpp_token_v66k();
+		return curtl = asmrefill(), nextpp_token();
 	    }
 	return (curpp != T_IDENT) ? curpp : findident();
 	}
@@ -2820,12 +2820,12 @@ nextpp_token_v66k(void)
 	    {
 	    directive();		/* Handle directive! */
 	    if (curtl.tl_head)		/* If it set up a cooked list, */
-		return nextpp_token_v66k();	/* get input from that. */
+		return nextpp_token();	/* get input from that. */
 	    }
 	}
     curval = rawval;
     curpp = rawpp;
-    if (curpp >= T_DGLBRACK) curpp = pp_canonical_v66j(curpp);
+    if (curpp >= T_DGLBRACK) curpp = pp_canonical(curpp);
     return curpp != T_IDENT ? curpp : findident();
 }
 
@@ -2835,24 +2835,24 @@ int
 nextpp(void)
 {
     int t;
-    while ((t = nextpp_token_v66k()) == T_IDENT && ispragma_v66k(curval.cp))
-        pragma_operator_v66k();
+    while ((t = nextpp_token()) == T_IDENT && ispragma(curval.cp))
+        pragma_operator();
     return t;
 }
 
 /* Attribute arguments are raw preprocessor tokens, not C references.
 ** Macro expansion still applies, but no ordinary C symbol is interned.
 ** The mode also covers recursive nextpp() calls during expansion. */
-static int rawident_v63t;
+static int rawident;
 
 int
-nextpp_rawident_v63t(void)
+nextpp_rawident(void)
 {
-    int saved=rawident_v63t;
+    int saved=rawident;
     int t;
-    rawident_v63t=1;
+    rawident=1;
     t=nextpp();
-    rawident_v63t=saved;
+    rawident=saved;
     return t;
 }
 
@@ -2877,7 +2877,7 @@ findident(void)
 {
     register char *cp = curval.cp;
 
-    if (ispragma_v66k(cp)) { cursym = NULL; return curpp; }
+    if (ispragma(cp)) { cursym = NULL; return curpp; }
 
     if (*cp == SPC_IDQUOT)		/* Special quoted ident? */
 	{
@@ -2885,11 +2885,11 @@ findident(void)
 	return curpp;
 	}
 
-    if (rawident_v63t) {
+    if (rawident) {
         SYMBOL *macro=findmacsym(cp);
         cursym=NULL;
-        if (macro && !curptr && mexptop(macro,0,raw_token_line_v60i))
-            return nextpp_token_v66k();
+        if (macro && !curptr && mexptop(macro,0,raw_token_line))
+            return nextpp_token();
         return curpp;
     }
 
@@ -2899,9 +2899,9 @@ findident(void)
     ** unchanged, including unexpanded function-like macro names. */
     cursym = NULL;
     {
-        SYMBOL *macro = pp_findident_v1(cp);
-        if (macro && !curptr && mexptop(macro, 0, raw_token_line_v60i))
-            return nextpp_token_v66k();
+        SYMBOL *macro = pp_findident(cp);
+        if (macro && !curptr && mexptop(macro, 0, raw_token_line))
+            return nextpp_token();
     }
 #else
     /* See if this symbol is already defined as a macro or C sym. */
@@ -2911,8 +2911,8 @@ findident(void)
     cursym = symfind(cp, 1);	/* Find sym or create global symbol! */
     if (cursym->Sclass == SC_MACRO)
 	{
-	if (!curptr && mexptop(cursym, 0, raw_token_line_v60i))	/* Is macro! OK to expand? */
-	    return nextpp_token_v66k();		/* Yes, return cooked tokens!*/
+	if (!curptr && mexptop(cursym, 0, raw_token_line))	/* Is macro! OK to expand? */
+	    return nextpp_token();		/* Yes, return cooked tokens!*/
 	    
 	/* Sym is macro, but not being expanded, so search again to find
 	** the C symbol that the macro was shadowing.
@@ -3388,7 +3388,7 @@ int
 mexptop(struct symbol * sym, int hs, int ident_line)
 {
     tlist_t tl;
-    int saved_line = object_macro_line_v60i;
+    int saved_line = object_macro_line;
 
     /* Special check.  If fn-like macro, there must be a '('
     ** as next token or we mustn't expand it.  Gross hack needed here.
@@ -3405,9 +3405,9 @@ mexptop(struct symbol * sym, int hs, int ident_line)
     /* Do not rewind the physical input line counter: lookahead may have
     ** crossed a splice or newline. A function-like invocation retains
     ** the existing closing-parenthesis line convention. */
-    object_macro_line_v60i = sym->Smacnpar < 0 ? ident_line : 0;
+    object_macro_line = sym->Smacnpar < 0 ? ident_line : 0;
     tl = mexpsym(sym, hs);	/* Expand macro! */
-    object_macro_line_v60i = saved_line;
+    object_macro_line = saved_line;
     if (tl.tl_head)		/* May expand to empty list... */
 	{
 	if (curtl.tl_head)
@@ -3453,7 +3453,7 @@ mexpsym(struct symbol * sym, int hs)
 #endif
     struct macframe mf;		/* Current macro frame */
     int i, parens, fixed;
-    int saved_line = object_macro_line_v60i;
+    int saved_line = object_macro_line;
 #if !HOST_DAIMOS
     int symv;
     char *cp1, *cp2;
@@ -3500,7 +3500,7 @@ mexpsym(struct symbol * sym, int hs)
 		    return tlmakecp(T_SCONST, ver_str);
 		    }
 	    case MACF_LINE:	/* __LINE__ */
-		return tlimake(object_macro_line_v60i ? object_macro_line_v60i : fline, 10);
+		return tlimake(object_macro_line ? object_macro_line : fline, 10);
 
 	    case MACF_FILE:	/* __FILE__ */
 		    {
@@ -3633,8 +3633,8 @@ else
     ** parenthesis. In particular, an object-like alias may have
     ** expanded to a function macro and consumed more source lines. */
     if (mf.mf_nargs >= 0)
-        object_macro_line_v60i = rawptr
-            ? (saved_line ? saved_line : fline) : raw_token_line_v60i;
+        object_macro_line = rawptr
+            ? (saved_line ? saved_line : fline) : raw_token_line;
 
     /* Have body and args, now turn it into a tokenlist */
     maclevel++;			/* Is this really necessary? */
@@ -3646,7 +3646,7 @@ else
     tl = tlhide(tl, hspush(sym, hs));	/* Apply hideset to all tokens */
 #endif
     --maclevel;
-    object_macro_line_v60i = saved_line;
+    object_macro_line = saved_line;
     return tl;
 }
 
@@ -4571,7 +4571,7 @@ d_define (void)
 
 		for (i = 0; i < m.mf_nargs; i++)	/* Scan to find dups */
 		    {
-		    if (ppid_equal_v66t(m.mf_parcp[i], rawval.cp))
+		    if (ppid_equal(m.mf_parcp[i], rawval.cp))
 			{
 			error ("Duplicate formal parameter in macro def; \"%s\"",
 			       rawval.cp);
@@ -4745,7 +4745,7 @@ mdefinp(struct macframe
 		        }
 		    }
 		for (i = 0; i < mf->mf_nargs; i++)	/* Scan to see if a param */
-		    if (ppid_equal_v66t(mf->mf_parcp[i], rawval.cp))
+		    if (ppid_equal(mf->mf_parcp[i], rawval.cp))
 			break;
 		if (i >= mf->mf_nargs && !strcmp(rawval.cp, "__VA_ARGS__"))
 		    error("__VA_ARGS__ may only appear in a variadic macro");
@@ -4789,7 +4789,7 @@ break;
 	    continue;	/* Sigh, skip the # */
 	    }
 	for (i = 0; i < mf->mf_nargs; i++)	/* Scan to see if param */
-	    if (ppid_equal_v66t(mf->mf_parcp[i], rawval.cp))
+	    if (ppid_equal(mf->mf_parcp[i], rawval.cp))
 		break;
 	if (i >= mf->mf_nargs)	 /* Check again */
 	    {
@@ -5469,7 +5469,7 @@ ppifskip(PPTOK *p)
 #define PP_LO ((unsigned INT)0377777777777ULL)
 #define PP_HI ((unsigned INT)0777777777777ULL)
 #define PP_U  ((unsigned INT)0400000000000ULL)
-#include "ccintlit-v63l.h"
+#include "ccintlit.h"
 typedef struct { unsigned INT hi, lo; } PPVAL;
 
 static void
@@ -5616,7 +5616,7 @@ ppifint(char *s, int *bad, PPVAL *v)
         else if (c >= 'A' && c <= 'F') d = c-'A'+10;
         else break;
         if (d >= base) break;
-        if (int_acc_v63l(&v->hi, &v->lo, base, d)) *bad = 1;
+        if (int_acc(&v->hi, &v->lo, base, d)) *bad = 1;
         any = 1; ++s;
     }
     while (*s) {
@@ -5661,13 +5661,13 @@ ppifchar(char *s, int *bad)
 	if (*s != '\\') {
 	    c = (unsigned char)*s++;
 	} else {
-            int simple = simple_escape_v64b(*++s);
+            int simple = simple_escape(*++s);
             if (simple >= 0) {
                 c = (unsigned int)simple;
                 ++s;
             } else switch (*s) {
             case 'u': case 'U':
-                if (!ucn_decode_v66s(&s, &c)) {
+                if (!ucn_decode(&s, &c)) {
                     error("Invalid universal character name");
                     *bad = 1;
                     return 0;
@@ -5677,12 +5677,12 @@ ppifchar(char *s, int *bad)
                     *bad = 1;
                     return 0;
                 }
-                c = ucn_exec_v66s(c, wide);
+                c = ucn_exec(c, wide);
                 break;
             case 'x': {
                 char *first=++s;
                 int count=-1, d, overflow=0;
-                HEX_ESCAPE_V64E(s,c,count,d,overflow,0);
+                HEX_ESCAPE(s,c,count,d,overflow,0);
                 if (s==first) {
                     *bad=1;
                     return 0;
@@ -5693,7 +5693,7 @@ ppifchar(char *s, int *bad)
 	    default:
 		if (*s >= '0' && *s <= '7') {
                     int count;
-                    OCT_ESCAPE_V64E(s,c,count);
+                    OCT_ESCAPE(s,c,count);
 		} else if (*s != '\0') {
 		    c = (unsigned char)*s++;
 		} else {
@@ -6061,10 +6061,10 @@ else if (ftype != '>')
 
 #if HOST_UNIX || HOST_DAIMOS
     {
-        char *slash = strrchr(incphysical_v66u, '/');
-        size_t n = slash ? slash + 1 - incphysical_v66u : 0;
+        char *slash = strrchr(incphysical, '/');
+        size_t n = slash ? slash + 1 - incphysical : 0;
         if (n + strlen(f) < sizeof(f2)) {
-            memcpy(f2, incphysical_v66u, n);
+            memcpy(f2, incphysical, n);
             estrcpy(f2 + n, f);
             if ((fp = fopen(f2, "rb")) != NULL) done = 1;
         }
@@ -6176,8 +6176,8 @@ filepush(FILE * fp, char * fname, int lin, int pag, int flin)
     if (eof)				/* If read-ahead has left us at */
 	eof = 0;			/* top-level EOF, undo it. */
 #if HOST_UNIX || HOST_DAIMOS
-    estrcpy(inc[inlevel]->physical, incphysical_v66u);
-    estrcpy(incphysical_v66u, fname);
+    estrcpy(inc[inlevel]->physical, incphysical);
+    estrcpy(incphysical, fname);
 #endif
     estrcpy(inc[inlevel]->cname, inpfname);	/* Save old context */
     inc[inlevel]->cptr = in;
@@ -6337,24 +6337,24 @@ d_warning (void)
 
 /* Match a complete pragma name, never a prefix of an unknown pragma. */
 static int
-pragma_name_v66k(char *s, char *name)
+pragma_name(char *s, char *name)
 {
     int n = strlen(name);
     return !strncmp(s, name, n) && !iscsym(s[n]);
 }
 
 static void
-pragma_apply_v66k(char *pragma_str)
+pragma_apply(char *pragma_str)
 {
     int ext;
     while (ischwsp(*pragma_str)) ++pragma_str;
-    if (pragma_name_v66k(pragma_str, "debug"))
+    if (pragma_name(pragma_str, "debug"))
         debcsi = (debcsi >= 0) ? debcsi : -debcsi;
-    else if (pragma_name_v66k(pragma_str, "nodebug"))
+    else if (pragma_name(pragma_str, "nodebug"))
         debcsi = (debcsi <= 0) ? debcsi : -debcsi;
-    else if (pragma_name_v66k(pragma_str, "message"))
+    else if (pragma_name(pragma_str, "message"))
         fprintf(outmsgs, "%s\n", pragma_str + 7);
-    else if (pragma_name_v66k(pragma_str, "request_library")) {
+    else if (pragma_name(pragma_str, "request_library")) {
         void outnl(void);
         if (!get_title(pragma_str + 15, &ext) || !*title) {
             error("Invalid request_library pragma title");
@@ -6374,13 +6374,13 @@ pragma_apply_v66k(char *pragma_str)
             toupper(title[ext+3]) != 'L')
             outstr(".REL");
         outnl();
-    } else if (pragma_name_v66k(pragma_str, "include_once") ||
-               pragma_name_v66k(pragma_str, "once")) {
+    } else if (pragma_name(pragma_str, "include_once") ||
+               pragma_name(pragma_str, "once")) {
         char *bp;
         nsert_file(inpfname, 1);
         bp = strrchr(inpfname, '/');
         if (bp) nsert_file(bp + 1, 1);
-    } else if (pragma_name_v66k(pragma_str, "module") &&
+    } else if (pragma_name(pragma_str, "module") &&
                get_title(pragma_str + 6, &ext)) {
         if (ch != EOF) pushch(ch);
         ch = ' ';
@@ -6395,12 +6395,12 @@ d_pragma(void)
     char pragma_str[MAX_PRAGMA_SIZE];
     pragma_str[0] = 0;
     tltostr(getlinetl(), pragma_str, sizeof(pragma_str)-1);
-    pragma_apply_v66k(pragma_str);
+    pragma_apply(pragma_str);
     return PPR_CHECKEOL;
 }
 
 static int
-ispragma_v66k(char *s)
+ispragma(char *s)
 {
     return s[0] == '_' && CSTD_HAS(CSTD_C99) && !strcmp(s, "_Pragma");
 }
@@ -6409,14 +6409,14 @@ ispragma_v66k(char *s)
 ** following expanded tokens. Destringize only escaped quote/backslash;
 ** keep all other escapes intact for the pragma's own tokenization. */
 static void
-pragma_operator_v66k(void)
+pragma_operator(void)
 {
     int t;
     char *s, *p, *text;
     char pragma_str[MAX_PRAGMA_SIZE];
-    do t = nextpp_token_v66k(); while (t == T_WSP || t == T_EOL);
+    do t = nextpp_token(); while (t == T_WSP || t == T_EOL);
     if (t != T_LPAREN) goto bad;
-    do t = nextpp_token_v66k(); while (t == T_WSP || t == T_EOL);
+    do t = nextpp_token(); while (t == T_WSP || t == T_EOL);
     if (t != T_SCONST) goto bad;
     s = curval.cp;
     if (*s == 'L') ++s;
@@ -6430,12 +6430,12 @@ pragma_operator_v66k(void)
         *p++ = *s++;
     }
     *p = 0;
-    do t = nextpp_token_v66k(); while (t == T_WSP || t == T_EOL);
+    do t = nextpp_token(); while (t == T_WSP || t == T_EOL);
     if (t != T_RPAREN) { free(text); goto bad; }
     pragma_str[0] = 0;
     tltostr(tlfrstr(text), pragma_str, sizeof(pragma_str)-1);
     free(text);
-    pragma_apply_v66k(pragma_str);
+    pragma_apply(pragma_str);
     return;
 bad:
     error("_Pragma requires a parenthesized string literal");

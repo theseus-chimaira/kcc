@@ -3,7 +3,7 @@
 #include "cckir.h"
 #include "ccvla.h"
 #include "ccgen.h"
-#include "ccfnsummary-v63q.h"
+#include "ccfnsummary.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -178,8 +178,8 @@ visit_type(struct kir_wgraph *g, TYPE *t)
     else
         (void)addtype(g, t->Tsubt);
     if (tisvla(t)) {
-        bound = vlaboundexpr_v11(t);
-        bs = vlaboundsym_v11(t);
+        bound = vlaboundexpr(t);
+        bs = vlaboundsym(t);
         if (bound != NULL) (void)addnode(g, bound);
         if (bs != NULL) (void)addsym(g, bs);
     }
@@ -236,8 +236,8 @@ visit_symbol(struct kir_wgraph *g, SYMBOL *s)
     if ((s->Sclass == SC_EXTDEF || s->Sclass == SC_INTDEF)
       && s->Stype != NULL && s->Stype->Tspec == TS_FUNCT)
         (void)addtype(g, s->Shproto);
-    base = vlabase_v11(s);
-    mark = vlaobjmarkget_v12(s);
+    base = vlabase(s);
+    mark = vlaobjmarkget(s);
     if (base != NULL) (void)addsym(g, base);
     if (mark != NULL) (void)addsym(g, mark);
 }
@@ -337,7 +337,7 @@ writesym(FILE *fp, struct kir_wgraph *g, unsigned id, SYMBOL *s)
     INT refs;
     w[n++] = id; w[n++] = s->Sreg; w[n++] = s->Sclass;
     packint(&w[n], s->Sflags); n += KIR_INT_CHUNKS;
-    namesize = strlen(s->Sname) < KIR_SHORT_NAME_V66N ? KIR_SHORT_NAME_V66N : IDENTSIZE;
+    namesize = strlen(s->Sname) < KIR_SHORT_NAME ? KIR_SHORT_NAME : IDENTSIZE;
     for (i = 0; i < namesize; ++i) w[n++] = (unsigned char)s->Sname[i];
     if (s->Sclass == SC_ISTATIC) {
         w[n++] = 1;
@@ -371,8 +371,8 @@ writesym(FILE *fp, struct kir_wgraph *g, unsigned id, SYMBOL *s)
     return writerec(fp, KIR_REC_SYMBOL, w, n);
 }
 
-extern int for_entry_v64h(NODE *), query_normal_v64h(NODE *);
-extern void stmt_annotate_v64i(NODE *);
+extern int for_entry(NODE *), query_normal(NODE *);
+extern void stmt_annotate(NODE *);
 
 static int
 writenode(FILE *fp, struct kir_wgraph *g, unsigned id, NODE *p)
@@ -382,10 +382,10 @@ writenode(FILE *fp, struct kir_wgraph *g, unsigned id, NODE *p)
     w[n++] = id; w[n++] = typeid(g, p->Ntype);
     /* The final tree has already passed bindopt. Compute the proof
     ** here, without an extra tree walk or mutating the parser nodes. */
-    if (p->Nop == Q_FOR && optgen && for_entry_v64h(p))
-        flags |= NF_FOR_ENTRY_V64H;
+    if (p->Nop == Q_FOR && optgen && for_entry(p))
+        flags |= NF_FOR_ENTRY;
     if (p->Nop == Q_QUERY && (flags & NF_QUERYNORMAL)
-        && !query_normal_v64h(p))
+        && !query_normal(p))
         flags &= ~NF_QUERYNORMAL;
     packint(&w[n], (INT)flags); n += KIR_INT_CHUNKS;
     w[n++] = p->Nop; w[n++] = p->Nreg; w[n++] = p->sfline;
@@ -452,12 +452,12 @@ writevlatype(FILE *fp, struct kir_wgraph *g, TYPE *t)
     SYMBOL *bs;
 
     if (!tisvla(t)) return 0;
-    bound = vlaboundexpr_v11(t);
-    bs = vlaboundsym_v11(t);
+    bound = vlaboundexpr(t);
+    bs = vlaboundsym(t);
     w[0] = (INT)typeid(g, t);
     w[1] = (INT)nodeid(g, bound);
     w[2] = (INT)symid(g, bs);
-    w[3] = (INT)vlaboundcaptured_v12(t);
+    w[3] = (INT)vlaboundcaptured(t);
     return writerec(fp, KIR_REC_VLA_TYPE, w, 4);
 }
 
@@ -467,8 +467,8 @@ writevlaobject(FILE *fp, struct kir_wgraph *g, SYMBOL *s)
     SYMBOL *base, *mark;
     INT w[3];
 
-    base = vlabase_v11(s);
-    mark = vlaobjmarkget_v12(s);
+    base = vlabase(s);
+    mark = vlaobjmarkget(s);
     if (base == NULL && mark == NULL) return 0;
     w[0] = (INT)symid(g, s);
     w[1] = (INT)symid(g, base);
@@ -482,11 +482,11 @@ kir_write_header(FILE *fp)
     const char *p;
     freemodule();
     parser_labmax = labmax();
-    for (p = cstdmode >= CSTD_C99 ? KIR_LONG_INLINE_MAGIC_V66N : KIR_LONG_MAGIC_V66N;
+    for (p = cstdmode >= CSTD_C99 ? KIR_LONG_INLINE_MAGIC : KIR_LONG_MAGIC;
          *p != '\0'; ++p)
         if (putc((unsigned char)*p, fp) == EOF) return -1;
     return put36(fp, cstdmode >= CSTD_C99 ?
-                 KIR_UCN_INLINE_VERSION_V66T : KIR_UCN_VERSION_V66T);
+                 KIR_UCN_INLINE_VERSION : KIR_UCN_VERSION);
 }
 
 static int
@@ -502,10 +502,10 @@ static int
 writegraph(FILE *fp, NODE *root)
 {
     struct kir_wgraph g; INT h[KIR_EXT_WORDS]; unsigned i;
-    INT summary = fn_summary_v63q(root);
+    INT summary = fn_summary(root);
     unsigned it = 0, is = 0, in = 0;
     const char *stage = "header";
-    stmt_annotate_v64i(root);
+    stmt_annotate(root);
     memset(&g, 0, sizeof(g));
     if (root != NULL && addnode(&g, root) == 0) return failedgraph(&g, "root");
     if (curfn != NULL && addsym(&g, curfn) == 0) return failedgraph(&g, "current function");
@@ -538,7 +538,7 @@ writegraph(FILE *fp, NODE *root)
         freegraph(&g); return -1;
     }
     memset(h, 0, sizeof(h));
-    h[KIR_EXT_FNSUMMARY_V63Q] = summary;
+    h[KIR_EXT_FNSUMMARY] = summary;
     h[KIR_EXT_ROOT] = nodeid(&g, root);
     h[KIR_EXT_NTYPE] = g.nt;
     h[KIR_EXT_NSYM] = g.ns;
@@ -611,7 +611,7 @@ kir_write_globals(FILE *fp, SYMBOL *head)
         packint(&w[n], delta); n += KIR_INT_CHUNKS;
         w[n++] = (INT)s->Sinit;
         w[n++] = (INT)s->Sused;
-        namesize = strlen(s->Sname) < KIR_SHORT_NAME_V66N ? KIR_SHORT_NAME_V66N : IDENTSIZE;
+        namesize = strlen(s->Sname) < KIR_SHORT_NAME ? KIR_SHORT_NAME : IDENTSIZE;
         for (i = 0; i < namesize; ++i)
             w[n++] = (INT)(unsigned char)s->Sname[i];
         if (writerec(fp, KIR_REC_GLOBAL, w, n) != 0)

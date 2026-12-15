@@ -12,9 +12,9 @@
 #include "cc.h"
 #include "ccgen.h"
 #include "ccvla.h"
-#include "ccwideemit-v63a.h"
-#include "ccasemit-v63b.h"
-#include "ccpackedemit-v63d.h"
+#include "ccwideemit.h"
+#include "ccasemit.h"
+#include "ccpackedemit.h"
 #include <string.h>
 #include <stdarg.h>
 #include <stdlib.h>
@@ -22,16 +22,16 @@
 /* A fixed assembly operation is emitted only after the PCODE buffer
 ** has been flushed, preserving the original codestr() boundary. */
 static void
-asmcode_v63b(int kind, int count, ...)
+asmcode(int kind, int count, ...)
 {
-    INT w[ASM_MAX_WORDS_V63B];
+    INT w[ASM_MAX_WORDS];
     va_list ap;
     int i;
 #if KCC_PHASE_GEN
-    extern void kpcode_asm_v63b(const INT *, unsigned int);
+    extern void kpcode_asm(const INT *, unsigned int);
 #endif
 
-    if (count < 0 || count >= ASM_MAX_WORDS_V63B)
+    if (count < 0 || count >= ASM_MAX_WORDS)
         jerr("Invalid assembly operation length");
     w[0] = kind;
     va_start(ap, count);
@@ -40,33 +40,33 @@ asmcode_v63b(int kind, int count, ...)
     va_end(ap);
     flushcode();
 #if KCC_PHASE_GEN
-    kpcode_asm_v63b(w, (unsigned int)count + 1);
+    kpcode_asm(w, (unsigned int)count + 1);
 #else
-    if (asm_emit_v63b(w, (unsigned int)count + 1) != 0)
+    if (asm_emit(w, (unsigned int)count + 1) != 0)
         jerr("Cannot emit assembly operation");
 #endif
 }
 
 /* The BLT save follows the producer's fixed-frame SP allocation. */
 void
-gccabi_frame_save_v66w(INT autos)
+gccabi_frame_save(INT autos)
 {
-    asmcode_v63b(ASM_FRAME_SAVE_V66W, 2,
+    asmcode(ASM_FRAME_SAVE, 2,
         (INT)(r_maxnopreserve+1), autos);
 }
 
 /* Share the physical restore sequence between returns and tail calls.
 ** Frame teardown and return-edge optimization remain in KGEN. */
 void
-gccabi_frame_restore_v66w(int count, int blt)
+gccabi_frame_restore(int count, int blt)
 {
-    int flags = (fnsavescr ? FRAME_SCR_V66W : 0) |
-        (fnvla_v11 ? FRAME_VLA_V66W : 0);
+    int flags = (fnsavescr ? FRAME_SCR : 0) |
+        (fnvla ? FRAME_VLA : 0);
 
     if (count > R_PRESERVE_COUNT) count = 0;
-    if (blt && count == 4) flags |= FRAME_BLT_V66W;
+    if (blt && count == 4) flags |= FRAME_BLT;
     if (count || flags)
-        asmcode_v63b(ASM_FRAME_RESTORE_V66W, 4,
+        asmcode(ASM_FRAME_RESTORE, 4,
             (INT)(r_maxnopreserve+1), (INT)count, stackoffset, (INT)flags);
 }
 
@@ -74,7 +74,7 @@ void
 gccabi_dimode_normalize_reg(int lo)
 {
 
-    asmcode_v63b(ASM_NORMALIZE_V63B, 1,
+    asmcode(ASM_NORMALIZE, 1,
         (INT)lo);
 }
 
@@ -86,14 +86,14 @@ gccabi_dimode_encode_regs(int hi, int lo)
     ** for the external ABI therefore only has to duplicate the high sign
     ** into bit 35 of the low word.
     */
-    asmcode_v63b(ASM_ENCODE_V63B, 2,
+    asmcode(ASM_ENCODE, 2,
         (INT)hi, (INT)lo);
 }
 
 
 #if KCC_PHASE_GEN
 int
-register_id_v66y(NODE *n)
+register_id(NODE *n)
 {
     return n->Nop == Q_IDENT &&
         (n->Nid->Sclass == SC_RAUTO || n->Nid->Sclass == SC_RARG);
@@ -103,7 +103,7 @@ register_id_v66y(NODE *n)
 /* Allocate a scalar or pair with its type, before the next PCODE
 ** operation can inspect it. Keep allocation and type assignment ordered. */
 static VREG *
-vrtyped_v66z(int pair, TYPE *type)
+vrtyped(int pair, TYPE *type)
 {
     VREG *r = pair ? vrdget() : vrget();
     r->Vrtype = type;
@@ -114,7 +114,7 @@ vrtyped_v66z(int pair, TYPE *type)
 /* Decode canonical constant halves once, rather than at each wide
 ** arithmetic or initializer site. */
 void
-dimode_iconst_words_v66z(NODE *n, INT *hi, INT *lo)
+dimode_iconst_words_impl(NODE *n, INT *hi, INT *lo)
 {
     INT l = n->Niconst;
     INT h = (n->Nflag & NF_WIDE) ? n->n_var1.n_int :
@@ -127,7 +127,7 @@ dimode_iconst_words_v66z(NODE *n, INT *hi, INT *lo)
 /* Materialize an existing pair without repeating mate lookup at
 ** every site. Do not alter the allocator's locking or spill order. */
 static void
-vrpairreal_v66z(VREG *r)
+vrpairreal(VREG *r)
 {
     (void)vrstoreal(r, VR2(r));
 }
@@ -135,25 +135,25 @@ vrpairreal_v66z(VREG *r)
 /* The resident fast path is available only when all four words are
 ** in physical registers. */
 static int
-wide_resident_v66z(VREG *a, VREG *b)
+wide_resident(VREG *a, VREG *b)
 {
     return !((a->Vrflags | VR2(a)->Vrflags |
         b->Vrflags | VR2(b)->Vrflags) & VRF_SPILLED);
 }
 
 static void
-wide_reload_v66z(VREG *a, VREG *b)
+wide_reload(VREG *a, VREG *b)
 {
     vrallspill();
-    vrpairreal_v66z(a);
-    vrpairreal_v66z(b);
+    vrpairreal(a);
+    vrpairreal(b);
     (void)vrstoreal(b, a);
 }
 
 /* Imported functions */
 extern SYMBOL *newlabel(void);		/* CCSYM */
-extern SYMBOL *vlabase_v11(SYMBOL *), *vlaboundsym_v11(TYPE *); /* CCDECL */
-extern NODE *vlaboundexpr_v11(TYPE *); /* CCDECL */
+extern SYMBOL *vlabase(SYMBOL *), *vlaboundsym(TYPE *); /* CCDECL */
+extern NODE *vlaboundexpr(TYPE *); /* CCDECL */
 extern SYMBOL *symfind(char *, int);
 extern int elembsize(TYPE *);			/* CCSYM */
 extern INT sizetype(TYPE *), sizeptobj(TYPE *);
@@ -194,36 +194,36 @@ VREG *gmuuo(NODE *);
 #endif
 
 static INT
-autooff_v11(SYMBOL *s)
+autooff(SYMBOL *s)
 {
-    return fnvla_v11 ? (s->Svalue + 1 - maxauto)
+    return fnvla ? (s->Svalue + 1 - maxauto)
                      : ((s->Svalue + 1) + fnframesave - stackoffset);
 }
 
 static INT
-argoff_v11(SYMBOL *s)
+argoff(SYMBOL *s)
 {
-    return fnvla_v11 ? (-s->Svalue - fnframesave - maxauto)
+    return fnvla ? (-s->Svalue - fnframesave - maxauto)
                      : (-s->Svalue - stackoffset);
 }
 
 static int
-frameindex_v11(void)
+frameindex(void)
 {
-    return fnvla_v11 ? R_MAXREG : R_SP;
+    return fnvla ? R_MAXREG : R_SP;
 }
 
 /* An aggregate call result is a fixed automatic, including in a
-** function with VLAs or alloca. autooff_v11 already selects the
+** function with VLAs or alloca. autooff already selects the
 ** proper displacement; its base must match. */
 static void
-retstructaddr_v1(VREG *r, SYMBOL *s)
+retstructaddr(VREG *r, SYMBOL *s)
 {
-    if (fnvla_v11)
+    if (fnvla)
         codemdx(P_MOVEI, vrtoreal(r), (SYMBOL *)NULL,
-                autooff_v11(s), R_MAXREG);
+                autooff(s), R_MAXREG);
     else
-        code13(P_MOVE, r, autooff_v11(s));
+        code13(P_MOVE, r, autooff(s));
 }
 
 
@@ -252,7 +252,7 @@ static VREG *gassign(NODE *),
 	*gincdec(NODE *, int, int),
 	*gprimary(NODE *),
 	*gcall(NODE *);
-static NODE *vlastride_v11(TYPE *);
+static NODE *vlastride(TYPE *);
 #if SYS_CSI
 static void emit_blissargs(NODE *);
 #endif
@@ -265,8 +265,8 @@ static void pitopc(VREG *, int, int, int);
 static  int bptrref(NODE *);
 static INT packedmembyte(INT);
 static INT packedmembit(INT);
-static int packed_scalar_offset_v66y(INT);
-static int packed_lvalue_v66y(NODE *);
+static int packed_scalar_offset(INT);
+static int packed_lvalue(NODE *);
 static int packedcross(INT);
 static int packedbit(INT);
 static int crossbit(INT);
@@ -283,7 +283,7 @@ static VREG *gpackedload(NODE *);
 static VREG *gpackedloadat(NODE *, VREG *);
 static VREG *gpackedstore(VREG *, NODE *);
 static VREG *gpackedstoreat(VREG *, NODE *, VREG *);
-static VREG *gfieldnormalize_v61i(VREG *, TYPE *);
+static VREG *gfieldnormalize(VREG *, TYPE *);
 static VREG *gpackedcopy(NODE *, NODE *, TYPE *, int);
 static VREG *gpackedvalue(NODE *, TYPE *);
 static VREG *gpackedbitbase(NODE *, INT *);
@@ -299,7 +299,7 @@ static void gdimove(VREG *, VREG *);
 static VREG *gdimode_from_int(VREG *, TYPE *, TYPE *, NODE *);
 static VREG *gfp_intcast_call(VREG *, TYPE *, TYPE *, int);
 static void gretmove(TYPE *, VREG *, VREG *);
-static VREG *gdimodealu_v65p(int, VREG *, VREG *);
+static VREG *gdimodealu(int, VREG *, VREG *);
 static VREG *gdimodemul(VREG *, VREG *);
 static VREG *gdimodedivmod(VREG *, VREG *, int, int);
 static VREG *gdimodehelper(VREG *, VREG *, int, int);
@@ -369,7 +369,7 @@ static VREG *
 gexpr(NODE *n)
 {
     VREG *r;
-    switch (TOKTYPE_V67C(n->Nop))
+    switch (TOKTYPE(n->Nop))
 	{
 	case TKTY_ASOP:
 	    return gassign(n);
@@ -377,14 +377,14 @@ gexpr(NODE *n)
 	    return gternary(n);
 	case TKTY_BINOP:
 	    r = gbinary(n);
-    return r && tisnarrowpair(n->Ntype) ? gfieldnormalize_v61i(r, n->Ntype) : r;
+    return r && tisnarrowpair(n->Ntype) ? gfieldnormalize(r, n->Ntype) : r;
 	case TKTY_BOOLOP:
 	case TKTY_BOOLUN:
 	    return glogical(n);
 	case TKTY_UNOP:
 	    r = gunary(n);
 	    if ((n->Nop == Q_COMPL || n->Nop == N_NEG) && tisnarrowpair(n->Ntype))
-	        return gfieldnormalize_v61i(r, n->Ntype);
+	        return gfieldnormalize(r, n->Ntype);
 	    return r;
 	case TKTY_RWOP:				/* For now, RW's go below */
 	case TKTY_PRIMARY:
@@ -461,7 +461,7 @@ relflush (VREG *reg)
 /* Split KGEN consumes the final parser proof. Integrated compilation
 ** can still validate its own tree after its local binding pass. */
 #if !KCC_PHASE_GEN
-extern int query_normal_v64h(NODE *);
+extern int query_normal(NODE *);
 #endif
 
 /* GABSQUERY - recognize the canonical signed absolute-value ternary.
@@ -588,7 +588,7 @@ gabsquery(NODE *n)
         return NULL;
 
     if (!Register_Id(id)) {
-        r = vrtyped_v66z(0, id->Ntype);
+        r = vrtyped(0, id->Ntype);
         code4(P_MOVM, r, gaddress(id));
         return r;
     }
@@ -643,7 +643,7 @@ gternary (NODE *n)
 
     normalmerge = optgen && siz == 1 && (n->Nflag & NF_QUERYNORMAL)
 #if !KCC_PHASE_GEN
-        && query_normal_v64h(n)
+        && query_normal(n)
 #endif
         ;
 #if 1
@@ -674,7 +674,7 @@ gternary (NODE *n)
     */
     vrallspill();
     if (normalmerge) {
-        reg = vrtyped_v66z(0, n->Ntype);
+        reg = vrtyped(0, n->Ntype);
     }
 
     /* There are three possible configurations:
@@ -778,7 +778,7 @@ gternary (NODE *n)
 	if (!normalmerge && siz > 0 && siz != 2	/* Only one register? */
 		 && optobj)
 	    {
-	    reg = vrtyped_v66z(0, n->Ntype);	/* Set C type of result */
+	    reg = vrtyped(0, n->Ntype);	/* Set C type of result */
 	    if (codcreg(reg, VR_RETVAL))
 		return reg;
 	    vrfree(reg);		/* didn't work, put back that reg. */
@@ -877,7 +877,7 @@ gdimemstore(VREG *reg, VREG *ra)
      * address into the AC recorded for the low DImode half and then emit a
      * store of the address word instead of the saved low value.
      */
-    vrpairreal_v66z(reg);
+    vrpairreal(reg);
     hi = vrreal(reg);
     lo = vrreal(VR2(reg));
     hflags = reg->Vrflags;
@@ -889,7 +889,7 @@ gdimemstore(VREG *reg, VREG *ra)
     VR2(reg)->Vrflags = lflags;
     /* The three physical ACs are fixed. KOPT owns sign duplication,
     ** both memory stores and restoration of the canonical low word. */
-    asmcode_v63b(ASM_STORE_PAIR_V67A, 3,
+    asmcode(ASM_STORE_PAIR, 3,
         (INT)hi, (INT)lo, (INT)ar);
     vrfree(ra);
 }
@@ -924,15 +924,15 @@ gdimodirectstore(VREG *reg, NODE *nod)
 
     switch (s->Sclass) {
     case SC_AUTO:
-        if (vlabase_v11(s) != NULL)
+        if (vlabase(s) != NULL)
             return 0;
-        off = autooff_v11(s);
-        index = frameindex_v11();
+        off = autooff(s);
+        index = frameindex();
         break;
 
     case SC_ARG:
-        off = argoff_v11(s);
-        index = frameindex_v11();
+        off = argoff(s);
+        index = frameindex();
         break;
 
     case SC_ISTATIC:
@@ -953,7 +953,7 @@ gdimodirectstore(VREG *reg, NODE *nod)
         return 0;
     }
 
-    vrpairreal_v66z(reg);
+    vrpairreal(reg);
     hi = vrreal(reg);
     lo = vrreal(VR2(reg));
     flushcode();
@@ -964,7 +964,7 @@ gdimodirectstore(VREG *reg, NODE *nod)
     flushcode();
 
     {
-        asmcode_v63b(ASM_NORMALIZE_V63B, 1,
+        asmcode(ASM_NORMALIZE, 1,
             (INT)lo);
     }
     return 1;
@@ -1005,11 +1005,11 @@ gdimode_from_int(VREG *r, TYPE *tfrom, TYPE *tto, NODE *ln)
     q->Vrtype = tto;
     VR2(q)->Vrtype = tto;
 
-    vrpairreal_v66z(q);
+    vrpairreal(q);
     (void) vrtoreal(r);
     hi = vrreal(q);
     lo = vrreal(VR2(q));
-    asmcode_v63b(ASM_FROM_INT_V63B, 4,
+    asmcode(ASM_FROM_INT, 4,
         (INT)lo, (INT)(vrreal(r)), (INT)hi, (INT)(tisunsign(tfrom) != 0));
     vrfree(r);
     return q;
@@ -1097,21 +1097,21 @@ gdimode_pick_ac(int avoid[], int navoid)
 /* Keep the existing opaque-assembly flush boundary. The split compiler
 ** transports a fixed-register operation, not a generated text buffer. */
 static void
-widecode_v63a(int kind, int flags, int op, int lab,
+widecode(int kind, int flags, int op, int lab,
     int h1, int l1, int h2, int l2, int flag)
 {
-    INT w[WIDE_WORDS_V63A];
+    INT w[WIDE_WORDS];
 #if KCC_PHASE_GEN
-    extern void kpcode_wide_v63a(const INT *);
+    extern void kpcode_wide(const INT *);
 #endif
 
     w[0] = kind; w[1] = flags; w[2] = op; w[3] = lab;
     w[4] = h1; w[5] = l1; w[6] = h2; w[7] = l2; w[8] = flag;
     flushcode();
 #if KCC_PHASE_GEN
-    kpcode_wide_v63a(w);
+    kpcode_wide(w);
 #else
-    if (wide_emit_v63a(w) != 0)
+    if (wide_emit(w) != 0)
         jerr("Cannot emit wide operation");
 #endif
 }
@@ -1125,10 +1125,10 @@ widecode_v63a(int kind, int flags, int op, int lab,
 ** emitted by gboolean() when the relation is true. */
 
 static void
-gdimode_relop_skip_v65o(VREG *r1, VREG *r2, int op, int unsig)
+gdimode_relop_skip(VREG *r1, VREG *r2, int op, int unsig)
 {
     static int labno[2];
-    int flags = unsig ? WIDE_UNSIGNED_V63A : 0;
+    int flags = unsig ? WIDE_UNSIGNED : 0;
     int rhi, rlo;
     int th, tl, flag;
     int avoid[5], navoid;
@@ -1138,7 +1138,7 @@ gdimode_relop_skip_v65o(VREG *r1, VREG *r2, int op, int unsig)
 
     /* Fast path: compare two resident, non-overlapping pairs directly.
     ** Only one flag AC is needed; both operands die after the comparison. */
-    if (wide_resident_v66z(r1, r2))
+    if (wide_resident(r1, r2))
 	{
 	int a[5], na, f;
 	int h1 = vrreal(r1), l1 = vrreal(VR2(r1));
@@ -1153,7 +1153,7 @@ gdimode_relop_skip_v65o(VREG *r1, VREG *r2, int op, int unsig)
 	    if ((f = gdimode_try_ac(a, na)) != 0)
 		{
 		lab = labno[!!unsig]++;
-		widecode_v63a(WIDE_COMPARE_V63A, flags, op, lab,
+		widecode(WIDE_COMPARE, flags, op, lab,
 		    h1, l1, h2, l2, f);
 		vrfree(r1);
 		vrfree(r2);
@@ -1162,13 +1162,13 @@ gdimode_relop_skip_v65o(VREG *r1, VREG *r2, int op, int unsig)
 	    }
 	}
 
-    vrpairreal_v66z(r1);
+    vrpairreal(r1);
     flushcode();
-    asmcode_v63b(ASM_COMPARE_PUSH_V63B, 2,
+    asmcode(ASM_COMPARE_PUSH, 2,
         (INT)(vrreal(r1)), (INT)(vrreal(VR2(r1))));
     stackoffset += 2;
 
-    vrpairreal_v66z(r2);
+    vrpairreal(r2);
     flushcode();
     rhi = vrreal(r2);
     rlo = vrreal(VR2(r2));
@@ -1182,7 +1182,7 @@ gdimode_relop_skip_v65o(VREG *r1, VREG *r2, int op, int unsig)
     avoid[navoid++] = tl;
     flag = gdimode_pick_ac(avoid, navoid);
     lab = labno[!!unsig]++;
-    widecode_v63a(WIDE_COMPARE_V63A, flags | WIDE_STACK_V63A,
+    widecode(WIDE_COMPARE, flags | WIDE_STACK,
         op, lab, th, tl, rhi, rlo, flag);
     stackoffset -= 2;
     vrfree(r1);
@@ -1195,13 +1195,13 @@ gdimode_relop_skip_v65o(VREG *r1, VREG *r2, int op, int unsig)
 ** materialization. Keep the resident fast path and spill order unchanged.
 ** The low 35-bit halves of add/sub carry through the sign bit. */
 static VREG *
-gdimodealu_v65p(int op, VREG *r1, VREG *r2)
+gdimodealu(int op, VREG *r1, VREG *r2)
 {
     static int labno[2];
     int r1hi, r1lo, r2hi, r2lo;
     int mn, sub, lab;
 
-    if (wide_resident_v66z(r1, r2))
+    if (wide_resident(r1, r2))
         {
         r1hi = vrreal(r1);
         r1lo = vrreal(VR2(r1));
@@ -1216,7 +1216,7 @@ gdimodealu_v65p(int op, VREG *r1, VREG *r2)
 
     if (r1hi == 0)
         {
-        wide_reload_v66z(r1, r2);
+        wide_reload(r1, r2);
         r1hi = vrreal(r1);
         r1lo = vrreal(VR2(r1));
         r2hi = vrreal(r2);
@@ -1228,7 +1228,7 @@ gdimodealu_v65p(int op, VREG *r1, VREG *r2)
     case Q_MINUS: case Q_ASMINUS:
         sub = op == Q_MINUS || op == Q_ASMINUS;
         lab = labno[sub]++;
-        widecode_v63a(WIDE_ADD_SUB_V63A, sub, 0, lab,
+        widecode(WIDE_ADD_SUB, sub, 0, lab,
             r1hi, r1lo, r2hi, r2lo, 0);
         vrfree(r2);
         return r1;
@@ -1239,7 +1239,7 @@ gdimodealu_v65p(int op, VREG *r1, VREG *r2)
         int_error("gdimodealu: bad op %d", op);
         mn = 0;
     }
-    asmcode_v63b(ASM_BITWISE_V63B, 5,
+    asmcode(ASM_BITWISE, 5,
         (INT)mn, (INT)r1hi, (INT)r2hi, (INT)r1lo, (INT)r2lo);
     vrfree(r2);
     return r1;
@@ -1270,7 +1270,7 @@ gdimodemul(VREG *r1, VREG *r2)
     blo = avoid[3] = vrreal(VR2(r2));
     scratch = gdimode_try_ac(avoid, 4);
 
-    asmcode_v63b(ASM_WIDE_MUL_V63B, 5,
+    asmcode(ASM_WIDE_MUL, 5,
         (INT)ahi, (INT)alo, (INT)bhi, (INT)blo, (INT)scratch);
     vrfree(r2);
     return r1;
@@ -1373,7 +1373,7 @@ gfp_intcast_call(VREG *r, TYPE *from, TYPE *to, int to_float)
     }
     vrspillothers(r, (VREG *)NULL);
     if (pair_in) {
-        vrpairreal_v66z(r);
+        vrpairreal(r);
         lo = vrreal(VR2(r));
     }
     hi = vrtoreal(r);
@@ -1397,7 +1397,7 @@ gfp_intcast_call(VREG *r, TYPE *from, TYPE *to, int to_float)
     if (pair_out) VR2(res)->Vrtype = to;
     if (!to_float && wide) {
         code8(P_TLZ, VR2(res), 0400000L);
-        if (tisnarrowpair(to)) return gfieldnormalize_v61i(res, to);
+        if (tisnarrowpair(to)) return gfieldnormalize(res, to);
     }
     return res;
 }
@@ -1429,12 +1429,12 @@ gdimodedivmod(VREG *r1, VREG *r2, int ts, int wantmod)
     ** one is currently unassigned; if the complete set is unavailable, use
     ** the old spill path unchanged.  Operands have already been evaluated,
     ** so choosing either path cannot duplicate their side effects. */
-    fast = wide_resident_v66z(r1, r2);
+    fast = wide_resident(r1, r2);
 
 retry_alloc:
     if (!fast)
         {
-        wide_reload_v66z(r1, r2);
+        wide_reload(r1, r2);
         }
 
     nhi = vrreal(r1);
@@ -1509,7 +1509,7 @@ retry_alloc:
 
     lab = divlab++;
 
-    asmcode_v63b(ASM_WIDE_DIV_V63B, 12,
+    asmcode(ASM_WIDE_DIV, 12,
         (INT)is_signed, (INT)wantmod, (INT)lab, (INT)nhi, (INT)nlo,
         (INT)dhi, (INT)dlo, (INT)rhi, (INT)rlo, (INT)cnt,
         (INT)tmp1, (INT)sgn);
@@ -1532,14 +1532,14 @@ gdimodeneg(VREG *r)
 {
     int hi, lo;
 
-    vrpairreal_v66z(r);
+    vrpairreal(r);
     hi = vrreal(r);
     lo = vrreal(VR2(r));
 
     /* Negate high36:low35 in place.  The high word needs one extra
     ** decrement exactly when the low 35-bit word is nonzero.  Masking the
     ** negated low word supplies modulo-2^35 reduction without a scratch AC. */
-    asmcode_v63b(ASM_NEG_V63B, 2,
+    asmcode(ASM_NEG, 2,
         (INT)hi, (INT)lo);
 }
 
@@ -1549,11 +1549,11 @@ gdimodecompl(VREG *r)
 {
     int hi, lo;
 
-    vrpairreal_v66z(r);
+    vrpairreal(r);
     hi = vrreal(r);
     lo = vrreal(VR2(r));
     /* Register pairs are canonical; complement only 71 value bits. */
-    asmcode_v63b(ASM_COMPL_V63B, 2,
+    asmcode(ASM_COMPL, 2,
         (INT)hi, (INT)lo);
 }
 
@@ -1565,7 +1565,7 @@ gdimodeshift(int op, VREG *r1, VREG *r2, int ts)
     int shop;
     int direct_ashc = 0;
 
-    vrpairreal_v66z(r1);
+    vrpairreal(r1);
     (void) vrtoreal(r2);
     hi = vrreal(r1);
     lo = vrreal(VR2(r1));
@@ -1597,7 +1597,7 @@ gdimodeshift(int op, VREG *r1, VREG *r2, int ts)
     */
     if (!direct_ashc)
         {
-        asmcode_v63b(ASM_SHIFT_PRE_V63B, 2,
+        asmcode(ASM_SHIFT_PRE, 2,
             (INT)hi, (INT)lo);
         }
 
@@ -1607,12 +1607,12 @@ gdimodeshift(int op, VREG *r1, VREG *r2, int ts)
     lo = vrreal(VR2(r1));
     if (direct_ashc)
         {
-        asmcode_v63b(ASM_SHIFT_SIGNED_POST_V63B, 1,
+        asmcode(ASM_SHIFT_SIGNED_POST, 1,
             (INT)lo);
         }
     else
         {
-        asmcode_v63b(ASM_SHIFT_LOGICAL_POST_V63B, 2,
+        asmcode(ASM_SHIFT_LOGICAL_POST, 2,
             (INT)hi, (INT)lo);
         }
     vrfree(r2);
@@ -1707,7 +1707,7 @@ gboolean(NODE *n, SYMBOL *false, int reverse)
 		if (tisdimode(n->Ntype)) {
 		    /* Both words contribute to scalar truth. Keep the pair
 		    ** allocated until the OR has been emitted. */
-		    vrpairreal_v66z(r);
+		    vrpairreal(r);
 		    code00(P_IOR, vrreal(r), vrreal(VR2(r)));
 		    vrnarrow(r);
 		} else if (bits < TGSIZ_WORD)	/* If not full wd, then */
@@ -1885,7 +1885,7 @@ gdimodezero(NODE *n, int op, int reverse)
 
     r = genexpr(v);
     vrunspillall();
-    vrpairreal_v66z(r);
+    vrpairreal(r);
     flushcode();
     hi = vrreal(r);
     lo = vrreal(VR2(r));
@@ -1910,12 +1910,12 @@ gdimodezero(NODE *n, int op, int reverse)
 /* Keep type selection and physical allocation in KGEN. The finalized
 ** operation is opaque to the peepholer and does not change stackoffset. */
 static VREG *
-ptrcast_v64k(VREG *r, int from, int to, int flags)
+ptrcast(VREG *r, int from, int to, int flags)
 {
     static int lab;
     int ac = vrtoreal(r);
 
-    asmcode_v63b(ASM_PTRCAST_V64K, 5, (INT)ac, (INT)lab++,
+    asmcode(ASM_PTRCAST, 5, (INT)ac, (INT)lab++,
                  (INT)from, (INT)to, (INT)flags);
     return r;
 }
@@ -1934,8 +1934,8 @@ gptrcanoncmp(VREG *r, TYPE *t)
         fsiz = elembsize(t);
         if (!fsiz)
             fsiz = TGSIZ_CHAR;
-        ptrcast_v64k(r, tisbytepointer(t) ? fsiz : 0, 1,
-                     tismaybitptr(t) ? PTR_KEEP_BIT_V64K : 0);
+        ptrcast(r, tisbytepointer(t) ? fsiz : 0, 1,
+                     tismaybitptr(t) ? PTR_KEEP_BIT : 0);
     }
     r->Vrtype = voidptrtype;
     return r;
@@ -2080,8 +2080,8 @@ gboolop(NODE *n, int reverse)
 		{
 		int lhi, llo, rhi, rlo;
 
-		vrpairreal_v66z(r1);
-		vrpairreal_v66z(r2);
+		vrpairreal(r1);
+		vrpairreal(r2);
 		flushcode();
 		lhi = vrreal(r1);
 		llo = vrreal(VR2(r1));
@@ -2102,11 +2102,11 @@ gboolop(NODE *n, int reverse)
 	    case P_CAM+POF_ISSKIP+POS_SKPLE:
 	    case P_CAM+POF_ISSKIP+POS_SKPG:
 	    case P_CAM+POF_ISSKIP+POS_SKPGE:
-		gdimode_relop_skip_v65o(r1, r2, op, unsig);
+		gdimode_relop_skip(r1, r2, op, unsig);
 		return;
 	    }
-	vrpairreal_v66z(r1);
-	vrpairreal_v66z(r2);
+	vrpairreal(r1);
+	vrpairreal(r2);
 	flushcode();
 	code0(op, r1, r2);
 	vrfree(r1);
@@ -2183,7 +2183,7 @@ gassignabs(NODE *n, NODE *nod, INT siz, int ptr, int volat, int lconv,
         return 0;
 
     if (gsamepure(nod, absid)) {
-        r = vrtyped_v66z(0, n->Ntype);
+        r = vrtyped(0, n->Ntype);
         code4(P_MOVM + POF_BOTH, r, gaddress(nod));
         *result = r;
         return 1;
@@ -2221,7 +2221,7 @@ gassignreg(NODE *n, NODE *nod, INT siz, int ptr, int volat, int lconv,
     if ((n->Nflag & NF_DISCARD) && nod->Nop == Q_IDENT
       && !tisanyvolat(n->Nright->Ntype)) {
         c = nod->Nid->Sclass;
-        if (static_storage_v66z(c)) {
+        if (static_storage(c)) {
             msym = nod->Nid;
             if (c == SC_ISTATIC)
                 msym = msym->Ssym;
@@ -2263,14 +2263,14 @@ gassignreg(NODE *n, NODE *nod, INT siz, int ptr, int volat, int lconv,
 /* Only the four ordinary word integer types qualify for the BOTH
 ** shortcut. Keep this distinct from extended-width integers. */
 static int
-wordint_v67c(TYPE *t)
+wordint(TYPE *t)
 {
     int ts = t->Tspec;
     return ts == TS_INT || ts == TS_UINT || ts == TS_LONG || ts == TS_ULONG;
 }
 
 static int
-compound_both_v67c(int op)
+compound_both(int op)
 {
     switch (op) {
     case Q_ASPLUS: return P_ADD;
@@ -2284,7 +2284,7 @@ compound_both_v67c(int op)
 /* Common compound-assignment operation. Address evaluation and storage
 ** remain in the caller, including the saved-address paths. */
 static VREG *
-gassignop_v67c(NODE *n, NODE *nod, VREG *r1, VREG *r2)
+gassignop(NODE *n, NODE *nod, VREG *r1, VREG *r2)
 {
     if (n->Nleft->Nop == N_CAST && n->Nleft->Ncast != CAST_NONE)
         r1 = gcastr(n->Nleft->Ncast, r1, nod->Ntype,
@@ -2381,7 +2381,7 @@ gassign(NODE *n)
             code0(P_PUSH, VR_SP, ra);
             ++stackoffset;
             r1 = genexpr(n->Nright);
-            ra = vrtyped_v66z(0, nod->Ntype);
+            ra = vrtyped(0, nod->Ntype);
             ar = vrstoreal(ra, r1);
             code00(P_POP, R_SP, ar);
             --stackoffset;
@@ -2396,7 +2396,7 @@ gassign(NODE *n)
 
 	r1 = genexpr(n->Nright);	/* Generate value first */
         if (tisinteg(nod->Ntype)
-          && packed_lvalue_v66y(nod))
+          && packed_lvalue(nod))
             {
             r1 = gpackedstore(r1, nod);
             if (volat)
@@ -2433,8 +2433,8 @@ gassign(NODE *n)
 	    ** memory store.  The format argument order must match that pair;
 	    ** otherwise the low AC is used as the DMOVEM/MOVEM high word.
 	    */
-	    asmcode_v63b(tgcpu >= TGCPU_KI ? ASM_STORE_RELOAD_DOUBLE_V63B :
-	        ASM_STORE_RELOAD_SCALAR_V63B, 3, (INT)hi, (INT)lo, (INT)ar);
+	    asmcode(tgcpu >= TGCPU_KI ? ASM_STORE_RELOAD_DOUBLE :
+	        ASM_STORE_RELOAD_SCALAR, 3, (INT)hi, (INT)lo, (INT)ar);
 	    stackoffset -= 2;
 	    vrfree(ra);
 	    if (volat)
@@ -2495,11 +2495,11 @@ gassign(NODE *n)
                 INT off;
 
                 if (nod->Nid->Sclass == SC_AUTO)
-                    off = autooff_v11(nod->Nid);
+                    off = autooff(nod->Nid);
                 else
-                    off = argoff_v11(nod->Nid);
+                    off = argoff(nod->Nid);
                 codemdx(P_MOVEM, vrtoreal(r1), (SYMBOL *)NULL, off,
-                        frameindex_v11());
+                        frameindex());
                 }
             else
                 r1 = stomem(r1,		/* Store the value */
@@ -2531,10 +2531,10 @@ gassign(NODE *n)
       && lconv == CAST_NONE && n->Nascast == CAST_NONE
       && Register_Id(n->Nright) && nod->Nop == N_PTR
       && !sideffp(nod)
-      && wordint_v67c(n->Nleft->Ntype)) {
+      && wordint(n->Nleft->Ntype)) {
         int mop, src, ar;
 
-        mop = compound_both_v67c(n->Nop);
+        mop = compound_both(n->Nop);
         if (mop != 0) {
             src = n->Nright->Nid->Sreg;
             ra = gaddress(nod);
@@ -2569,9 +2569,9 @@ gassign(NODE *n)
         vrfree(r2);
 
         r1 = gmaybitloaddepth(nod, pdepth);
-        r2 = vrtyped_v66z(0, n->Nright->Ntype);
+        r2 = vrtyped(0, n->Nright->Ntype);
         codemdx(P_MOVE, vrtoreal(r2), (SYMBOL *)NULL, 0, R_SP);
-        r1 = gassignop_v67c(n, nod, r1, r2);
+        r1 = gassignop(n, nod, r1, r2);
         r1 = gmaybitstoredepth(r1, nod, pdepth);
         code8(P_ADJSP, VR_SP, -2);
         stackoffset -= 2;
@@ -2585,7 +2585,7 @@ gassign(NODE *n)
 	: genexpr(n->Nright);			/* General-type operand */
 
     if (tisinteg(nod->Ntype)
-      && (packed_lvalue_v66y(nod) || maybitptrderef(nod)))
+      && (packed_lvalue(nod) || maybitptrderef(nod)))
         {
         ra = NULL;
         if (sideffp(nod))
@@ -2599,9 +2599,9 @@ gassign(NODE *n)
             }
         else
             r1 = maybitptrderef(nod) ? gmaybitload(nod) : gpackedload(nod);
-        r1 = gassignop_v67c(n, nod, r1, r2);
+        r1 = gassignop(n, nod, r1, r2);
         if (n->Nascast == CAST_NONE && tisnarrowpair(nod->Ntype))
-            r1 = gfieldnormalize_v61i(r1, nod->Ntype);
+            r1 = gfieldnormalize(r1, nod->Ntype);
         if (ra != NULL)
             {
             int raflags;
@@ -2635,10 +2635,10 @@ gassign(NODE *n)
     */
     if (optgen && (n->Nflag & NF_DISCARD) && siz == 1 && !ptr && !volat
       && lconv == CAST_NONE && n->Nascast == CAST_NONE && !sideffp(nod)
-      && wordint_v67c(n->Nleft->Ntype)) {
+      && wordint(n->Nleft->Ntype)) {
         int mop;
 
-        mop = compound_both_v67c(n->Nop);
+        mop = compound_both(n->Nop);
         if (mop != 0) {
             /* A register variable is a PDP-10 accumulator used as memory,
             ** not 0(AC).  No address calculation is needed, so even a
@@ -2671,7 +2671,7 @@ gassign(NODE *n)
     if (Register_Id(nod))	/* approximate getmem() for registers */
 	{
 	r_preserve = nod->Nid->Sreg;
-	ra = vrtyped_v66z(0, nod->Ntype);
+	ra = vrtyped(0, nod->Ntype);
 #if 0
 	r1 = rgetmem(ra, nod->Ntype, ptr, savaddr);
 #else
@@ -2684,7 +2684,7 @@ gassign(NODE *n)
 	    ptr,			/* addr may be a byte pointer */
 	    savaddr);			/* Keep the address reg! */
 
-    r1 = gassignop_v67c(n, nod, r1, r2);
+    r1 = gassignop(n, nod, r1, r2);
 
     if (Register_Id(nod))	/* approximate stomem for registers */
 	{
@@ -2832,10 +2832,10 @@ gbinary(NODE *n)
                 int hi, lo;
 
                 r1 = genexpr(val);
-                vrpairreal_v66z(r1);
+                vrpairreal(r1);
                 hi = vrreal(r1);
                 lo = vrreal(VR2(r1));
-                asmcode_v63b(ASM_MASK_LOW_V63B, 3,
+                asmcode(ASM_MASK_LOW, 3,
                     (INT)hi, (INT)lo, (INT)((long)clo));
                 r1->Vrtype = n->Ntype;
                 return r1;
@@ -2869,14 +2869,14 @@ gbinary(NODE *n)
                 if (sh > 0 && sh <= 70 && (!uns || sh >= 35)) {
                     int hi, lo, lab;
                     r1 = genexpr(n->Nleft);
-                    vrpairreal_v66z(r1);
+                    vrpairreal(r1);
                     hi = vrreal(r1);
                     lo = vrreal(VR2(r1));
                     lab = uns ? 0 : mod ? p2modlab++ : p2lab++;
-                    asmcode_v63b(ASM_POWER2_V67A, 5,
+                    asmcode(ASM_POWER2, 5,
                         (INT)hi, (INT)lo, (INT)sh, (INT)lab,
-                        (INT)((uns ? POWER2_UNSIGNED_V67A : 0) |
-                              (mod ? POWER2_MOD_V67A : 0)));
+                        (INT)((uns ? POWER2_UNSIGNED : 0) |
+                              (mod ? POWER2_MOD : 0)));
                     if (negdiv && !mod) gdimodeneg(r1);
                     r1->Vrtype = n->Ntype;
                     return r1;
@@ -2927,7 +2927,7 @@ gbinary(NODE *n)
         }
         if (inda->Nop == Q_IDENT && inda->Nid == indbasesym
           && indb->Nop == Q_IDENT && indb->Nid == indvarsym) {
-            r1 = vrtyped_v66z(0, n->Ntype);
+            r1 = vrtyped(0, n->Ntype);
             code00(P_MOVE, vrreal(r1), indptrreg);
             return r1;
         }
@@ -3188,7 +3188,7 @@ gbinary(NODE *n)
 	{
 	r1 = genexpr(n->Nleft);		/* Normal order, left first */
 	if (tisdimode(n->Ntype))
-	    vrpairreal_v66z(r1); /* keep left pair across right gen */
+	    vrpairreal(r1); /* keep left pair across right gen */
 	if ((n->Nop == Q_DIV || n->Nop == Q_MOD) && tisinteg(n->Ntype)
 		&& !tisdimode(n->Ntype) && optgen)
 	    vrlowiden(r1);		/* Widen in preparation for div */
@@ -3211,7 +3211,7 @@ gbinary(NODE *n)
 /* Common operation classes for binary and compound assignment operators.
 ** Keep all register allocation and PCODE operations visible to the existing
 ** peepholer; only the instruction selection is table-driven. */
-enum arith_v64t {
+enum arith_op {
     AR_ADD, AR_SUB, AR_MUL, AR_DIV, AR_MOD,
     AR_LSH, AR_RSH, AR_AND, AR_XOR, AR_OR
 };
@@ -3253,7 +3253,7 @@ garithop(int op, VREG *r1, VREG *r2, int ts)
     /* A defined shift count fits in one word. Take the low continuation
     ** of a pair only after both registers have been materialized. */
     if ((kind == AR_LSH || kind == AR_RSH) && vrispair(r2)) {
-        vrpairreal_v66z(r2);
+        vrpairreal(r2);
         r2 = VR2(r2);
         vrnarrow(r2);
         r2->Vrtype = inttype;
@@ -3265,7 +3265,7 @@ garithop(int op, VREG *r1, VREG *r2, int ts)
             return gdimodedivmod(r1, r2, ts, kind == AR_MOD);
         case AR_LSH: case AR_RSH:
             return gdimodeshift(op, r1, r2, ts);
-        default: return gdimodealu_v65p(op, r1, r2);
+        default: return gdimodealu(op, r1, r2);
         }
     }
 
@@ -3354,7 +3354,7 @@ gbyteptrconstminus(VREG *p, TYPE *pt, INT count)
 
     /* The finalized sequence owns its balanced stack save and AC16.
     ** Keep p allocated throughout; its physical AC is also the result. */
-    asmcode_v63b(ASM_BYTEPTR_MINUS_V66V, 3,
+    asmcode(ASM_BYTEPTR_MINUS, 3,
         (INT)vrtoreal(p), steps, (INT)bpw);
     return p;
 }
@@ -3402,9 +3402,9 @@ gptrop(int op, struct vreg * r1, struct vreg * r2, struct type * lt, struct type
 		    }
 		else
 		    code0(P_SUB, r1, r2);
-                if (lt->Tspec == TS_PTR && vla_array_v64y(lt->Tsubt))
+                if (lt->Tspec == TS_PTR && vla_array(lt->Tsubt))
                     {
-                    NODE *sn = vlastride_v11(lt);
+                    NODE *sn = vlastride(lt);
                     VREG *sr = genexpr(sn);
                     if (sr == NULL)
                         int_error("gptrop: null VLA subtraction stride");
@@ -3436,7 +3436,7 @@ gptrop(int op, struct vreg * r1, struct vreg * r2, struct type * lt, struct type
 		code0(P_ADJBP, r2, r1);	/* Adjust char pointer */
 		return r2;
 		}
-	    code0ea_v65i(P_SUB, r1, r2);		/* Adjust word pointer */
+	    code0ea(P_SUB, r1, r2);		/* Adjust word pointer */
 	    break;
 
 	case Q_ASPLUS:
@@ -3452,7 +3452,7 @@ gptrop(int op, struct vreg * r1, struct vreg * r2, struct type * lt, struct type
 		code0(P_ADJBP, r2, r1);	/* Adjust char pointer */
 		return r2;
 		}
-	    code0ea_v65i(P_ADD, r2, r1);		/* Adjust word pointer */
+	    code0ea(P_ADD, r2, r1);		/* Adjust word pointer */
 	    return r2;
 
 	default:
@@ -3465,7 +3465,7 @@ gptrop(int op, struct vreg * r1, struct vreg * r2, struct type * lt, struct type
 ** and physical allocation here; the runtime branch and target expansion
 ** belong to KOPT. No live VREG crosses an allocator-visible label. */
 static void
-maybit_arith_v64l(int op, VREG *left, VREG *right, TYPE *t, int neg)
+maybit_arith(int op, VREG *left, VREG *right, TYPE *t, int neg)
 {
     static int lab;
     INT bits, stride, native;
@@ -3487,14 +3487,14 @@ maybit_arith_v64l(int op, VREG *left, VREG *right, TYPE *t, int neg)
             native = 1;
     }
     (void)vrstoreal(left, right);
-    asmcode_v63b(op, 7, (INT)vrreal(left), (INT)vrreal(right),
+    asmcode(op, 7, (INT)vrreal(left), (INT)vrreal(right),
         (INT)lab++, (INT)size, native, stride, (INT)neg);
 }
 
 static VREG *
 gmaybitadjust(VREG *ptr, VREG *count, TYPE *t, int neg)
 {
-    maybit_arith_v64l(ASM_PTRADJUST_V64L, ptr, count, t, neg);
+    maybit_arith(ASM_PTRADJUST, ptr, count, t, neg);
     vrfree(ptr);
     count->Vrtype = t;
     return count;
@@ -3507,7 +3507,7 @@ gmaybitsub(VREG *left, VREG *right, TYPE *t)
 {
     (void)vrtoreal(left);
     vrlowiden(left);
-    maybit_arith_v64l(ASM_PTRSUB_V64L, left, right, t, 0);
+    maybit_arith(ASM_PTRSUB, left, right, t, 0);
     vrnarrow(left);
     vrfree(right);
     left->Vrtype = ptrdifftype;
@@ -3521,13 +3521,13 @@ gmaybitsub(VREG *left, VREG *right, TYPE *t)
 ** pointers are measured in PDP-10 words, matching sizeptobj().
 */
 static NODE *
-vlastride_v11(TYPE *pt)
+vlastride(TYPE *pt)
 {
     TYPE *t, *base;
     NODE *n, *count;
     INT unit;
 
-    if (pt == NULL || pt->Tspec != TS_PTR || !vla_array_v64y(pt->Tsubt))
+    if (pt == NULL || pt->Tspec != TS_PTR || !vla_array(pt->Tsubt))
         return NULL;
 
     t = pt->Tsubt;
@@ -3545,7 +3545,7 @@ vlastride_v11(TYPE *pt)
     n = ndeficonst(unit);
 
     while (t != NULL && t->Tspec == TS_ARRAY) {
-        count = vla_bound_v64y(t,0);
+        count = vla_bound(t,0);
         n = ndef(Q_MPLY,inttype,0,n,count);
         t = t->Tsubt;
     }
@@ -3583,14 +3583,14 @@ gptraddend(TYPE *t, NODE *n)
         return wide ? r : genexpr(n);
         }
 
-    if (t->Tspec == TS_PTR && vla_array_v64y(t->Tsubt)) {
+    if (t->Tspec == TS_PTR && vla_array(t->Tsubt)) {
         NODE *sn;
         VREG *sr;
 
         if (!wide && n->Nop == N_ICONST && n->Niconst == 0)
             return NULL;
         if (!wide) r = genexpr(n);
-        sn = vlastride_v11(t);
+        sn = vlastride(t);
         sr = genexpr(sn);
         if (r == NULL || sr == NULL) {
             if (r != NULL) vrfree(r);
@@ -3650,7 +3650,7 @@ glogical(NODE *n)
     if (n->Nflag & NF_RETEXPR)
 	reg = vrretget(); /* get value in return reg */
     else
-	reg = vrtyped_v66z(0, n->Ntype);		/* Set C type of object in reg */
+	reg = vrtyped(0, n->Ntype);		/* Set C type of object in reg */
     codlabel(true);			/* true label goes here */
     if (reverse)
 	code0(P_TDZ+POF_ISSKIP+POS_SKPA, reg, reg); /* make zero, skip */
@@ -3749,7 +3749,7 @@ gunary(NODE *n)
 		&& tisbytepointer(n->Nleft->Ntype)
 		&& n->Nleft->Nop == N_PREINC)
 		{
-		r = vrtyped_v66z(0, n->Ntype);
+		r = vrtyped(0, n->Ntype);
 		if (Register_Id(n->Nleft->Nleft))
 		    code14(P_ILDB, r, n->Nleft->Nleft->Nid->Sreg);
 		else
@@ -3774,13 +3774,13 @@ gunary(NODE *n)
 		if ( n->Ntype->Tspec == TS_DOUBLE
 			|| n->Ntype->Tspec == TS_LNGDBL)
 		    {
-		    r = vrtyped_v66z(1, n->Nleft->Ntype);
+		    r = vrtyped(1, n->Nleft->Ntype);
 		    code00(P_DMOVN, r->Vrloc, n->Nleft->Nid->Sreg);
 		    }
 		else
 #endif
 		    {
-		    r = vrtyped_v66z(0, n->Nleft->Ntype);
+		    r = vrtyped(0, n->Nleft->Ntype);
 		    code00(P_MOVN, r->Vrloc, n->Nleft->Nid->Sreg);
 		    }
 		return r;
@@ -3803,7 +3803,7 @@ gunary(NODE *n)
 	case Q_COMPL:
 	    if (Register_Id(n->Nleft))
 		{
-		r = vrtyped_v66z(0, n->Nleft->Ntype);
+		r = vrtyped(0, n->Nleft->Ntype);
 		code00(P_SETCM, r->Vrloc, n->Nleft->Nid->Sreg);
 		return r;
 		}
@@ -3863,7 +3863,7 @@ gcast(NODE *n)
 
 /* A void pointer carries its original runtime representation. */
 static int
-voidptr_v67c(TYPE *t)
+voidptr(TYPE *t)
 {
     return t && t->Tspec == TS_PTR && t->Tsubt &&
         t->Tsubt->Tspec == TS_VOID;
@@ -3888,8 +3888,8 @@ gcastptr(VREG *r, TYPE *tfrom, TYPE *tto)
         return r;
     }
 
-    fromvoid = voidptr_v67c(tfrom);
-    tovoid = voidptr_v67c(tto);
+    fromvoid = voidptr(tfrom);
+    tovoid = voidptr(tto);
     frommay = tismaybitptr(tfrom);
     tomay = tismaybitptr(tto);
 
@@ -3932,8 +3932,8 @@ gcastptr(VREG *r, TYPE *tfrom, TYPE *tto)
         if (!r) return (VREG *)-1;
         tsiz = elembsize(tto);
         if (!tsiz) tsiz = TGSIZ_CHAR;
-        ptrcast_v64k(r, 0, tsiz, PTR_KEEP_SIZE_V64K |
-                     (tomay ? PTR_KEEP_BIT_V64K : 0));
+        ptrcast(r, 0, tsiz, PTR_KEEP_SIZE |
+                     (tomay ? PTR_KEEP_BIT : 0));
         r->Vrtype = tto;
         return r;
     }
@@ -3964,8 +3964,8 @@ gcastptr(VREG *r, TYPE *tfrom, TYPE *tto)
             return r;
         }
         if (!r) return (VREG *)-1;
-        ptrcast_v64k(r, fsiz, tsiz,
-                     tomay ? PTR_KEEP_BIT_V64K : PTR_CONVERT_BIT_V64K);
+        ptrcast(r, fsiz, tsiz,
+                     tomay ? PTR_KEEP_BIT : PTR_CONVERT_BIT);
         r->Vrtype = tto;
         return r;
     }
@@ -4017,7 +4017,7 @@ gcastptr(VREG *r, TYPE *tfrom, TYPE *tto)
 /* Normalize a scalar to its declared bit width without hiding the
 ** emitted operations from the register allocator or the peepholer. */
 static void
-gscalarwidth_v64t(VREG *r, int bits, int uns)
+gscalarwidth(VREG *r, int bits, int uns)
 {
     if (uns)
         code1(P_AND, r, ((INT)1 << bits) - 1);
@@ -4048,7 +4048,7 @@ gcastr(int cop, struct vreg * r, struct type * tfrom, struct type * tto, struct 
 		return (VREG *)-1;
 	    /* Pair-valued scalar zero is represented by two zero words. */
 	    if (vrispair(r)) {
-		vrpairreal_v66z(r);
+		vrpairreal(r);
 		code00(P_IOR, vrreal(r), vrreal(VR2(r)));
 		vrnarrow(r);
 	    }
@@ -4097,7 +4097,7 @@ gcastr(int cop, struct vreg * r, struct type * tfrom, struct type * tto, struct 
 		*/
 		if (bits == TGSIZ_WORD)
 		    {
-		    vrpairreal_v66z(r);
+		    vrpairreal(r);
 		    code8(P_TRN+POF_ISSKIP+POS_SKPE, r, 1);
 		    code8(P_TLO, VR2(r), 0400000L);
 		    }
@@ -4109,7 +4109,7 @@ gcastr(int cop, struct vreg * r, struct type * tfrom, struct type * tto, struct 
 		*/
 		if (bits < TGSIZ_WORD)
 		    {
-		    gscalarwidth_v64t(r, bits, tisunsign(tto));
+		    gscalarwidth(r, bits, tisunsign(tto));
 		    }
 		}
 	    else if (tisdimode(tto) && tisdimode(tfrom))
@@ -4121,7 +4121,7 @@ gcastr(int cop, struct vreg * r, struct type * tfrom, struct type * tto, struct 
 		/* Match assignment conversion for explicit narrow casts. */
 		if (!r)
 		    return (VREG *)-1;
-		gscalarwidth_v64t(r, bits, tisunsign(tto));
+		gscalarwidth(r, bits, tisunsign(tto));
 		}
 	    else if (!r)				/* Just checking? */
 		return gintwiden(r, tfrom, tto, ln);
@@ -4131,7 +4131,7 @@ gcastr(int cop, struct vreg * r, struct type * tfrom, struct type * tto, struct 
 #endif
 		r = gintwiden(r, tfrom, tto, ln); /*Widen integer if needed */
 	    if (tisnarrowpair(tto))
-	        return gfieldnormalize_v61i(r, tto);
+	        return gfieldnormalize(r, tto);
 	    break;
 
         case CAST_PT_IT:
@@ -4243,7 +4243,7 @@ gintwiden(VREG *r, TYPE *tfrom, TYPE *tto, NODE *n)
 		code8(P_ASH, r, -(TGSIZ_WORD - fbits));
 		return r;
 	    }
-            gscalarwidth_v64t(r, fbits, 0);
+            gscalarwidth(r, fbits, 0);
 	    }
 	}
     return r;
@@ -4298,9 +4298,9 @@ guintwiden(VREG *r, int fbitsize, NODE *n)
 /* A postfix scalar update retains the old value in a separate VREG.
 ** Called at the same allocation boundary as the original copies. */
 static VREG *
-postcopy_v67c(VREG *r, TYPE *t)
+postcopy(VREG *r, TYPE *t)
 {
-    VREG *old = vrtyped_v66z(0, t);
+    VREG *old = vrtyped(0, t);
     codek0(P_MOVE, old, r);
     return old;
 }
@@ -4334,7 +4334,7 @@ gincdec(NODE *n, int inc, int pre)
         r = getmem(ra, n->Ntype, 1, 1);
         r2 = NULL;
         if (!pre) {
-            r2 = postcopy_v67c(r, n->Ntype);
+            r2 = postcopy(r, n->Ntype);
         }
         code1(inc > 0 ? P_MOVE : P_XOR, r, 1);
         stomem(r, ra, 1, 0);
@@ -4346,7 +4346,7 @@ gincdec(NODE *n, int inc, int pre)
         return r;
         }
 
-    if (n->Ntype->Tspec == TS_PTR && vla_array_v64y(n->Ntype->Tsubt)) {
+    if (n->Ntype->Tspec == TS_PTR && vla_array(n->Ntype->Tsubt)) {
         VREG *stride;
         int reg = Register_Id(n), byte = 0;
 
@@ -4354,7 +4354,7 @@ gincdec(NODE *n, int inc, int pre)
         ** the store. A register lvalue is copied before arithmetic. */
         ra = NULL;
         if (reg) {
-            r = vrtyped_v66z(0, n->Ntype);
+            r = vrtyped(0, n->Ntype);
             code00(P_MOVE,r->Vrloc,n->Nid->Sreg);
         } else {
             byte = bptrref(n);
@@ -4363,9 +4363,9 @@ gincdec(NODE *n, int inc, int pre)
         }
         r2 = NULL;
         if (!pre) {
-            r2 = postcopy_v67c(r, n->Ntype);
+            r2 = postcopy(r, n->Ntype);
         }
-        stride = genexpr(vlastride_v11(n->Ntype));
+        stride = genexpr(vlastride(n->Ntype));
         r = gptrop(inc > 0 ? Q_PLUS : Q_MINUS,r,stride,n->Ntype,inttype);
         r->Vrtype = n->Ntype;
         if (reg)
@@ -4403,7 +4403,7 @@ gincdec(NODE *n, int inc, int pre)
         if (ts == TS_PTR && tisbytepointer(n->Ntype)) {
             r = NULL;
             if (!pre) {
-                r = vrtyped_v66z(0, n->Ntype);
+                r = vrtyped(0, n->Ntype);
                 code00(P_MOVE, r->Vrloc, sr);
             }
             steps = (int)size;
@@ -4418,7 +4418,7 @@ gincdec(NODE *n, int inc, int pre)
                 (steps == 1 || (tgcpu <= TGCPU_KI && steps <= 3))) {
                 while (steps-- > 0) code00(P_IBP, 0, sr);
             } else if (bpw && trail <= 5) {
-                asmcode_v63b(ASM_BYTEPTR_MINUS_V66V, 3,
+                asmcode(ASM_BYTEPTR_MINUS, 3,
                     (INT)sr, (INT)steps, (INT)bpw);
             } else {
                 /* Reserved count/result AC cannot alias the pointer. */
@@ -4429,10 +4429,10 @@ gincdec(NODE *n, int inc, int pre)
                 flushcode();
             }
             if (pre) {
-                r = vrtyped_v66z(0, n->Ntype);
+                r = vrtyped(0, n->Ntype);
             }
         } else {
-            r = vrtyped_v66z(0, n->Ntype);
+            r = vrtyped(0, n->Ntype);
             if (!pre) code00(P_MOVE, r->Vrloc, sr);
             if (tisbool(n->Ntype))
                 codr1(inc > 0 ? P_MOVE : P_XOR, sr, 1);
@@ -4481,12 +4481,12 @@ gincdec(NODE *n, int inc, int pre)
 		codek0(P_MOVE, VR2(r2), VR2(r));
 		}
 
-	    vrpairreal_v66z(r);
+	    vrpairreal(r);
 	    lab = dimodeinclab++;
-	    asmcode_v63b(inc > 0 ? ASM_INC_V63B : ASM_DEC_V63B, 3,
+	    asmcode(inc > 0 ? ASM_INC : ASM_DEC, 3,
 	        (INT)(vrreal(VR2(r))), (INT)lab, (INT)(vrreal(r)));
 	    if (tisbitf(n->Ntype)) {
-	        r = gfieldnormalize_v61i(r, n->Ntype);
+	        r = gfieldnormalize(r, n->Ntype);
 	        (void) gpackedstoreat(r, n, ra);
 	        (void) vrtoreal(ra);
 	        vrfree(ra);
@@ -4507,7 +4507,7 @@ gincdec(NODE *n, int inc, int pre)
         ** arithmetic and postfix handling. Preserve the original pointer
         ** or packed base when evaluating a side-effecting lvalue once. */
         if (maybitptrderef(n) ||
-            packed_lvalue_v66y(n)) {
+            packed_lvalue(n)) {
             int dynamic = maybitptrderef(n);
             int saved = sideffp(n), pdepth = 0;
             TYPE *optype;
@@ -4533,7 +4533,7 @@ gincdec(NODE *n, int inc, int pre)
             } else
                 r = gpackedload(n);
             if (!pre) {
-                r2 = postcopy_v67c(r, n->Ntype);
+                r2 = postcopy(r, n->Ntype);
             }
             code1(inc > 0 ? P_ADD : P_SUB, r, 1);
             optype = tbitsize(n->Ntype) < TGSIZ_WORD ? inttype : n->Ntype;
@@ -4577,9 +4577,9 @@ gincdec(NODE *n, int inc, int pre)
             old = NULL;
             if (!pre)
                 {
-                old = postcopy_v67c(r, n->Ntype);
+                old = postcopy(r, n->Ntype);
                 }
-            cnt = vrtyped_v66z(0, inttype);
+            cnt = vrtyped(0, inttype);
             code1(P_MOVE, cnt, 1);
             r = gmaybitadjust(r, cnt, n->Ntype, inc < 0);
             stomem(r, ra, 1, 0);
@@ -4596,7 +4596,7 @@ gincdec(NODE *n, int inc, int pre)
 	switch (n->Ntype->Tspec)
 	    {
 	    case TS_FLOAT:
-		r = vrtyped_v66z(0, n->Ntype);	/* Set C type of object in reg */
+		r = vrtyped(0, n->Ntype);	/* Set C type of object in reg */
 		code9(P_MOVE, r, (inc > 0 ? 1.0 : -1.0), 0);
 		code4(P_FADR+POF_BOTH, r, gaddress(n));
 		if (!pre)
@@ -4605,7 +4605,7 @@ gincdec(NODE *n, int inc, int pre)
 
 	    case TS_DOUBLE:
 	    case TS_LNGDBL:
-		r = vrtyped_v66z(1, n->Ntype);	/* Set C type of object in reg */
+		r = vrtyped(1, n->Ntype);	/* Set C type of object in reg */
 		if ((savaddr = sideffp(n)) != 0) /* See if lvalue has side effects */
 		    {
 		    ra = gaddress(n);		/* Yes, make address first */
@@ -4633,7 +4633,7 @@ gincdec(NODE *n, int inc, int pre)
 			size = -size;
 		    if ((savaddr = sideffp(n)) != 0) /* See addr has side effs */
 			ra = gaddress(n);		/* Ugh, find & save it */
-		    r = vrtyped_v66z(0, n->Ntype);		/* Set C type of obj in reg */
+		    r = vrtyped(0, n->Ntype);		/* Set C type of obj in reg */
 
 		/* If doing post-increment, save orig pointer value */
 		    if (!pre)
@@ -4767,7 +4767,7 @@ gincdec(NODE *n, int inc, int pre)
 ** we simply flush out all peephole code before and after generating the
 ** fetch from (or store into) a volatile object!  Crude, but should work.
 */
-static void gpackedscalar_v63e(int, VREG *, VREG *, int, int, int, int);
+static void gpackedscalar(int, VREG *, VREG *, int, int, int, int);
 
 /* Finalize representation-dependent scalar accesses in KOPT.
 ** Only a disposable pointer AC and the scalar value are live across
@@ -4775,22 +4775,22 @@ static void gpackedscalar_v63e(int, VREG *, VREG *, int, int, int, int);
 ** that must evaluate a side-effecting lvalue exactly once.
 */
 static VREG *
-maybit_access_v64m(int op, VREG *r, VREG *p, NODE *n)
+maybit_access(int op, VREG *r, VREG *p, NODE *n)
 {
-    if (op == PACKED_LOAD_V63E) {
-        r = vrtyped_v66z(0, uinttype);
+    if (op == PACKED_LOAD) {
+        r = vrtyped(0, uinttype);
     }
-    gpackedscalar_v63e(op, r, p, tbitsize(n->Ntype),
-        PACKED_MAYBIT_V64M, 0, tisbyte(n->Ntype) != 0);
+    gpackedscalar(op, r, p, tbitsize(n->Ntype),
+        PACKED_MAYBIT, 0, tisbyte(n->Ntype) != 0);
     vrfree(p);
-    if (op == PACKED_LOAD_V63E)
+    if (op == PACKED_LOAD)
         return gcastr(CAST_IT_IT, r, uinttype, n->Ntype, (NODE *)NULL);
     r->Vrtype = n->Ntype;
     return r;
 }
 
 static VREG *
-maybit_saved_v64m(int depth)
+maybit_saved(int depth)
 {
     VREG *p = vrget();
 
@@ -4801,25 +4801,25 @@ maybit_saved_v64m(int depth)
 static VREG *
 gmaybitload(NODE *n)
 {
-    return maybit_access_v64m(PACKED_LOAD_V63E, NULL, genexpr(n->Nleft), n);
+    return maybit_access(PACKED_LOAD, NULL, genexpr(n->Nleft), n);
 }
 
 static VREG *
 gmaybitloaddepth(NODE *n, int depth)
 {
-    return maybit_access_v64m(PACKED_LOAD_V63E, NULL, maybit_saved_v64m(depth), n);
+    return maybit_access(PACKED_LOAD, NULL, maybit_saved(depth), n);
 }
 
 static VREG *
 gmaybitstore(VREG *reg, NODE *n)
 {
-    return maybit_access_v64m(PACKED_STORE_V63E, reg, genexpr(n->Nleft), n);
+    return maybit_access(PACKED_STORE, reg, genexpr(n->Nleft), n);
 }
 
 static VREG *
 gmaybitstoredepth(VREG *reg, NODE *n, int depth)
 {
-    return maybit_access_v64m(PACKED_STORE_V63E, reg, maybit_saved_v64m(depth), n);
+    return maybit_access(PACKED_STORE, reg, maybit_saved(depth), n);
 }
 
 /* GPACKEDLOAD - Load a scalar packed member that crosses a word.
@@ -4830,13 +4830,13 @@ gmaybitstoredepth(VREG *reg, NODE *n, int depth)
 */
 /* Final packed scalar expansion uses only allocated ACs. The value
 ** and pointer are pinned before obtaining the optional store scratch. */
-static void packed_record_v63d(const INT *);
+static void packed_record(const INT *);
 
 static void
-gpackedscalar_v63e(int op, VREG *val, VREG *ptr, int bits,
+gpackedscalar(int op, VREG *val, VREG *ptr, int bits,
     int mode, int phase, int words)
 {
-    INT w[PACKED_RECORD_WORDS_V63D];
+    INT w[PACKED_RECORD_WORDS];
     VREG *tmp = NULL;
     int vf, pf;
 
@@ -4845,8 +4845,8 @@ gpackedscalar_v63e(int op, VREG *val, VREG *ptr, int bits,
     pf = ptr->Vrflags;
     val->Vrflags |= VRF_LOCK;
     ptr->Vrflags |= VRF_LOCK;
-    if (op == PACKED_STORE_V63E && mode >= PACKED_BYTE_V63E
-      && mode != PACKED_MAYBIT_V64M)
+    if (op == PACKED_STORE && mode >= PACKED_BYTE
+      && mode != PACKED_MAYBIT)
         tmp = vrget();
     w[0] = op;
     w[1] = vrreal(val);
@@ -4856,7 +4856,7 @@ gpackedscalar_v63e(int op, VREG *val, VREG *ptr, int bits,
     w[5] = mode;
     w[6] = phase;
     w[7] = words;
-    packed_record_v63d(w);
+    packed_record(w);
     if (tmp) vrfree(tmp);
     val->Vrflags = vf;
     ptr->Vrflags = pf;
@@ -4865,39 +4865,39 @@ gpackedscalar_v63e(int op, VREG *val, VREG *ptr, int bits,
 /* Source addresses are disposable copies if a compound assignment
 ** retains the original address. */
 static VREG *
-gpackedaddr_v63e(NODE *n, VREG *saved)
+gpackedaddr(NODE *n, VREG *saved)
 {
     VREG *p;
     if (!saved) return gaddress(n);
-    p = vrtyped_v66z(0, saved->Vrtype);
+    p = vrtyped(0, saved->Vrtype);
     codek0(P_MOVE, p, saved);
     return p;
 }
 
 static int
-gpackedmode_v63e(NODE *n, int bits, int store, int *phase)
+gpackedmode(NODE *n, int bits, int store, int *phase)
 {
     *phase = 0;
     if (bitptrderef(n) || bitptrmember(n) || crossbit(n->Nxoff)
       || (bits > TGSIZ_WORD && packedbit(n->Nxoff))) {
         if (crossbit(n->Nxoff) && !bitptrmember(n) && !bitptrderef(n)) {
             *phase = crossbitoff(n->Nxoff) % TGSIZ_WORD;
-            return PACKED_FIELD_V63E;
+            return PACKED_FIELD;
         }
-        return PACKED_BIT_V63E;
+        return PACKED_BIT;
     }
     if (packedbit(n->Nxoff) || packedbitscalar(n->Nxoff)) {
         *phase = packedmembit(n->Nxoff) % TGSIZ_CHAR;
         return store && packedbitscalar(n->Nxoff)
-            ? PACKED_PAD_V63E : PACKED_BYTE_V63E;
+            ? PACKED_PAD : PACKED_BYTE;
     }
-    return store ? PACKED_PAD_V63E : PACKED_BYTE_V63E;
+    return store ? PACKED_PAD : PACKED_BYTE;
 }
 
 /* A wide field has a canonical arithmetic pair, with a possibly
 ** narrower high limb. The low 35 payload bits are already normalized. */
 static VREG *
-gfieldnormalize_v61i(VREG *r, TYPE *t)
+gfieldnormalize(VREG *r, TYPE *t)
 {
     int shift = TGSIZ_LONGLONG - tbitsize(t);
     if (!r) return (VREG *)-1;
@@ -4927,14 +4927,14 @@ gpackedloadat(NODE *n, VREG *savedbase)
     int bits = tbitsize(n->Ntype);
     int phase, mode;
 
-    mode = gpackedmode_v63e(n, bits, 0, &phase);
-    p = gpackedaddr_v63e(n, savedbase);
+    mode = gpackedmode(n, bits, 0, &phase);
+    p = gpackedaddr(n, savedbase);
     r = bits > TGSIZ_WORD ? vrdget() : vrget();
     r->Vrtype = uinttype;
-    gpackedscalar_v63e(PACKED_LOAD_V63E, r, p, bits, mode, phase, 0);
+    gpackedscalar(PACKED_LOAD, r, p, bits, mode, phase, 0);
     vrfree(p);
     if (bits > TGSIZ_WORD)
-        return gfieldnormalize_v61i(r, n->Ntype);
+        return gfieldnormalize(r, n->Ntype);
     return gcastr(CAST_IT_IT, r, uinttype, n->Ntype, (NODE *)NULL);
 }
 
@@ -4951,9 +4951,9 @@ gpackedstoreat(VREG *reg, NODE *n, VREG *savedbase)
     int bits = tbitsize(n->Ntype);
     int phase, mode;
 
-    mode = gpackedmode_v63e(n, bits, 1, &phase);
-    p = gpackedaddr_v63e(n, savedbase);
-    gpackedscalar_v63e(PACKED_STORE_V63E, reg, p, bits, mode, phase, 0);
+    mode = gpackedmode(n, bits, 1, &phase);
+    p = gpackedaddr(n, savedbase);
+    gpackedscalar(PACKED_STORE, reg, p, bits, mode, phase, 0);
     vrfree(p);
     return reg;
 }
@@ -5006,17 +5006,17 @@ gpackedregscalar(NODE *n, VREG *agg)
     }
     r = bits > TGSIZ_WORD ? vrdget() : vrget();
     r->Vrtype = uinttype;
-    gpackedscalar_v63e(PACKED_EXTRACT_V63E, r, agg, bits,
-        PACKED_BIT_V63E, (int)bitoff, words);
+    gpackedscalar(PACKED_EXTRACT, r, agg, bits,
+        PACKED_BIT, (int)bitoff, words);
     vrfree(agg);
     if (bits > TGSIZ_WORD)
-        return gfieldnormalize_v61i(r, n->Ntype);
+        return gfieldnormalize(r, n->Ntype);
     return gcastr(CAST_IT_IT, r, uinttype, n->Ntype, (NODE *)NULL);
 }
 
 /* Obtain the containing native byte pointer and its bit phase. */
 static VREG *
-gpackedphase_v63e(NODE *n, int *phase)
+gpackedphase(NODE *n, int *phase)
 {
     VREG *p, *q;
     INT bit, byte;
@@ -5042,10 +5042,10 @@ gpackedbitvalue(NODE *n, TYPE *t)
         error("bit-offset GNU packed aggregate value larger than two words is not yet supported");
         return gaddress(n);
     }
-    p = gpackedphase_v63e(n, &phase);
+    p = gpackedphase(n, &phase);
     r = siz == 2 ? vrdget() : vrget();
-    gpackedscalar_v63e(PACKED_LOAD_V63E, r, p,
-        t->Tbytes * TGSIZ_CHAR, PACKED_RAW_V63E, phase, 0);
+    gpackedscalar(PACKED_LOAD, r, p,
+        t->Tbytes * TGSIZ_CHAR, PACKED_RAW, phase, 0);
     vrfree(p);
     r->Vrtype = t;
     if (siz == 2) VR2(r)->Vrtype = t;
@@ -5063,9 +5063,9 @@ gpackedbitstorereg(NODE *dst, VREG *src, TYPE *t)
         vrfree(src);
         return gaddress(dst);
     }
-    p = gpackedphase_v63e(dst, &phase);
-    gpackedscalar_v63e(PACKED_STORE_V63E, src, p,
-        t->Tbytes * TGSIZ_CHAR, PACKED_RAW_V63E, phase, 0);
+    p = gpackedphase(dst, &phase);
+    gpackedscalar(PACKED_STORE, src, p,
+        t->Tbytes * TGSIZ_CHAR, PACKED_RAW, phase, 0);
     vrfree(p);
     src->Vrtype = t;
     if (siz == 2) VR2(src)->Vrtype = t;
@@ -5073,12 +5073,12 @@ gpackedbitstorereg(NODE *dst, VREG *src, TYPE *t)
 }
 
 /* Pass a fully allocated bit-stream operation to the final emitter. */
-static void packed_record_v63d(const INT *);
+static void packed_record(const INT *);
 
 static void
-gpackedbitstream_v63d(VREG *dp, VREG *sp, INT bits, int ds, int ss)
+gpackedbitstream(VREG *dp, VREG *sp, INT bits, int ds, int ss)
 {
-    INT w[PACKED_RECORD_WORDS_V63D];
+    INT w[PACKED_RECORD_WORDS];
     VREG *sv, *dv;
 
     if (!bits) return;
@@ -5086,7 +5086,7 @@ gpackedbitstream_v63d(VREG *dp, VREG *sp, INT bits, int ds, int ss)
     sv = vrget();
     sv->Vrflags |= VRF_LOCK;
     dv = vrget();
-    w[0] = PACKED_BITCOPY_V63D;
+    w[0] = PACKED_BITCOPY;
     w[1] = vrreal(dp);
     w[2] = vrreal(sp);
     w[3] = vrreal(sv);
@@ -5094,7 +5094,7 @@ gpackedbitstream_v63d(VREG *dp, VREG *sp, INT bits, int ds, int ss)
     w[5] = vrreal(dv);
     w[6] = ds;
     w[7] = ss;
-    packed_record_v63d(w);
+    packed_record(w);
     vrfree(dv);
     vrfree(sv);
 }
@@ -5164,7 +5164,7 @@ gpackedbitcopy(NODE *dst, NODE *src, TYPE *t, int discard)
     }
     dpflags = dp->Vrflags;
     dp->Vrflags |= VRF_LOCK;
-    gpackedbitstream_v63d(dp, sp, bits,
+    gpackedbitstream(dp, sp, bits,
         (int)(dbit % TGSIZ_CHAR), (int)(sbit % TGSIZ_CHAR));
     sp->Vrflags = spflags;
     vrfree(sp);
@@ -5196,26 +5196,26 @@ gpackedvalue(NODE *src, TYPE *t)
 
 /* Final expansion uses only allocated ACs and a bounded byte count. */
 static void
-packed_record_v63d(const INT *w)
+packed_record(const INT *w)
 {
-    extern void codefixed_v63d(void);
+    extern void codefixed(void);
 #if KCC_PHASE_GEN
-    extern void kpcode_packed_v63d(const INT *);
+    extern void kpcode_packed(const INT *);
 #endif
 
-    codefixed_v63d();
+    codefixed();
 #if KCC_PHASE_GEN
-    kpcode_packed_v63d(w);
+    kpcode_packed(w);
 #else
-    if (packed_emit_v63d(w) != 0)
+    if (packed_emit(w) != 0)
         efatal("Cannot emit packed operation");
 #endif
 }
 
 static void
-packed_code_v63d(int kind, int dst, int src, int tmp, int bytes, int pad)
+packed_code(int kind, int dst, int src, int tmp, int bytes, int pad)
 {
-    INT w[PACKED_RECORD_WORDS_V63D];
+    INT w[PACKED_RECORD_WORDS];
 
     w[0] = kind;
     w[1] = dst;
@@ -5224,11 +5224,11 @@ packed_code_v63d(int kind, int dst, int src, int tmp, int bytes, int pad)
     w[4] = bytes;
     w[5] = pad;
     w[6] = w[7] = 0;
-    packed_record_v63d(w);
+    packed_record(w);
 }
 
 static void
-gpackedbytes_v63d(VREG *dp, VREG *sp, int bytes, int pad)
+gpackedbytes(VREG *dp, VREG *sp, int bytes, int pad)
 {
     VREG *q;
     int dr, sr, tr, df, sf;
@@ -5243,7 +5243,7 @@ gpackedbytes_v63d(VREG *dp, VREG *sp, int bytes, int pad)
     dr = vrreal(dp);
     sr = vrreal(sp);
     tr = vrreal(q);
-    packed_code_v63d(PACKED_COPY_V63D, dr, sr, tr, bytes, pad);
+    packed_code(PACKED_COPY, dr, sr, tr, bytes, pad);
     vrfree(q);
     dp->Vrflags = df;
     sp->Vrflags = sf;
@@ -5253,20 +5253,20 @@ gpackedbytes_v63d(VREG *dp, VREG *sp, int bytes, int pad)
 ** ABI destinations are word addresses. Copy only real bytes and
 ** zero the padding in the ABI-owned storage. */
 static void
-gpackedabi_v63d(VREG *dst, VREG *src, TYPE *t)
+gpackedabi(VREG *dst, VREG *src, TYPE *t)
 {
     int pad = (int)(sizetype(t) * 4 - t->Tbytes);
 
     (void)vrstoreal(dst, src);
     pitopc(dst, TGSIZ_CHAR, 0, 1);
-    gpackedbytes_v63d(dst, src, t->Tbytes, pad);
+    gpackedbytes(dst, src, t->Tbytes, pad);
     vrfree(src);
     vrfree(dst);
 }
 
 /* Three/four-word register result or a hidden ABI word address. */
 void
-gpackedreturn_v63d(VREG *src, TYPE *t)
+gpackedreturn(VREG *src, TYPE *t)
 {
     VREG *dst;
 
@@ -5275,13 +5275,13 @@ gpackedreturn_v63d(VREG *src, TYPE *t)
         flushcode();
         vrfree(src);
         /* AC5 is call-volatile; AC16 is output scratch. */
-        packed_code_v63d(PACKED_RETURN_V63D, 1, R_SCRREG, 5,
+        packed_code(PACKED_RETURN, 1, R_SCRREG, 5,
             t->Tbytes, 0);
     } else {
         dst = vrget();
         code13(P_MOVE, dst, -1 - stackoffset);
         code4(P_MOVE, dst, dst);
-        gpackedabi_v63d(dst, src, t);
+        gpackedabi(dst, src, t);
     }
 }
 
@@ -5322,7 +5322,7 @@ gpackedcopy(NODE *dst, NODE *src, TYPE *t, int discard)
         flushcode();
         sp->Vrflags |= VRF_LOCK;
         dp->Vrflags |= VRF_LOCK;
-        gpackedbytes_v63d(dp, sp, bytes, 0);
+        gpackedbytes(dp, sp, bytes, 0);
         vrfree(sp);
         vrfree(dp);
         sa->Vrflags = sflags;
@@ -5355,7 +5355,7 @@ gpackedcopy(NODE *dst, NODE *src, TYPE *t, int discard)
         dpflags = dp->Vrflags;
         sp->Vrflags |= VRF_LOCK;
         dp->Vrflags |= VRF_LOCK;
-        gpackedbytes_v63d(dp, sp, bytes, 0);
+        gpackedbytes(dp, sp, bytes, 0);
         sp->Vrflags = spflags;
         vrfree(sp);
         dp->Vrflags = dpflags;
@@ -5377,7 +5377,7 @@ gpackedcopy(NODE *dst, NODE *src, TYPE *t, int discard)
         dpflags = dp->Vrflags;
         sp->Vrflags |= VRF_LOCK;
         dp->Vrflags |= VRF_LOCK;
-        gpackedbytes_v63d(dp, sp, bytes, 0);
+        gpackedbytes(dp, sp, bytes, 0);
         sp->Vrflags = spflags;
         dp->Vrflags = dpflags;
         vrfree(sp);
@@ -5458,11 +5458,11 @@ gprimary(NODE *n)
             r->Vrtype = n->Ntype;
             VR2(r)->Vrtype = n->Ntype;
         } else {
-            r = vrtyped_v66z(0, n->Ntype);
+            r = vrtyped(0, n->Ntype);
             code00(P_MOVE, r->Vrloc, n->Nid->Sreg);
         }
         }
-	    else if (n->Nid->Sclass == SC_AUTO && !fnvla_v11
+	    else if (n->Nid->Sclass == SC_AUTO && !fnvla
               && sizetype(n->Ntype) == 2 && !tisbyte(n->Ntype)) {
                 /* A fixed two-word automatic has a directly addressable
                 ** stack slot.  Load it directly instead of first materializing
@@ -5471,9 +5471,9 @@ gprimary(NODE *n)
                 ** the store-forwarding peephole.  Direct stack addressing
                 ** cannot suffer the PDP-6 address/destination overlap that
                 ** getmem() must guard against for register-held addresses. */
-                r = vrtyped_v66z(1, n->Ntype);
+                r = vrtyped(1, n->Ntype);
                 VR2(r)->Vrtype = n->Ntype;
-                code12(P_DMOVE, r, autooff_v11(n->Nid));
+                code12(P_DMOVE, r, autooff(n->Nid));
                 /* DImode memory duplicates the high sign bit in
                 ** bit 35 of the low word.  Internal VREG pairs instead
                 ** carry an unsigned low35.  Normalize after the direct
@@ -5494,7 +5494,7 @@ gprimary(NODE *n)
 	    n->Nsclab = newlabel();
 	    n->Nscnext = litstrings;	/* link on string stack */
 	    litstrings = n;			/* include this one */
-	    r = vrtyped_v66z(0, n->Ntype);		/* Set C type of object in reg */
+	    r = vrtyped(0, n->Ntype);		/* Set C type of object in reg */
 	/* Get byte ptr to str, using given bytesize of type! */
         if (n->Nflag & NF_STRWIDE)
             code3(P_MOVE, r, n->Nsclab);
@@ -5503,18 +5503,18 @@ gprimary(NODE *n)
 	    return r;
 
         case N_RETADDR:
-            r = vrtyped_v66z(0, n->Ntype);
+            r = vrtyped(0, n->Ntype);
             /* PUSHJ saves flags in LH and the return PC in RH. The
             ** argument shim relocates that word before stackoffset is
             ** counted. AC14 anchors the fixed frame after dynamic growth. */
             codemdx(P_HRRZ, vrtoreal(r), (SYMBOL *)NULL,
-                fnvla_v11 ? -fnframesave - maxauto : -stackoffset,
-                frameindex_v11());
+                fnvla ? -fnframesave - maxauto : -stackoffset,
+                frameindex());
             pitopc(r, TGSIZ_CHAR, 0, 1);
             return r;
 
 	case N_ACONST:		/* GNU label address (&&label) */
-	    r = vrtyped_v66z(0, n->Ntype);
+	    r = vrtyped(0, n->Ntype);
 	    /* Match static label initializers and GNU void * arithmetic.
 	    ** A label denotes the first C byte of its instruction word;
 	    ** local indexed JRST uses the right-half word address. */
@@ -5529,7 +5529,7 @@ gprimary(NODE *n)
 		{
 		INT hi, lo;
 
-		r = vrtyped_v66z(1, n->Ntype);
+		r = vrtyped(1, n->Ntype);
 		dimode_iconst_words(n, &hi, &lo);
 		lo = dimode_lo_expand(hi, lo);
 		flushcode();
@@ -5538,7 +5538,7 @@ gprimary(NODE *n)
 		flushcode();
 		return r;
 		}
-	    r = vrtyped_v66z(0, n->Ntype);	/* Set C type of object in reg */
+	    r = vrtyped(0, n->Ntype);	/* Set C type of object in reg */
 	    code1(P_MOVE, r, n->Niconst);
 	    return r;
 
@@ -5546,12 +5546,12 @@ gprimary(NODE *n)
 	    switch (n->Ntype->Tspec)
 		{
 		case TS_FLOAT:
-		    r = vrtyped_v66z(0, n->Ntype);	/* Set C type of object in reg */
+		    r = vrtyped(0, n->Ntype);	/* Set C type of object in reg */
 		    code9words(P_MOVE, r, n->Nfpwords, 0);
 		    break;
 		case TS_DOUBLE:
 		case TS_LNGDBL:
-		    r = vrtyped_v66z(1, n->Ntype);	/* Set C type of object in reg */
+		    r = vrtyped(1, n->Ntype);	/* Set C type of object in reg */
 		    code9words(P_DMOVE, r, n->Nfpwords, 1);
 		    break;
 		}
@@ -5606,7 +5606,7 @@ gprimary(NODE *n)
                 return r;
                 }
 
-            if (tisinteg(n->Ntype) && packed_scalar_offset_v66y(n->Nxoff))
+            if (tisinteg(n->Ntype) && packed_scalar_offset(n->Nxoff))
                 {
                 r = gpackedload(n);
                 if (volat)
@@ -5669,7 +5669,7 @@ gprimary(NODE *n)
     /* Pull component out of structure in 1- or 2-word register */
     r = genexpr(n->Nleft);	/* Get the structure */
     if (tisinteg(n->Ntype)
-      && packed_scalar_offset_v66y(n->Nxoff))
+      && packed_scalar_offset(n->Nxoff))
         return gpackedregscalar(n, r);
     switch (n->Nxoff)		/* See which part of it we want */
 	{
@@ -5689,7 +5689,7 @@ gprimary(NODE *n)
 	** registers as it should be, this usage is probably safe from
 	** the peephole optimizer.
 	*/
-	    q = vrtyped_v66z(0, n->Ntype);	/* Set C type of object in reg */
+	    q = vrtyped(0, n->Ntype);	/* Set C type of object in reg */
 	    (void) vrstoreal(q, r);	/* Make sure both regs are active! */
 	    codebp(P_LDB, vrreal(q), (unsigned)((- (n->Nxoff)) & 07777) << 6,
 		   0, NULL, vrreal(r) + ((unsigned)(-(n->Nxoff)) >> 12));
@@ -5709,20 +5709,20 @@ gprimary(NODE *n)
 ** The returned value is a genuine native nine-bit byte pointer.
 */
 static VREG *
-galloca_v31(NODE *n)
+galloca(NODE *n)
 {
     VREG *bytes, *result;
     int oldflags;
 
-    if (!fnvla_v11 || n->Nright == NULL
+    if (!fnvla || n->Nright == NULL
       || n->Nright->Nop != N_EXPRLIST || n->Nright->Nleft != NULL) {
-        int_error("galloca_v31: missing VLA frame or size argument");
+        int_error("galloca: missing VLA frame or size argument");
         return NULL;
     }
 
     bytes = genexpr(n->Nright->Nright);
     if (bytes == NULL) {
-        int_error("galloca_v31: no size value");
+        int_error("galloca: no size value");
         return NULL;
     }
     oldflags = bytes->Vrflags;
@@ -5788,7 +5788,7 @@ gccabi_argvector(NODE *list, NODE **small, int *nargs)
 ** Aggregates larger than two words are entirely stack-passed.
 ** CUM excludes a hidden result slot in the outgoing stack view. */
 unsigned INT
-gccabi_argmap_v64n(TYPE *t, int cum, int slotbase)
+gccabi_argmap(TYPE *t, int cum, int slotbase)
 {
     unsigned INT map = 0;
     int siz, slot, i, index;
@@ -5810,7 +5810,7 @@ gccabi_argmap_v64n(TYPE *t, int cum, int slotbase)
 
 /* The incoming ABI view is also used for compatibility tail calls. */
 unsigned INT
-gccabi_entrymap_v64p(void)
+gccabi_entrymap(void)
 {
     TYPE *p, *t;
     unsigned INT map = 0;
@@ -5823,7 +5823,7 @@ gccabi_entrymap_v64p(void)
     p = curfn->Stype->Tproto ? curfn->Stype->Tproto : curfn->Shproto;
     while (p && p->Tspec == TS_PARAM && cum < GCCABI_ARG_REGS) {
         t = p->Tsubt;
-        map |= gccabi_argmap_v64n(t, cum, 0);
+        map |= gccabi_argmap(t, cum, 0);
         cum += sizetype(t);
         p = p->Tproto;
     }
@@ -5832,7 +5832,7 @@ gccabi_entrymap_v64p(void)
 
 /* Return the number of inserted/removed register-word shadows. */
 int
-gccabi_restack_v64n(int entry, unsigned INT map, int extent)
+gccabi_restack(int entry, unsigned INT map, int extent)
 {
     unsigned INT m;
     int count = 0;
@@ -5842,7 +5842,7 @@ gccabi_restack_v64n(int entry, unsigned INT map, int extent)
     for (m = map; m; m >>= 9)
         if (m & 0777)
             ++count;
-    asmcode_v63b(entry ? ASM_ABI_ENTRY_V64N : ASM_ABI_CALL_V64N,
+    asmcode(entry ? ASM_ABI_ENTRY : ASM_ABI_CALL,
         2, (INT)map, (INT)extent);
     return count;
 }
@@ -5850,7 +5850,7 @@ gccabi_restack_v64n(int entry, unsigned INT map, int extent)
 /* A fixed prototype uses all actual arguments; a variadic prototype
 ** permits only its named prefix in the argument ACs. */
 static int
-gccabi_named_v66z(TYPE *p, int nargs)
+gccabi_named(TYPE *p, int nargs)
 {
     int n = 0;
     while (p && p->Tspec == TS_PARAM) {
@@ -5871,18 +5871,18 @@ gccabi_load_args(NODE *list, int slotbase, TYPE *proto)
     int nargs = 0, namedargs, cum = 0, i, total;
 
     args = gccabi_argvector(list, small, &nargs);
-    namedargs = gccabi_named_v66z(proto, nargs);
+    namedargs = gccabi_named(proto, nargs);
     total = sizeargs(list);
     if (total > 256)
         efatal("ABI argument block exceeds 256 words");
     for (i = 0; i < nargs && i < namedargs
       && cum + slotbase < GCCABI_ARG_REGS; ++i) {
         t = args[i]->Ntype;
-        map |= gccabi_argmap_v64n(t, cum, slotbase);
+        map |= gccabi_argmap(t, cum, slotbase);
         cum += sizetype(t);
     }
     if (args != small) free(args);
-    return gccabi_restack_v64n(0, map, total);
+    return gccabi_restack(0, map, total);
 }
 
 /* GCCABI_DIRECT_REG_ARGS - Generate simple C arguments without shadows.
@@ -5920,7 +5920,7 @@ gccabi_direct_reg_args(NODE *list, int slotbase, TYPE *proto, int defermem,
     if (stackwords)
         *stackwords = 0;
 
-    namedargs = gccabi_named_v66z(proto, nargs);
+    namedargs = gccabi_named(proto, nargs);
 
     for (i = 0; i < nargs; ++i)
         if (sizetype(args[i]->Ntype) != 1) {
@@ -6040,7 +6040,7 @@ gccabi_direct_reg_args(NODE *list, int slotbase, TYPE *proto, int defermem,
                    && !tisanyvolat(args[i]->Ntype)
                    && args[i]->Nid->Stype->Tspec != TS_ARRAY
                    && args[i]->Nid->Stype->Tspec != TS_FUNCT
-                   && static_storage_v66z(args[i]->Nid->Sclass)) {
+                   && static_storage(args[i]->Nid->Sclass)) {
             vals[k] = NULL;
             ismem[k] = 1;
             memsym[k] = args[i]->Nid;
@@ -6157,7 +6157,7 @@ gcall_memcpy1(NODE *n)
         }
 
     (void) vrstoreal(dst, src);
-    val = vrtyped_v66z(0, chartype);
+    val = vrtyped(0, chartype);
     code0(P_LDB, val, src);
     code0(P_DPB, val, dst);
     vrfree(val);
@@ -6240,10 +6240,10 @@ gccabi_direct_tail_regs(NODE *list)
 static void
 gccabi_tail_regs(void)
 {
-    unsigned INT map = gccabi_entrymap_v64p();
+    unsigned INT map = gccabi_entrymap();
 
     if (map)
-        asmcode_v63b(ASM_ABI_TAIL_V64P, 2, (INT)map, (INT)stackoffset+1);
+        asmcode(ASM_ABI_TAIL, 2, (INT)map, (INT)stackoffset+1);
 }
 
 static
@@ -6274,7 +6274,7 @@ gcall (NODE* n)
       && (n->Nleft->Nid->Sflags & SF_ALLOCA)
       && (n->Nleft->Nid->Sclass == SC_EXTREF
           || n->Nleft->Nid->Sclass == SC_XEXTREF))
-        return galloca_v31(n);
+        return galloca(n);
 
     /* Inline the smallest freestanding memcpy before the generic call path
     ** spills registers and constructs an ABI argument block. */
@@ -6286,7 +6286,7 @@ gcall (NODE* n)
 
     /* Check to see if OK to try for tail recursion */
 
-    if (!optgen || fninstrument_v66f	/* No tail transfer across exit hook */
+    if (!optgen || fninstrument	/* No tail transfer across exit hook */
 	|| stkgoto			/* Function contains a setjmp call? */
 	|| stackrefs)			/* Fn makes addr refs to stack? */
 	n->Nflag &=~ NF_RETEXPR;	/* If any of the above, forget it. */
@@ -6362,9 +6362,9 @@ gcall (NODE* n)
      */
 
 #if HOST_DAIMOS
-    if (!fnvla_v11)			/* VLA frame must be unwound normally */
+    if (!fnvla)			/* VLA frame must be unwound normally */
 #else
-    if (!profbliss && !fnvla_v11)	/* VLA frame must be unwound normally */
+    if (!profbliss && !fnvla)	/* VLA frame must be unwound normally */
 #endif
 	{
 	if ((n->Nflag & NF_RETEXPR) && (directtail || narg == 0))
@@ -6387,7 +6387,7 @@ gcall (NODE* n)
 	        else
 		    gccabi_tail_regs();
             }
-	    gccabi_frame_restore_v66w(_reg_count + (fnindreg != 0), 0);
+	    gccabi_frame_restore(_reg_count + (fnindreg != 0), 0);
 	    code8(P_ADJSP, VR_SP, -stackoffset);
 	    flushcode();
 	    if (fnargregs) {
@@ -6513,7 +6513,7 @@ gcall (NODE* n)
 		}
 
 	    if (siz > GCCABI_RET_REGS)
-		retstructaddr_v1(VR_RETVAL, n->Nretstruct);
+		retstructaddr(VR_RETVAL, n->Nretstruct);
 	    abiregwords = gccabi_load_args(arglist,
 		    siz > GCCABI_RET_REGS ? 1 : 0, n->Nleft->Ntype->Tproto);
 	    if (abiregwords) {
@@ -6524,7 +6524,7 @@ gcall (NODE* n)
 		}
 	    }
 	else if (siz > GCCABI_RET_REGS)
-	    retstructaddr_v1(VR_RETVAL, n->Nretstruct);
+	    retstructaddr(VR_RETVAL, n->Nretstruct);
 	}
     /* The direct ABI path may use transient stack storage while evaluating
     ** register arguments.  Such spill/temporary state belongs to expression
@@ -6588,11 +6588,11 @@ gcall (NODE* n)
       && siz > 2 && siz <= GCCABI_RET_REGS)
 	{
 	INT roff;
-	roff = autooff_v11(n->Nretstruct);
+	roff = autooff(n->Nretstruct);
 	for (narg = 0; narg < siz; ++narg)
 	    codemdx(P_MOVEM, narg + 1, (SYMBOL *)NULL, roff + narg,
-                frameindex_v11());
-	retstructaddr_v1((r = vrretget()), n->Nretstruct);
+                frameindex());
+	retstructaddr((r = vrretget()), n->Nretstruct);
 	}
     else if (siz == 1)
 	r = vrretget ();		/* one return register */
@@ -6603,7 +6603,7 @@ gcall (NODE* n)
     }
     else if (siz > GCCABI_RET_REGS)
 	{
-	retstructaddr_v1((r = vrretget()), n->Nretstruct);
+	retstructaddr((r = vrretget()), n->Nretstruct);
 	}
     else
 	return NULL;			/* Returning void */
@@ -6730,7 +6730,7 @@ gfnarg(NODE *n)
 	    code13(P_MOVE, reg, -(siz-1));	/* Get pointer to the space */
             if (tispacked(n->Ntype)) {
                 VREG *src = genexpr(n);
-                gpackedabi_v63d(reg, src, n->Ntype);
+                gpackedabi(reg, src, n->Ntype);
                 break;
             }
 	    code4s(P_SMOVE, reg, genexpr(n), 0, siz);	/* Copy, release reg */
@@ -6780,7 +6780,7 @@ bitptrmember(NODE *n)
 /* These four markers all describe scalar packed accesses. 074 is
 ** deliberately excluded: it denotes an aggregate, not a scalar. */
 static int
-packed_scalar_offset_v66y(INT off)
+packed_scalar_offset(INT off)
 {
     INT marker;
     if (off >= 0) return 0;
@@ -6790,10 +6790,10 @@ packed_scalar_offset_v66y(INT off)
 }
 
 static int
-packed_lvalue_v66y(NODE *n)
+packed_lvalue(NODE *n)
 {
     return ((n->Nop == Q_MEMBER || n->Nop == Q_DOT) &&
-            packed_scalar_offset_v66y(n->Nxoff)) ||
+            packed_scalar_offset(n->Nxoff)) ||
         packedptrderef(n) || bitptrmember(n);
 }
 
@@ -7132,7 +7132,7 @@ gaddress(NODE *n)
 	    ** still want to generate bitfield "addresses" for internal use
 	    ** so that the code generation can avoid lots of special-casing.
 	    */
-		p = vrtyped_v66z(0, n->Ntype);	/* Set C type of object in reg */
+		p = vrtyped(0, n->Ntype);	/* Set C type of object in reg */
 		(void) vrstoreal(r, p);	/* Ensure both regs active! */
 		codebp(P_MOVE, vrreal(p),	/* Construct local byte pointer */
 			    (unsigned INT)(offset&07777) << 6,
@@ -7167,7 +7167,7 @@ gaddress(NODE *n)
 	** node's.  This ensures we do the right thing when the ident
 	** is that of a function or array.
 	*/
-	    r = vrtyped_v66z(0, n->Ntype);		/* Set C type of object in reg */
+	    r = vrtyped(0, n->Ntype);		/* Set C type of object in reg */
 	    s = n->Nid;
             if (s->Stype->Tspec == TS_VOID) {
                 /* External void has no storage width. Its address denotes
@@ -7200,20 +7200,20 @@ gaddress(NODE *n)
 
 		case SC_AUTO:		/* Local variables */
                     {
-                    SYMBOL *vb = vlabase_v11(s);
+                    SYMBOL *vb = vlabase(s);
                     if (vb != NULL)
                         {
                         codemdx(P_MOVE, vrtoreal(r), (SYMBOL *)NULL,
-                                autooff_v11(vb), frameindex_v11());
+                                autooff(vb), frameindex());
                         if (tisbytearray(s->Stype))
                             pitopc(r, elembsize(s->Stype), 0, 1);
                         return r;
                         }
-                    if (fnvla_v11)
+                    if (fnvla)
                         codemdx(P_MOVEI, vrtoreal(r), (SYMBOL *)NULL,
-                                autooff_v11(s), R_MAXREG);
+                                autooff(s), R_MAXREG);
                     else
-                        code13(P_MOVE, r, autooff_v11(s));
+                        code13(P_MOVE, r, autooff(s));
                     }
 		    break;
 
@@ -7223,11 +7223,11 @@ gaddress(NODE *n)
 		    return r;
 
 		case SC_ARG:
-                    if (fnvla_v11)
+                    if (fnvla)
                         codemdx(P_MOVEI, vrtoreal(r), (SYMBOL *)NULL,
-                                argoff_v11(s), R_MAXREG);
+                                argoff(s), R_MAXREG);
                     else
-                        code13(P_MOVE, r, argoff_v11(s));
+                        code13(P_MOVE, r, argoff(s));
 		    break;
 
 		case SC_ENUM:
@@ -7278,7 +7278,7 @@ getmem(VREG *reg, TYPE *t, int byte, int keep)
     switch (sizetype(t))
 	{
 	case 1:
-	    q = vrtyped_v66z(0, t);		/* Set C type of object in reg */
+	    q = vrtyped(0, t);		/* Set C type of object in reg */
 	    if (byte)
 		(keep ? codek0(P_LDB, q, reg) : code0(P_LDB, q, reg));
 	    else
@@ -7286,7 +7286,7 @@ getmem(VREG *reg, TYPE *t, int byte, int keep)
 	    return q;
 
 	case 2:
-	    q = vrtyped_v66z(1, t);		/* Set C type of object in reg */
+	    q = vrtyped(1, t);		/* Set C type of object in reg */
 	    if (tisdimode(t))
 		gdimemload(q, reg, keep);
 	    else {
@@ -7356,7 +7356,7 @@ rgetmem(VREG *reg, TYPE *t, int keep)
 
     if (sizetype(t) == 1)
 	{
-	q = vrtyped_v66z(0, t);		/* Set C type of object in reg */
+	q = vrtyped(0, t);		/* Set C type of object in reg */
 #if 0
 	if (byte)
 	    codek0(P_LDB, q, reg);

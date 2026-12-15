@@ -56,7 +56,7 @@ cbbranchsafe(NODE *n, struct constbind *b, int nb)
             return 0;
         return cbbranchsafe(n->Nleft, b, nb);
     }
-    typ = TOKTYPE_V67C(n->Nop);
+    typ = TOKTYPE(n->Nop);
     switch (typ) {
     case TKTY_UNOP:
     case TKTY_BOOLUN:
@@ -83,74 +83,74 @@ cbbranchsafe(NODE *n, struct constbind *b, int nb)
 ** label query; it can stop at the first label.
 */
 static int
-stmtfacts_v64i(NODE *n, int mark)
+stmtfacts(NODE *n, int mark)
 {
     NODE *p, *last;
     int f=0, l, r;
     if (!n) return 0;
     switch (n->Nop) {
     case Q_CASE: case N_LABEL: case Q_DEFAULT:
-        f=NF_LABEL_V64I;
-        if (mark) stmtfacts_v64i(n->Nleft,mark);
+        f=NF_LABEL;
+        if (mark) stmtfacts(n->Nleft,mark);
         break;
     case N_STATEMENT:
         last=NULL;
         for (p=n; p; p=p->Nright) {
             if (p->Nop!=N_STATEMENT) {
                 int_error("labchk: bad stmt %N",p);
-                return NF_LABEL_V64I;
+                return NF_LABEL;
             }
-            if (stmtfacts_v64i(p->Nleft,mark)&NF_LABEL_V64I) {
-                if (!mark) return NF_LABEL_V64I;
+            if (stmtfacts(p->Nleft,mark)&NF_LABEL) {
+                if (!mark) return NF_LABEL;
                 last=p;
             }
         }
         if (!mark) return 0;
-        f=last ? NF_LABEL_V64I : 0;
+        f=last ? NF_LABEL : 0;
         for (p=n; p; p=p->Nright) {
-            p->Nflag=(p->Nflag&~(NF_LABEL_V64I|NF_END_V64I)) |
-                (last ? NF_LABEL_V64I : 0);
+            p->Nflag=(p->Nflag&~(NF_LABEL|NF_END)) |
+                (last ? NF_LABEL : 0);
             if (p==last) last=NULL;
         }
         return f;
     case Q_IF:
         if (!n->Nright) break;
-        l=stmtfacts_v64i(n->Nright->Nleft,mark);
-        r=stmtfacts_v64i(n->Nright->Nright,mark);
-        f=(l|r)&NF_LABEL_V64I;
+        l=stmtfacts(n->Nright->Nleft,mark);
+        r=stmtfacts(n->Nright->Nright,mark);
+        f=(l|r)&NF_LABEL;
         /* An alternate entry via a label can bypass the condition. */
         if (mark && !f && n->Nleft && n->Nleft->Nop==N_ICONST &&
             !(n->Nleft->Nflag&NF_WIDE))
-            f|=(n->Nleft->Niconst ? l : r)&NF_END_V64I;
+            f|=(n->Nleft->Niconst ? l : r)&NF_END;
         break;
     case Q_DO: case Q_FOR: case Q_SWITCH: case Q_WHILE:
-        f=stmtfacts_v64i(n->Nright,mark)&NF_LABEL_V64I;
+        f=stmtfacts(n->Nright,mark)&NF_LABEL;
         break;
     case Q_RETURN: case Q_GOTO: case Q_BREAK: case Q_CONTINUE:
-        f=NF_END_V64I;
+        f=NF_END;
         break;
     case N_FNCALL:
-        if (optgen && (n->Nflag & NF_NORETURN_V65V))
-            f=NF_END_V64I;
+        if (optgen && (n->Nflag & NF_NORETURN))
+            f=NF_END;
         break;
     default:
         return 0;
     }
-    if (mark) n->Nflag=(n->Nflag&~(NF_LABEL_V64I|NF_END_V64I))|f;
+    if (mark) n->Nflag=(n->Nflag&~(NF_LABEL|NF_END))|f;
     return f;
 }
 
 static int
 labchk(NODE *n)
 {
-    return stmtfacts_v64i(n,0)&NF_LABEL_V64I;
+    return stmtfacts(n,0)&NF_LABEL;
 }
 
 void
-stmt_annotate_v64i(NODE *root)
+stmt_annotate(NODE *root)
 {
     if (root && root->Nop==N_FUNCTION)
-        stmtfacts_v64i(root->Nright,1);
+        stmtfacts(root->Nright,1);
 }
 
 static int

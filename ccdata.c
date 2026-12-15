@@ -11,14 +11,14 @@
 /* Define various externals here */
 #define EXT		/* Define various externals.  Note that this */
 #include "cc.h"		/* also includes ccparm.h for our size parameters! */
-#if KCC_NATIVE_GEN_V67C
+#if KCC_NATIVE_GEN
 #undef EXT
 #define EXT extern
 #endif
 #include "cclex.h"	/* More externals */
 
 /* Code-generator state with a single explicit storage owner. */
-#if !KCC_PARSE_WORKER_V67F
+#if !KCC_PARSE_WORKER
 char fnargregs;
 #endif
 
@@ -29,13 +29,13 @@ char fnargregs;
 **	should match the file version number.  This may have to be patched in
 **	after compilation.
 */
-#if !KCC_PHASE_PARSE && !KCC_NATIVE_GEN_V67C
+#if !KCC_PHASE_PARSE && !KCC_NATIVE_GEN
 int cvercode = 2;		/* Current C code version (for $$CVER) */
 int cverlib = 3;		/* Current C library version (for $$CVER) */
 int cverdist = 6;		/* Major KCC distrib version (info only) */
 int cverkcc = 620;		/* KCC.EXE file version (rev #) (info only) */
 #endif
-#if !KCC_NATIVE_GEN_V67C && !KCC_PARSE_WORKER_V67F
+#if !KCC_NATIVE_GEN && !KCC_PARSE_WORKER
 int stksz   = 010000;		/* Runtime Stack, default 4 K (8 pages) */
 #endif
 
@@ -44,18 +44,18 @@ int stksz   = 010000;		/* Runtime Stack, default 4 K (8 pages) */
 */
 
 int clevel = SWI_CLEV;		/* Default C implementation level */
-#if !KCC_NATIVE_GEN_V67C
+#if !KCC_NATIVE_GEN
 int cstdmode = CSTD_LEGACY;	/* Legacy behavior unless explicit cXX/gnuXX */
 int clevkcc = 1;		/* Always default to ask for KCC extensions */
 int clevnocpp = 0;              /* FW 2A(45) default permit "//" comments */
 #endif
 int asmdialect = ASM_GAS;	/* Default assembler output dialect */
 
-#if !KCC_PHASE_PARSE && !KCC_NATIVE_GEN_V67C
+#if !KCC_PHASE_PARSE && !KCC_NATIVE_GEN
 int tgsys = SWI_TGSYS;		/* Target System type (default to source) */
 #endif
 int tgcsize = TGSIZ_CHAR;		/* Target Char size in bits */
-#if !KCC_NATIVE_GEN_V67C
+#if !KCC_NATIVE_GEN
 int tgcpw = TGSIZ_WORD/TGSIZ_CHAR;	/* Target # Chars Per Word */
 int tgcmask = (1<<TGSIZ_CHAR)-1;	/* Target Char Mask */
 #endif
@@ -81,7 +81,7 @@ int nihfpaths = sizeof(ihfpaths)/sizeof(ihfpaths[0]);	/* # of deflt paths */
 int nihfsypaths = sizeof(ihfsypaths)/sizeof(ihfsypaths[0]);
 #endif
 
-#if !KCC_NATIVE_GEN_V67C && !KCC_PARSE_WORKER_V67F
+#if !KCC_NATIVE_GEN && !KCC_PARSE_WORKER
 char *libpath = SWI_LIBPATH;	/* Where to find -l library files */
 #if !KCC_PHASE_PARSE || DEBUG_KCC
 char *asmhfile = SWI_ASMHFILE;	/* User-specified asm hdr file loc */
@@ -102,14 +102,14 @@ struct psect ldpsstack = {       0, 0, 0 };	/* For now */
 #if !KCC_PHASE_CPP && !KCC_PHASE_OPT
 NODE nodes[MAXNODE];		/* Allocate parse tree node table */
 #endif
-#if !KCC_GEN_HELPERS_V65A
+#if !KCC_GEN_HELPERS
 SYMBOL *htable[MAXHSH];		/* Symbol hash table */
 #endif
 #if !KCC_PHASE_CPP
-#if !KCC_GEN_HELPERS_V65A
+#if !KCC_GEN_HELPERS
 TYPE *ttable[THASHSIZE];	/* hash table of types */
 #endif
-#if !KCC_NATIVE_GEN_V67C && !KCC_PARSE_WORKER_V67F
+#if !KCC_NATIVE_GEN && !KCC_PARSE_WORKER
 TYPE *types = NULL;	/* 2/92 non-NULL iff -g=debug */
 #endif
 #endif
@@ -165,7 +165,7 @@ INT tfltab[] = {			/* needs to be a long $$$ */
 	0,0,0		/* Permit lookup of flags (0) for param types */
 };
 
-#if !KCC_NATIVE_GEN_V67C
+#if !KCC_NATIVE_GEN
 char *tsnames[] = {
 #define typespec(ts,str,bsiz,fl) str,
 	alltypemacro		/* Expand list of types from CCSYM.H */
@@ -212,11 +212,11 @@ TYPE *typeptr[TS_MAX];
 #if !KCC_PHASE_CPP && !KCC_PHASE_OPT
 #if KCC_PHASE_PARSE
 /* Only binary precedence is consumed in the cooked parser. */
-unsigned char parsetok_v67f[] = {
+unsigned char parsetok[] = {
 #define tokdef(name,str,type,prec) (type) | (((type)==TKTY_BINOP || (type)==TKTY_BOOLOP) ? ((prec)<<4) : 0),
-#elif KCC_NATIVE_GEN_V67C
+#elif KCC_NATIVE_GEN
 /* The generator needs the operator class, not parser precedence. */
-unsigned char toktypes_v67c[] = {
+unsigned char toktypes[] = {
 #define tokdef(name,str,type,prec) type,
 #else
 TOKEN tok[] = {
@@ -238,7 +238,7 @@ TOKEN tok[] = {
 ** them consecutively, avoiding a word-sized pointer per token and
 ** per-string alignment. The occasional diagnostic can walk the table. */
 #if (KCC_PHASE_PARSE || KCC_PHASE_GEN || KCC_PHASE_OPT) && !DEBUG_KCC
-char nopnames_v63v[] =
+char nopnames[] =
 #define tokdef(n,s,t,p) #n "\0"
 #include "cctoks.h"
 #undef tokdef

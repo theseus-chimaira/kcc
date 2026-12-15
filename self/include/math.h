@@ -1,7 +1,7 @@
-#ifndef PDP10_FREESTANDING_MATH_V1_H
-#define PDP10_FREESTANDING_MATH_V1_H
+#ifndef PDP10_FREESTANDING_MATH_H
+#define PDP10_FREESTANDING_MATH_H
 
-/* Finite PDP-10 D-format subset, in the optional libp10math-v1.a.
+/* Finite PDP-10 D-format subset, in the optional libp10math.a.
  * There are no IEEE infinities, NaNs or subnormal numbers. */
 #include <float.h>
 #define HUGE_VAL DBL_MAX

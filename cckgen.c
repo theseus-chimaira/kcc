@@ -112,8 +112,8 @@ main(int argc, char **argv)
             nodeinit();
             gencode(root);
             {
-                extern void kpcode_scope_end_v64s(void);
-                kpcode_scope_end_v64s();
+                extern void kpcode_scope_end(void);
+                kpcode_scope_end();
             }
             kir_free_graph(root);
             continue;

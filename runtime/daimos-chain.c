@@ -11,23 +11,23 @@
 #include <string.h>
 #include "u.h"
 
-#ifndef KCC_CHAIN_PARSE_V63Y
-#define KCC_CHAIN_PARSE_V63Y 0
+#ifndef KCC_CHAIN_PARSE
+#define KCC_CHAIN_PARSE 0
 #endif
 
-#ifndef KCC_CHAIN_GEN_V67C
-#define KCC_CHAIN_GEN_V67C 0
+#ifndef KCC_CHAIN_GEN
+#define KCC_CHAIN_GEN 0
 #endif
 
 #define KCHAIN_REC_WORDS 18U
-#if KCC_CHAIN_PARSE_V63Y
+#if KCC_CHAIN_PARSE
 /* Standalone parser arguments are relayed through EXEC to the frontend. */
 #define KCHAIN_ARG_MAX    SYS_RUN_ARG_MAX
 #else
 #define KCHAIN_ARG_MAX    8U
 #endif
 #define KCHAIN_BLOCK_WORDS \
-    (SYS_EXEC_V1_FIXED_WORDS + KCHAIN_REC_WORDS + \
+    (SYS_EXEC_FIXED_WORDS + KCHAIN_REC_WORDS + \
      KCHAIN_ARG_MAX * KCHAIN_REC_WORDS)
 
 static int
@@ -50,20 +50,20 @@ int
 daimos_exec_image(char *path, char **argv, unsigned int argc)
 {
         kword_t block[KCHAIN_BLOCK_WORDS];
-        struct sys_exec_v1 *exec;
+        struct sys_exec_args *exec;
         unsigned int used;
         unsigned int i;
 
         if (argc == 0U || argc > KCHAIN_ARG_MAX)
                 return 126;
-        used = SYS_EXEC_V1_FIXED_WORDS;
+        used = SYS_EXEC_FIXED_WORDS;
         if (pack_record(block, &used, path) != 0)
                 return 126;
         for (i = 0U; i < argc; ++i)
                 if (pack_record(block, &used, argv[i]) != 0)
                         return 126;
-        exec = (struct sys_exec_v1 *)block;
-        exec->version_words = SYS_RUN_HEADER(SYS_EXEC_VERSION_2, used);
+        exec = (struct sys_exec_args *)block;
+        exec->version_words = SYS_RUN_HEADER(SYS_EXEC_VERSION, used);
         exec->argc = (kword_t)argc;
         exec->envc = 0UL;
         i = (unsigned int)dsys_exec(exec);
@@ -71,7 +71,7 @@ daimos_exec_image(char *path, char **argv, unsigned int argc)
 }
 
 /* Only the parser launches KGEN. */
-#if !KCC_CHAIN_GEN_V67C
+#if !KCC_CHAIN_GEN
 int
 daimos_exec_kgen(char *input, char *kp1, char *output, int optimize)
 {
@@ -117,7 +117,7 @@ daimos_exec_kgen(char *input, char *kp1, char *output, int optimize)
 #endif
 
 /* KPARSE chains to KGEN; only KGEN needs the KOPT launch helper. */
-#if !KCC_CHAIN_PARSE_V63Y
+#if !KCC_CHAIN_PARSE
 int
 daimos_exec_kopt(char *input, char *output)
 {

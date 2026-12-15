@@ -1,9 +1,9 @@
 /* CCKPOUT.C - KGEN output shim writing the KPCODED stream. */
 
 #include "cckpcode.h"
-#include "ccwideemit-v63a.h"
-#include "ccpackedemit-v63d.h"
-#include "ccswitch-v63p.h"
+#include "ccwideemit.h"
+#include "ccpackedemit.h"
+#include "ccswitch.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -82,8 +82,8 @@ symid_raw(SYMBOL *s)
 /* Only mark symbols used by generated records, not the global trailer.
 ** KOPT releases per-definition symbols, so carry the persistent marks
 ** in that trailer. This is needed when parsed inline bodies are omitted. */
-static int kp_inline_refs_v66m;
-extern int kir_has_inline_v66m(void);
+static int kp_inline_refs;
+extern int kir_has_inline(void);
 
 static unsigned int
 emit_symbol(SYMBOL *s)
@@ -93,7 +93,7 @@ emit_symbol(SYMBOL *s)
 
     if (s == NULL)
         return 0;
-    if (kp_inline_refs_v66m && (s->Sclass == SC_EXTREF ||
+    if (kp_inline_refs && (s->Sclass == SC_EXTREF ||
         s->Sclass == SC_XEXTREF || s->Sclass == SC_EXTDEF))
         s->Sflags |= SF_ASMREF;
     id = symid_raw(s);
@@ -137,7 +137,7 @@ outinit(void)
     INT prefix[1];
     INT cf;
 
-    kp_inline_refs_v66m = kir_has_inline_v66m();
+    kp_inline_refs = kir_has_inline();
     h.target_cpu = (INT)tgcpu;
     h.target_arch = (INT)tgarch;
     h.target_flags = pack_target_flags();
@@ -162,10 +162,10 @@ outinit(void)
 ** The consumer also releases the corresponding symbol objects.
 ** Keep the vector capacity for the next definition. */
 void
-kpcode_scope_end_v64s(void)
+kpcode_scope_end(void)
 {
     nsymmap = 0;
-    write_words(KPCODE_REC_SYMSCOPE_V64S, NULL, 0);
+    write_words(KPCODE_REC_SYMSCOPE, NULL, 0);
 }
 
 void
@@ -175,7 +175,7 @@ outdone(int mainf)
     INT rec[1];
     unsigned int id;
 
-    kp_inline_refs_v66m = 0;
+    kp_inline_refs = 0;
     for (s = symbol != NULL ? symbol->Snext : NULL; s != NULL; s = s->Snext) {
         id = emit_symbol(s);
         rec[0] = (INT)id;
@@ -195,9 +195,9 @@ outdone(int mainf)
 #error KGEN ring exceeds KPCODE flush slot limit
 #endif
 void
-kpcode_flush_v63h(int begin)
+kpcode_flush(int begin)
 {
-    write_words(begin == 2 ? KPCODE_REC_STREAM_BEGIN_V65L :
+    write_words(begin == 2 ? KPCODE_REC_STREAM_BEGIN :
         (begin ? KPCODE_REC_FLUSH_BEGIN : KPCODE_REC_FLUSH_END),
         NULL, 0);
 }
@@ -220,20 +220,20 @@ realcode(PCODE *p)
 }
 
 void
-kpcode_wide_v63a(const INT *w)
+kpcode_wide(const INT *w)
 {
-    write_words(KPCODE_REC_WIDE_V63A, w, WIDE_WORDS_V63A);
+    write_words(KPCODE_REC_WIDE, w, WIDE_WORDS);
 }
 
 void
-kpcode_asm_v63b(const INT *w, unsigned int n)
+kpcode_asm(const INT *w, unsigned int n)
 {
-    write_words(KPCODE_REC_ASM_V63B, w, n);
+    write_words(KPCODE_REC_ASM, w, n);
 }
 
 /* Preserve the entire producer INT just like OUTNUM. */
 void
-kpcode_init_v63c(int kind, int mode, int size, INT value)
+kpcode_init(int kind, int mode, int size, INT value)
 {
     INT rec[3 + KPCODE_INT_CHUNKS];
 
@@ -241,33 +241,33 @@ kpcode_init_v63c(int kind, int mode, int size, INT value)
     rec[1] = mode;
     rec[2] = size;
     kpcode_pack_int(rec + 3, value);
-    write_words(KPCODE_REC_INIT_V63C, rec, 3 + KPCODE_INT_CHUNKS);
+    write_words(KPCODE_REC_INIT, rec, 3 + KPCODE_INT_CHUNKS);
 }
 
 void
-kpcode_initdiff_v63c(SYMBOL *left, SYMBOL *right, int shift)
+kpcode_initdiff(SYMBOL *left, SYMBOL *right, int shift)
 {
     INT rec[3];
 
     rec[0] = (INT)emit_symbol(left);
     rec[1] = (INT)emit_symbol(right);
     rec[2] = shift;
-    write_words(KPCODE_REC_INITDIFF_V63C, rec, 3);
+    write_words(KPCODE_REC_INITDIFF, rec, 3);
 }
 
 void
-kpcode_scalar_diff_v64w(SYMBOL *left, SYMBOL *right, int bits, int flags)
+kpcode_scalar_diff(SYMBOL *left, SYMBOL *right, int bits, int flags)
 {
     INT rec[4];
     rec[0] = (INT)emit_symbol(left);
     rec[1] = (INT)emit_symbol(right);
     rec[2] = bits;
     rec[3] = flags;
-    write_words(KPCODE_REC_INITDIFF_V63C, rec, 4);
+    write_words(KPCODE_REC_INITDIFF, rec, 4);
 }
 
 void
-kpcode_initdiff_run_v63g(SYMBOL *left, SYMBOL *right, int state, int bits)
+kpcode_initdiff_run(SYMBOL *left, SYMBOL *right, int state, int bits)
 {
     INT rec[5];
 
@@ -276,26 +276,26 @@ kpcode_initdiff_run_v63g(SYMBOL *left, SYMBOL *right, int state, int bits)
     rec[2] = state;
     rec[3] = bits;
     rec[4] = 0;
-    write_words(KPCODE_REC_INITDIFF_V63C, rec, 5);
+    write_words(KPCODE_REC_INITDIFF, rec, 5);
 }
 
 void
-kpcode_packed_v63d(const INT *w)
+kpcode_packed(const INT *w)
 {
-    write_words(KPCODE_REC_PACKED_V63D, w, PACKED_RECORD_WORDS_V63D);
+    write_words(KPCODE_REC_PACKED, w, PACKED_RECORD_WORDS);
 }
 
 /* Symbol metadata precedes the switch record. Stream the existing case
 ** vector without allocating a second MAXCASE-sized word array. */
 void
-kpcode_switch_v63p(int ac, int tmp, int first, SYMBOL *def,
+kpcode_switch(int ac, int tmp, int first, SYMBOL *def,
     struct lablist *cases, int n)
 {
     int i;
     unsigned int sid=emit_symbol(def);
     for (i=0;i<n;++i) (void)emit_symbol(cases[i].label);
-    if (kpcode_write_record_start(out,KPCODE_REC_SWITCH_V63P,
-            SWITCH_HEAD_V63P+2*n) ||
+    if (kpcode_write_record_start(out,KPCODE_REC_SWITCH,
+            SWITCH_HEAD+2*n) ||
         kpcode_write_word(out,ac) || kpcode_write_word(out,tmp) ||
         kpcode_write_word(out,first) || kpcode_write_word(out,sid) ||
         kpcode_write_word(out,n))
@@ -331,12 +331,12 @@ outmiref(SYMBOL *s)
 }
 
 void
-kpcode_word36_v65h(SYMBOL *s, INT addend)
+kpcode_word36(SYMBOL *s, INT addend)
 {
     INT rec[2];
     rec[0] = (INT)emit_symbol(s);
     rec[1] = addend;
-    write_words(KPCODE_REC_WORD36_V65H, rec, 2);
+    write_words(KPCODE_REC_WORD36, rec, 2);
 }
 
 void

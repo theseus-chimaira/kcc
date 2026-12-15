@@ -11,7 +11,7 @@
 #include "cc.h"
 
 /* Common invalid-expression recovery; preserve the diagnostic text. */
-static NODE *expr_error_v67f(const char *msg)
+static NODE *expr_error(const char *msg)
 {
     error("%s", msg);
     return ndeficonst(0);
@@ -24,8 +24,8 @@ static NODE *expr_error_v67f(const char *msg)
 /* Imported functions */
 extern NODE *debug_node(NODE *, int, int, int);	/* CCDBUG */
 extern TYPE *typename(void);	/* CCDECL */
-extern NODE *vlaboundexpr_v11(TYPE *);	/* CCDECL */
-extern SYMBOL *vlaboundsym_v11(TYPE *);	/* CCDECL */
+extern NODE *vlaboundexpr(TYPE *);	/* CCDECL */
+extern SYMBOL *vlaboundsym(TYPE *);	/* CCDECL */
 extern SYMBOL *defauto(char *, TYPE *), *defstatic(char *, TYPE *); /* CCDECL */
 extern NODE *pizer(SYMBOL *);		/* CCDECL */
 extern SYMBOL *findlinksym(SYMBOL *); /* CCSYM */
@@ -39,7 +39,7 @@ extern SYMBOL *newlabel(void);	/* CCSYM */
 extern SYMBOL *symqcreat(SYMBOL *);	/* CCSYM */
 extern SYMBOL *symflabel(SYMBOL *), *symfmember(SYMBOL *, SYMBOL *);/* CCSYM */
 extern void freesym(SYMBOL *);			/* CCSYM */
-extern INT sizetype(TYPE *), alignoftype_v1(TYPE *);
+extern INT sizetype(TYPE *), alignoftype(TYPE *);
 extern int cmptype(TYPE *, TYPE *), cmputype(TYPE *, TYPE *), mapextsym(SYMBOL *);	/* CCSYM */
 extern NODE *evalexpr(NODE *), *evaldiscard(NODE *);		/* CCEVAL */
 extern NODE *convcast(TYPE *, NODE *), *convarrfn(NODE *),
@@ -53,7 +53,7 @@ extern void tokpush(int, SYMBOL *);			/* CCLEX */
 extern int expect (int);
 extern SYMBOL *beglsym (void);
 extern NODE *ldecllist (void);	/* from CCDECL */
-extern int istypedef_v61n(void);
+extern int istypedef(void);
 extern int isdecl (void);		/* from CCDECL */
 extern void endlsym (SYMBOL *);
 extern SYMBOL *lsymhead;		/* CCSYM block-scope marker */
@@ -79,7 +79,7 @@ static NODE *evalifok(NODE *), *ediscifok(NODE *);
 static NODE *expression(void),
 	*condexpr(void), *binary(int), *unary(void), *primary(void),
 	*castexpr(void), *postexpr(void), *posttail(NODE *), *sizeexpr(void),
-	*alignexpr_v1(void), *genericexpr_v4(void),
+	*alignexpr(void), *genericexpr(void),
 	*pincdec(NODE *, int);
 static NODE *ptrapply(NODE *), *addrapply(NODE *), *querylvalue(NODE *),
             *chkadd(int, NODE *),
@@ -89,10 +89,10 @@ static NODE *bin_asm(void), *bin_offsetof(void), *bin_jffo(void);
 static NODE *bin_muuo(void);
 #endif
 static int cmpatype(TYPE *, TYPE *);
-static SYMBOL *gnu_builtin_memlib_v13(SYMBOL *);
-static SYMBOL *gnu_builtin_alloca_v31(SYMBOL *);
-static int gnu_alloca_decl_v59q(SYMBOL *);
-extern void kcc_alloca_markfn_v31(void);
+static SYMBOL *gnu_builtin_memlib(SYMBOL *);
+static SYMBOL *gnu_builtin_alloca(SYMBOL *);
+static int gnu_alloca_decl(SYMBOL *);
+extern void kcc_alloca_markfn(void);
 static int stmtpackedagg(INT);
 static void stmtintname(char *, char *, unsigned int);
 static INT stmtpackedbit(INT);
@@ -214,42 +214,42 @@ static int constprobe_depth;
 ** earlier declarations in the same block alive.  Region nodes also enforce
 ** the C constraint against entering a variably modified declaration scope.
 */
-struct vlaregion_v12 {
-    struct vlaregion_v12 *parent;
-    struct vlaregion_v12 *allnext;
+struct vlaregion {
+    struct vlaregion *parent;
+    struct vlaregion *allnext;
     SYMBOL *mark;
 };
-struct vlablock_v12 {
-    struct vlablock_v12 *parent;
-    struct vlaregion_v12 *entry;
+struct vlablock {
+    struct vlablock *parent;
+    struct vlaregion *entry;
     SYMBOL *mark;
 };
-struct vlactl_v12 {
-    struct vlactl_v12 *prev;
-    struct vlaregion_v12 *target;
+struct vlactl {
+    struct vlactl *prev;
+    struct vlaregion *target;
 };
-struct vlagoto_v12 {
-    struct vlagoto_v12 *next;
+struct vlagoto {
+    struct vlagoto *next;
     NODE *restore;
     SYMBOL *label;
-    struct vlaregion_v12 *source;
+    struct vlaregion *source;
 };
-struct vlalabel_v12 {
-    struct vlalabel_v12 *next;
+struct vlalabel {
+    struct vlalabel *next;
     SYMBOL *label;
-    struct vlaregion_v12 *region;
+    struct vlaregion *region;
 };
 
-static struct vlaregion_v12 *vlaregion_cur_v12, *vlaallregions_v12;
-static struct vlablock_v12 *vlablock_cur_v12;
-static struct vlactl_v12 *vlabreak_v12, *vlacont_v12, *vlacase_v13;
-static struct vlagoto_v12 *vlagotos_v12;
-static struct vlalabel_v12 *vlalabels_v12;
-static unsigned int vlamark_counter_v12;
-static int vlacomputedgoto_v12;
+static struct vlaregion *vlaregion_cur, *vlaallregions;
+static struct vlablock *vlablock_cur;
+static struct vlactl *vlabreak, *vlacont, *vlacase;
+static struct vlagoto *vlagotos;
+static struct vlalabel *vlalabels;
+static unsigned int vlamark_counter;
+static int vlacomputedgoto;
 
-static SYMBOL *vla_cleanupmark_v12(struct vlaregion_v12 *, struct vlaregion_v12 *, int *);
-static void vla_resolve_goto_v12(struct vlagoto_v12 *, struct vlaregion_v12 *);
+static SYMBOL *vla_cleanupmark(struct vlaregion *, struct vlaregion *, int *);
+static void vla_resolve_goto(struct vlagoto *, struct vlaregion *);
 
 /* Variables pushed/restored by each switch, global during a switch level */
 static struct sw		/* Structure for easier push/pop */
@@ -268,10 +268,10 @@ extern char ra_expr;		/* KAR-11/91, usage before init. flag */
     (debcsi > 0 && (c) != '\n' && (c) != '\r' && (c) != '\v')
 
 static SYMBOL *
-vla_newmark_v12(void)
+vla_newmark(void)
 {
     char name[32];
-    sprintf(name, "%cvlm%u", SPC_IAUTO, ++vlamark_counter_v12);
+    sprintf(name, "%cvlm%u", SPC_IAUTO, ++vlamark_counter);
     return defauto(name, inttype);
 }
 
@@ -279,10 +279,10 @@ vla_newmark_v12(void)
 ** If TARGET enters one or more VLA declaration regions, set *ILLEGAL.
 */
 static SYMBOL *
-vla_cleanupmark_v12(struct vlaregion_v12 *src,
-                    struct vlaregion_v12 *target, int *illegal)
+vla_cleanupmark(struct vlaregion *src,
+                    struct vlaregion *target, int *illegal)
 {
-    struct vlaregion_v12 *a, *b, *lca;
+    struct vlaregion *a, *b, *lca;
     SYMBOL *mark = NULL;
     int da = 0, db = 0;
 
@@ -308,20 +308,20 @@ vla_cleanupmark_v12(struct vlaregion_v12 *src,
     return mark;
 }
 
-static struct vlalabel_v12 *
-vla_findlabel_v12(SYMBOL *lab)
+static struct vlalabel *
+vla_findlabel(SYMBOL *lab)
 {
-    struct vlalabel_v12 *p;
-    for (p = vlalabels_v12; p != NULL; p = p->next)
+    struct vlalabel *p;
+    for (p = vlalabels; p != NULL; p = p->next)
         if (p->label == lab) return p;
     return NULL;
 }
 
 static void
-vla_resolve_goto_v12(struct vlagoto_v12 *g, struct vlaregion_v12 *target)
+vla_resolve_goto(struct vlagoto *g, struct vlaregion *target)
 {
     int illegal;
-    SYMBOL *m = vla_cleanupmark_v12(g->source, target, &illegal);
+    SYMBOL *m = vla_cleanupmark(g->source, target, &illegal);
     if (illegal)
         error("Goto enters scope of variable length array");
     else
@@ -329,41 +329,41 @@ vla_resolve_goto_v12(struct vlagoto_v12 *g, struct vlaregion_v12 *target)
 }
 
 void
-vla_labeldef_v12(SYMBOL *lab)
+vla_labeldef(SYMBOL *lab)
 {
-    struct vlalabel_v12 *l;
-    struct vlagoto_v12 *g;
+    struct vlalabel *l;
+    struct vlagoto *g;
 
-    l = vla_findlabel_v12(lab);
+    l = vla_findlabel(lab);
     if (l == NULL) {
-        l = (struct vlalabel_v12 *)calloc(1, sizeof(*l));
+        l = (struct vlalabel *)calloc(1, sizeof(*l));
         if (l == NULL) jerr("Out of memory for VLA label metadata\n");
         l->label = lab;
-        l->next = vlalabels_v12;
-        vlalabels_v12 = l;
+        l->next = vlalabels;
+        vlalabels = l;
     }
-    l->region = vlaregion_cur_v12;
-    for (g = vlagotos_v12; g != NULL; g = g->next)
+    l->region = vlaregion_cur;
+    for (g = vlagotos; g != NULL; g = g->next)
         if (g->label == lab)
-            vla_resolve_goto_v12(g, l->region);
+            vla_resolve_goto(g, l->region);
 }
 
 void
-vla_gotoref_v12(NODE *restore, SYMBOL *lab)
+vla_gotoref(NODE *restore, SYMBOL *lab)
 {
-    struct vlagoto_v12 *g;
-    struct vlalabel_v12 *l;
+    struct vlagoto *g;
+    struct vlalabel *l;
 
-    g = (struct vlagoto_v12 *)calloc(1, sizeof(*g));
+    g = (struct vlagoto *)calloc(1, sizeof(*g));
     if (g == NULL) jerr("Out of memory for VLA goto metadata\n");
     g->restore = restore;
     g->label = lab;
-    g->source = vlaregion_cur_v12;
-    g->next = vlagotos_v12;
-    vlagotos_v12 = g;
-    l = vla_findlabel_v12(lab);
+    g->source = vlaregion_cur;
+    g->next = vlagotos;
+    vlagotos = g;
+    l = vla_findlabel(lab);
     if (l != NULL && l->region != NULL)
-        vla_resolve_goto_v12(g, l->region);
+        vla_resolve_goto(g, l->region);
 }
 
 /* Called by CCDECL at each block-scope storage-allocating VLA declaration.
@@ -371,67 +371,67 @@ vla_gotoref_v12(NODE *restore, SYMBOL *lab)
 ** block separately remembers its first mark for ordinary fall-through cleanup.
 */
 static void
-vla_regionpush_v12(SYMBOL *mark)
+vla_regionpush(SYMBOL *mark)
 {
-    struct vlaregion_v12 *r;
+    struct vlaregion *r;
 
-    r = (struct vlaregion_v12 *)calloc(1, sizeof(*r));
+    r = (struct vlaregion *)calloc(1, sizeof(*r));
     if (r == NULL) jerr("Out of memory for VLA region metadata\n");
-    r->parent = vlaregion_cur_v12;
-    r->allnext = vlaallregions_v12;
-    vlaallregions_v12 = r;
+    r->parent = vlaregion_cur;
+    r->allnext = vlaallregions;
+    vlaallregions = r;
     r->mark = mark;
-    vlaregion_cur_v12 = r;
+    vlaregion_cur = r;
 }
 
 SYMBOL *
-vla_declscope_v12(void)
+vla_declscope(void)
 {
     SYMBOL *save;
 
-    if (vlablock_cur_v12 == NULL) {
-        int_error("vla_declscope_v12: no current block");
+    if (vlablock_cur == NULL) {
+        int_error("vla_declscope: no current block");
         return NULL;
     }
-    save = vla_newmark_v12();
-    if (vlablock_cur_v12->mark == NULL)
-        vlablock_cur_v12->mark = save;
-    vla_regionpush_v12(save);
+    save = vla_newmark();
+    if (vlablock_cur->mark == NULL)
+        vlablock_cur->mark = save;
+    vla_regionpush(save);
     return save;
 }
 
 void
-vla_declregion_v12(void)
+vla_declregion(void)
 {
-    if (vlablock_cur_v12 == NULL) {
-        int_error("vla_declregion_v12: no current block");
+    if (vlablock_cur == NULL) {
+        int_error("vla_declregion: no current block");
         return;
     }
-    vla_regionpush_v12(NULL);
+    vla_regionpush(NULL);
 }
 
 static void
-vla_parseclear_v12(void)
+vla_parseclear(void)
 {
-    struct vlagoto_v12 *g, *gn;
-    struct vlalabel_v12 *l, *ln;
-    struct vlaregion_v12 *r, *rn;
+    struct vlagoto *g, *gn;
+    struct vlalabel *l, *ln;
+    struct vlaregion *r, *rn;
 
-    for (g = vlagotos_v12; g != NULL; g = gn) {
+    for (g = vlagotos; g != NULL; g = gn) {
         gn = g->next;
         free(g);
     }
-    for (l = vlalabels_v12; l != NULL; l = ln) {
+    for (l = vlalabels; l != NULL; l = ln) {
         ln = l->next;
         free(l);
     }
-    for (r = vlaallregions_v12; r != NULL; r = rn) {
+    for (r = vlaallregions; r != NULL; r = rn) {
         rn = r->allnext;
         free(r);
     }
-    vlagotos_v12 = NULL;
-    vlalabels_v12 = NULL;
-    vlaallregions_v12 = vlaregion_cur_v12 = NULL;
+    vlagotos = NULL;
+    vlalabels = NULL;
+    vlaallregions = vlaregion_cur = NULL;
 }
 
 /*
@@ -455,18 +455,18 @@ funstmt(void)
 
     /* Initialize local vars */
     contlevel = caselevel = breaklevel = 0;
-    vlaregion_cur_v12 = NULL;
-    vlaallregions_v12 = NULL;
-    vlablock_cur_v12 = NULL;
-    vlabreak_v12 = vlacont_v12 = NULL;
-    vlagotos_v12 = NULL;
-    vlalabels_v12 = NULL;
-    vlacomputedgoto_v12 = 0;
+    vlaregion_cur = NULL;
+    vlaallregions = NULL;
+    vlablock_cur = NULL;
+    vlabreak = vlacont = NULL;
+    vlagotos = NULL;
+    vlalabels = NULL;
+    vlacomputedgoto = 0;
 
 
     f = ndefl(N_STATEMENT, debug_node(compoundstmt(1),fline- 1, stmt_number++,
 	    FN_ENTRY));
-    if (fnvla_v11 && vlacomputedgoto_v12)
+    if (fnvla && vlacomputedgoto)
         error("Computed goto is not supported in a function containing VLAs");
     nreg = ndefop(Q_RETURN);
     nreg->Nreg = _reg_count;
@@ -477,7 +477,7 @@ funstmt(void)
     if (vrbfun)
 	fprintf(outmsgs,"Compiled function %s: ", curfn->Sname);
 
-    vla_parseclear_v12();
+    vla_parseclear();
     return f;
 #if 0
     return ndeflr(N_STATEMENT,
@@ -499,27 +499,27 @@ funstmt(void)
 ** symbol just became invisible.
 */
 static NODE *
-scopedstmt_v35(NODE *(*parse)(void))
+scopedstmt(NODE *(*parse)(void))
 {
     SYMBOL *prevlsym, *old;
-    struct vlablock_v12 vb;
+    struct vlablock vb;
     NODE *n, *rst;
 
     if (!CSTD_HAS(CSTD_C99))
         return parse();
     prevlsym = beglsym();
     memset(&vb, 0, sizeof(vb));
-    vb.parent = vlablock_cur_v12;
-    vb.entry = vlaregion_cur_v12;
-    vlablock_cur_v12 = &vb;
+    vb.parent = vlablock_cur;
+    vb.entry = vlaregion_cur;
+    vlablock_cur = &vb;
     n = parse();
     if (vb.mark != NULL) {
         rst = ndefop(N_VLARST);
         rst->Nid = vb.mark;
         n = ndeflr(N_STATEMENT, n, ndefl(N_STATEMENT, rst));
     }
-    vlaregion_cur_v12 = vb.entry;
-    vlablock_cur_v12 = vb.parent;
+    vlaregion_cur = vb.entry;
+    vlablock_cur = vb.parent;
     old = (token == Q_IDENT) ? csymbol : NULL;
     endlsym(prevlsym);
     if (old != NULL && (old->Sflags & SF_XLOCAL)) {
@@ -535,11 +535,11 @@ scopedstmt_v35(NODE *(*parse)(void))
 }
 
 static NODE *
-substatement_v35(void)
+scoped_substatement(void)
 {
     if (token == T_LBRACE)
         return statement();  /* The compound parser owns this scope. */
-    return scopedstmt_v35(statement);
+    return scopedstmt(statement);
 }
 
 /* GNU C permits a label at the end of a compound statement.  Use the
@@ -547,7 +547,7 @@ substatement_v35(void)
 ** for the compound parser, including its scope and VLA cleanup.
 */
 static NODE *
-labelbody_v61e(void)
+labelbody(void)
 {
     if (clevkcc && token == T_RBRACE)
         return NULL;
@@ -581,7 +581,7 @@ statement(void)
 	    return s;
 
 	case Q_SWITCH:
-	    s = scopedstmt_v35(switchstmt);
+	    s = scopedstmt(switchstmt);
 	    break;
 	case Q_CASE:
 	    stmt_number--;
@@ -590,19 +590,19 @@ statement(void)
 	    stmt_number--;
 	    return defaultstmt();
 	case Q_DO:
-	    s = scopedstmt_v35(dostmt);
+	    s = scopedstmt(dostmt);
 	    break;
 	case Q_WHILE:
-	    s = scopedstmt_v35(whilestmt);
+	    s = scopedstmt(whilestmt);
 	    break;
 	case Q_FOR:
-	    s = scopedstmt_v35(forstmt);
+	    s = scopedstmt(forstmt);
 	    break;
 	case Q_GOTO:
 	    s = gotostmt();
 	    break;
 	case Q_IF:
-	    s = scopedstmt_v35(ifstmt);
+	    s = scopedstmt(ifstmt);
 	    break;
 	case Q_RETURN:
 	    s = returnstmt();
@@ -622,8 +622,8 @@ statement(void)
 		stmt_number--;
 		nextoken();			/* skip over lab: */
 		nlabel = plabel(sym, 1);	/* get label symbol number */
-                vla_labeldef_v12(nlabel);
-		s = ndefl(N_LABEL, labelbody_v61e()); /* make label node */
+                vla_labeldef(nlabel);
+		s = ndefl(N_LABEL, labelbody()); /* make label node */
 		s->Nxfsym = nlabel;
 		return(s);			/* make no stmt label! */
 		}
@@ -684,16 +684,16 @@ compoundstmt(int toplev)
     SYMBOL *prevlsym;
     NODE *u, *beg, *n, *nr = NULL;
 
-    struct vlablock_v12 vb;
-    struct vlaregion_v12 *saved_region;
+    struct vlablock vb;
+    struct vlaregion *saved_region;
 
     prevlsym = toplev ? NULL	/* At top level, block is already set up */
 		: beglsym();	/* else start a new symbol block! */
-    saved_region = vlaregion_cur_v12;
+    saved_region = vlaregion_cur;
     memset(&vb, 0, sizeof(vb));
-    vb.parent = vlablock_cur_v12;
+    vb.parent = vlablock_cur;
     vb.entry = saved_region;
-    vlablock_cur_v12 = &vb;
+    vlablock_cur = &vb;
 
     expect(T_LBRACE);		/* Now get next token after left-brace */
 
@@ -730,8 +730,8 @@ compoundstmt(int toplev)
             q->Nright = tail;
         }
     }
-    vlaregion_cur_v12 = saved_region;
-    vlablock_cur_v12 = vb.parent;
+    vlaregion_cur = saved_region;
+    vlablock_cur = vb.parent;
 
     endlsym(prevlsym);		/* End local sym block - deactivate syms */
 				/* Important that this be done BEFORE reading
@@ -751,15 +751,15 @@ dostmt(void)
 
     nextoken();
     {
-    struct vlactl_v12 bc, cc;
-    bc.prev = vlabreak_v12; bc.target = vlaregion_cur_v12; vlabreak_v12 = &bc;
-    cc.prev = vlacont_v12; cc.target = vlaregion_cur_v12; vlacont_v12 = &cc;
+    struct vlactl bc, cc;
+    bc.prev = vlabreak; bc.target = vlaregion_cur; vlabreak = &bc;
+    cc.prev = vlacont; cc.target = vlaregion_cur; vlacont = &cc;
     contlevel++;
     breaklevel++;
-    stmt = substatement_v35();
+    stmt = scoped_substatement();
     breaklevel--;
     contlevel--;
-    vlabreak_v12 = bc.prev; vlacont_v12 = cc.prev;
+    vlabreak = bc.prev; vlacont = cc.prev;
     }
     expect(Q_WHILE);
     expect(T_LPAREN);
@@ -783,21 +783,21 @@ whilestmt(void)
     cond = exprcntrl();
     expect(T_RPAREN);
     {
-    struct vlactl_v12 bc, cc;
-    bc.prev = vlabreak_v12; bc.target = vlaregion_cur_v12; vlabreak_v12 = &bc;
-    cc.prev = vlacont_v12; cc.target = vlaregion_cur_v12; vlacont_v12 = &cc;
+    struct vlactl bc, cc;
+    bc.prev = vlabreak; bc.target = vlaregion_cur; vlabreak = &bc;
+    cc.prev = vlacont; cc.target = vlaregion_cur; vlacont = &cc;
     breaklevel++;
     contlevel++;
-    stmt = substatement_v35();
+    stmt = scoped_substatement();
     breaklevel--;
     contlevel--;
-    vlabreak_v12 = bc.prev; vlacont_v12 = cc.prev;
+    vlabreak = bc.prev; vlacont = cc.prev;
     }
     return ndeflr(Q_WHILE, cond, stmt);
 }
 
 static NODE *
-vla_transfer_v12(NODE *xfer, SYMBOL *mark, NODE **restorep)
+vla_transfer(NODE *xfer, SYMBOL *mark, NODE **restorep)
 {
     NODE *rst, *tail;
     rst = ndefop(N_VLARST);
@@ -822,9 +822,9 @@ continuestmt(void)
     NODE *n = ndefop(Q_CONTINUE);
     int illegal;
     SYMBOL *m = NULL;
-    if (vlacont_v12 != NULL)
-        m = vla_cleanupmark_v12(vlaregion_cur_v12, vlacont_v12->target, &illegal);
-    return m ? vla_transfer_v12(n, m, NULL) : n;
+    if (vlacont != NULL)
+        m = vla_cleanupmark(vlaregion_cur, vlacont->target, &illegal);
+    return m ? vla_transfer(n, m, NULL) : n;
     }
 }
 
@@ -843,9 +843,9 @@ breakstmt(void)
     NODE *n = ndefop(Q_BREAK);
     int illegal;
     SYMBOL *m = NULL;
-    if (vlabreak_v12 != NULL)
-        m = vla_cleanupmark_v12(vlaregion_cur_v12, vlabreak_v12->target, &illegal);
-    return m ? vla_transfer_v12(n, m, NULL) : n;
+    if (vlabreak != NULL)
+        m = vla_cleanupmark(vlaregion_cur, vlabreak->target, &illegal);
+    return m ? vla_transfer(n, m, NULL) : n;
     }
 }
 
@@ -883,15 +883,15 @@ forstmt(void)
 	e3 = ediscifok(evalifok(expression()));
     expect(T_RPAREN);
     {
-    struct vlactl_v12 bc, cc;
-    bc.prev = vlabreak_v12; bc.target = vlaregion_cur_v12; vlabreak_v12 = &bc;
-    cc.prev = vlacont_v12; cc.target = vlaregion_cur_v12; vlacont_v12 = &cc;
+    struct vlactl bc, cc;
+    bc.prev = vlabreak; bc.target = vlaregion_cur; vlabreak = &bc;
+    cc.prev = vlacont; cc.target = vlaregion_cur; vlacont = &cc;
     contlevel++;
     breaklevel++;
-    s = substatement_v35();
+    s = scoped_substatement();
     breaklevel--;
     contlevel--;
-    vlabreak_v12 = bc.prev; vlacont_v12 = cc.prev;
+    vlabreak = bc.prev; vlacont = cc.prev;
     }
     preamble = ndeflr(N_NODE, e1, e2);
     preamble = ndeflr(N_NODE, preamble, ndefl(N_NODE, e3));
@@ -910,11 +910,11 @@ ifstmt(void)
     expect(T_LPAREN);
     cond = exprcntrl();
     expect(T_RPAREN);
-    then = substatement_v35();
+    then = scoped_substatement();
     if (token == T_ELSE)
 	{
 	nextoken();
-	elsec = substatement_v35();
+	elsec = scoped_substatement();
 	}
     else
 	elsec = NULL;
@@ -939,7 +939,7 @@ gotostmt(void)
 	n = ndefop(Q_GOTO);
 	n->Nleft = convcast(voidptrtype, expression());
 	expect(T_SCOLON);
-        vlacomputedgoto_v12 = 1;
+        vlacomputedgoto = 1;
 	return n;
 	}
     s = csymbol;
@@ -948,8 +948,8 @@ gotostmt(void)
     n->Nxfsym = plabel(s, 0);
     {
     NODE *rst, *wrap;
-    wrap = vla_transfer_v12(n, NULL, &rst);
-    vla_gotoref_v12(rst, n->Nxfsym);
+    wrap = vla_transfer(n, NULL, &rst);
+    vla_gotoref(rst, n->Nxfsym);
     expect(T_SCOLON);			/* goto lab; */
     return wrap;
     }
@@ -1019,13 +1019,13 @@ switchstmt(void)
 	cond = evalifok(convunary(cond));
 
     {
-    struct vlactl_v12 bc, cc;
-    bc.prev = vlabreak_v12;
-    bc.target = vlaregion_cur_v12;
-    vlabreak_v12 = &bc;
-    cc.prev = vlacase_v13;
-    cc.target = vlaregion_cur_v12;
-    vlacase_v13 = &cc;
+    struct vlactl bc, cc;
+    bc.prev = vlabreak;
+    bc.target = vlaregion_cur;
+    vlabreak = &bc;
+    cc.prev = vlacase;
+    cc.target = vlaregion_cur;
+    vlacase = &cc;
     caselevel++;
     breaklevel++;
     savesw = sw;			/* Save current level's variables */
@@ -1040,12 +1040,12 @@ switchstmt(void)
 	    sw.swrange &= cond->Nright->Niconst;
 	}
 
-    stmt = substatement_v35();
+    stmt = scoped_substatement();
 
     caselevel--;
     breaklevel--;
-    vlacase_v13 = cc.prev;
-    vlabreak_v12 = bc.prev;
+    vlacase = cc.prev;
+    vlabreak = bc.prev;
     }
 
     n = ndeflr(Q_SWITCH, cond, stmt);
@@ -1060,19 +1060,19 @@ switchstmt(void)
     return n;
 }
 
-/* VLA_CASECHECK_V13 - A switch dispatch reaches a case/default label
+/* VLA_CASECHECK - A switch dispatch reaches a case/default label
 ** directly from the switch entry.  Reject labels that would therefore enter
 ** the lifetime of a VLA declaration skipped by that dispatch.
 */
 static void
-vla_casecheck_v13(void)
+vla_casecheck(void)
 {
     int illegal;
 
-    if (vlacase_v13 == NULL)
+    if (vlacase == NULL)
         return;
-    (void)vla_cleanupmark_v12(vlacase_v13->target,
-                              vlaregion_cur_v12, &illegal);
+    (void)vla_cleanupmark(vlacase->target,
+                              vlaregion_cur, &illegal);
     if (illegal)
         error("Switch label enters scope of variable length array");
 }
@@ -1094,7 +1094,7 @@ casestmt(void)
 	n = NULL;			/* disable further checks */
 	}
     else
-        vla_casecheck_v13();
+        vla_casecheck();
     this = ndefop(Q_CASE);
 
     /* Need to fix up the case constant-expression value further.
@@ -1145,7 +1145,7 @@ casestmt(void)
 
     /* checked value and set in list of cases, parse rest of case statement */
     expect (T_COLON);			/* colon comes after expression */
-    this->Nleft = labelbody_v61e();	/* only parse after setting swcases */
+    this->Nleft = labelbody();	/* only parse after setting swcases */
     return this;			/* return with whole of case stmt */
 }
 
@@ -1162,14 +1162,14 @@ defaultstmt(void)
     if (caselevel == 0)
 	error("Case label outside switch statement");
     else {
-        vla_casecheck_v13();
+        vla_casecheck();
         if (sw.swdefault != NULL)	/* Err if already have default stmt */
             error("Switch statement has multiple \"default\" labels");
     }
 
     expect(T_COLON);
     sw.swdefault = n = ndefop(Q_DEFAULT);
-    n->Nleft = labelbody_v61e();
+    n->Nleft = labelbody();
     return n;
 }
 
@@ -1323,7 +1323,7 @@ exprcntrl(void)
 
 		if (!tisscalar(e->Ntype))
 		    {
-		    return expr_error_v67f("Control expression must be scalar type");
+		    return expr_error("Control expression must be scalar type");
 		    }
 		return evalifok(e);
 }
@@ -1472,7 +1472,7 @@ asgnexpr(void)
     int op;
 
     b = condexpr();			/* parse lower priority part of expr */
-    if (TOKTYPE_V67C(token) == TKTY_ASOP) /* if we now have an assignment op */
+    if (TOKTYPE(token) == TKTY_ASOP) /* if we now have an assignment op */
 	{
 	if (constexpr)
 	    error("Assignment op in constant expression");
@@ -1545,19 +1545,19 @@ asgnexpr(void)
 	    */
 		if (!tisscalar(l->Ntype))
 		    {
-		    return expr_error_v67f("Left operand must have scalar type");
+		    return expr_error("Left operand must have scalar type");
 		    }
 		if (!tisarith(l->Ntype))	/* Pointer or enum? */
 		    {
 		    if (!tisinteg(r->Ntype))
 			{
-			return expr_error_v67f("Right operand must have integral type");
+			return expr_error("Right operand must have integral type");
 			}
 		    b = chkadd(op == Q_ASPLUS ? Q_PLUS : Q_MINUS, b);
 		    }
 		else if (!tisarith(r->Ntype))
 		    {
-		    return expr_error_v67f("Right operand must have arithmetic type");
+		    return expr_error("Right operand must have arithmetic type");
 		    }
 		else
 		    b = convbinary(b);		/* Normal binary conversions */
@@ -1567,7 +1567,7 @@ asgnexpr(void)
 	    case Q_ASDIV:			/* /=	*/
 		if (!tisarith(l->Ntype) || !tisarith(r->Ntype))
 		    {
-		    return expr_error_v67f("Operands must have arithmetic type");
+		    return expr_error("Operands must have arithmetic type");
 		    }
 		b = convbinary(b);		/* Apply binary convs */
 		break;
@@ -1580,7 +1580,7 @@ asgnexpr(void)
 	    case Q_ASOR:			/* |=	*/
 		if (!tisinteg(l->Ntype) || !tisinteg(r->Ntype))
 		    {
-		    return expr_error_v67f("Operands must have integral type");
+		    return expr_error("Operands must have integral type");
 		    }
 		b = convbinary(b);		/* Apply binary convs */
 		break;
@@ -1628,7 +1628,7 @@ asgnexpr(void)
 
 /* Parser-only marker on the N_NODE pair of an omitted conditional.
 ** The existing saved-value assignment retains the original operand. */
-#define QUERY_OMITTED_V60U 0100
+#define QUERY_OMITTED 0100
 
 static NODE *
 condexpr(void)
@@ -1673,7 +1673,7 @@ condexpr(void)
             id->Nflag |= NF_LVALUE;
             c = ndef(Q_ASGN, c->Ntype, 0, id, c);
             n = ndefident(tmp);
-            omitted = QUERY_OMITTED_V60U;
+            omitted = QUERY_OMITTED;
         } else {
             error("Nonconstant omitted conditional operand at file scope");
             n = ndeficonst(0);
@@ -1739,9 +1739,9 @@ binary(int prec)
     lx = castexpr();	/* First get a left-hand <cast-expr> expression */
 
     /* Then, if a binary operator follows it, handle the binary expression */
-    while ((typ = TOKTYPE_V67C(token)) == TKTY_BINOP || typ == TKTY_BOOLOP)
+    while ((typ = TOKTYPE(token)) == TKTY_BINOP || typ == TKTY_BOOLOP)
 	{
-	if ((nprec = TOKPREC_V67F(token)) <= prec)
+	if ((nprec = TOKPREC(token)) <= prec)
 	    break;		/* New op has lower prec than current, stop */
 	op = token;		/* Save op */
 	function_eq = -1;
@@ -1978,7 +1978,7 @@ binary(int prec)
 /* Parse a compound literal after its type and closing parenthesis.
 ** Both cast-expr and sizeof's postfix-expression path use this parser. */
 static NODE *
-compoundliteral_v60g(TYPE *t)
+compoundliteral(TYPE *t)
 {
     NODE *n;
     static int clcntr = 0;
@@ -1989,7 +1989,7 @@ compoundliteral_v60g(TYPE *t)
 
     /* C99 6.5.2.5: an object type, or array of unknown size, but
     ** not a variable length array. A pointer to VLA is permitted. */
-    if (vla_array_v64y(t) || t->Tspec == TS_VOID || t->Tspec == TS_FUNCT) {
+    if (vla_array(t) || t->Tspec == TS_VOID || t->Tspec == TS_FUNCT) {
         int depth = 0;
         error("Compound literal requires an object type other than VLA");
         /* Consume the invalid initializer without allocating an object
@@ -2031,7 +2031,7 @@ compoundliteral_v60g(TYPE *t)
 ** at file scope, and an assignment plus a comma expression in a function.
 ** In particular, discarding the cast must not discard operand effects. */
 static NODE *
-unioncast_v60t(TYPE *t, NODE *n)
+unioncast(TYPE *t, NODE *n)
 {
     SYMBOL *m, *tmp;
     NODE *id, *iz, *seq;
@@ -2075,18 +2075,18 @@ castexpr(void)
     if (token == T_LBRACE)
 	return stmtexpr();	/* GNU statement expression */
     /* __extension__ may introduce an expression, not a type-name. */
-    if (token != T_EXTENSION && (TOKTYPE_V67C(token) == TKTY_RWTYPE
-			|| istypedef_v61n()))
+    if (token != T_EXTENSION && (TOKTYPE(token) == TKTY_RWTYPE
+			|| istypedef()))
 	{
 	t = typename();		/* Parse the type-name */
 	expect(T_RPAREN);
 
 	if (token == T_LBRACE)
-	    return compoundliteral_v60g(t);
+	    return compoundliteral(t);
 
         n = convarrfn(castexpr());
         if (clevkcc && t->Tspec == TS_UNION && tisscalar(n->Ntype))
-            n = unioncast_v60t(t, n);
+            n = unioncast(t, n);
         else
             n = convcast(t, n);
 	n->Nflag |= NF_USERCAST;	/* Say this was explicit user cast */
@@ -2194,7 +2194,7 @@ unary(void)
 	case T_ALIGNOF:
 	case T_GNU_ALIGNOF:
 	case T_GNU_ALIGNOF2:
-	    return alignexpr_v1();	/* Parse C11 <_Alignof-expr> */
+	    return alignexpr();	/* Parse C11 <_Alignof-expr> */
 
 	case T_EXTENSION:
 	    nextoken();
@@ -2241,12 +2241,12 @@ unary(void)
 	    nextoken();
 	    if (token != Q_IDENT)
 		{
-		return expr_error_v67f("Label expected after &&");
+		return expr_error("Label expected after &&");
 		}
 	    lab = csymbol;
 	    nextoken();
         if (!curfn || !clevkcc) {
-            return expr_error_v67f("GNU label address requires a function in GNU mode");
+            return expr_error("GNU label address requires a function in GNU mode");
         }
 	    n = ndeft(N_ACONST, voidptrtype);
 	    n->Nxfsym = plabel(lab, 0);
@@ -2270,7 +2270,7 @@ unary(void)
 	case Q_COMPL:		/* ~()  Bitwise not */
 	    if (!tisinteg(n->Ntype))	/* Check for integral type */
 		{
-		return expr_error_v67f("Operand of ~ must have integral type");
+		return expr_error("Operand of ~ must have integral type");
 		}
 	    n = convunary(n);			/* Convert if needed */
 	    return ndef(op, n->Ntype, 0, n, (NODE*)NULL);	/* Result has converted type */
@@ -2279,7 +2279,7 @@ unary(void)
 	    n = convunary(n);		/* Apply conversions */
 	    if (!tisscalar(n->Ntype))	/* Check for scalar type */
 		{
-		return expr_error_v67f("Operand of ! must have scalar type");
+		return expr_error("Operand of ! must have scalar type");
 		}
 					/* Note result type is always int! */
 	    return ndef(op, inttype, 0, n, (NODE*)NULL);
@@ -2287,14 +2287,14 @@ unary(void)
 	case Q_PLUS:		/* +() Unary plus */
 	    if (!tisarith(n->Ntype))	/* Check for arithmetic type */
 		{
-		return expr_error_v67f("Operand of + must have arithmetic type");
+		return expr_error("Operand of + must have arithmetic type");
 		}
 	    return convunary(n);		/* Apply integral promotions */
 
 	case N_NEG:			/* -() Arithmetic negation */
 	    if (!tisarith(n->Ntype))	/* Check for arithmetic type */
 		{
-		return expr_error_v67f("Operand of - must have arithmetic type");
+		return expr_error("Operand of - must have arithmetic type");
 		}
 				/* Apply the usual unary conversions */
 	    n = convunary(n);			/* Convert if needed */
@@ -2429,7 +2429,7 @@ querylvalue(NODE *n)
         return n;
     p = n->Nright;
     c = n->Nleft;
-    omitted = p->Nflag & QUERY_OMITTED_V60U;
+    omitted = p->Nflag & QUERY_OMITTED;
     l = omitted ? c->Nright : p->Nleft;
     r = p->Nright;
 
@@ -2526,14 +2526,14 @@ packedarraybytes(TYPE *t)
 }
 
 
-/* ALIGNEXPR_V1 - Handle the C11 "_Alignof ( type-name )" operator.
+/* ALIGNEXPR - Handle the C11 "_Alignof ( type-name )" operator.
 **
 ** _Alignof is an integer constant expression of type size_t.  KCC reports
 ** the alignment required by its existing target ABI in 9-bit C address
 ** units.  Unlike GNU __alignof__, C11 _Alignof accepts a type-name only.
 */
 static NODE *
-alignexpr_v1(void)
+alignexpr(void)
 {
     TYPE *t;
     NODE *n, *e;
@@ -2558,7 +2558,7 @@ alignexpr_v1(void)
         return n;
         }
     nextoken();
-    if (!((TOKTYPE_V67C(token) == TKTY_RWTYPE || istypedef_v61n())))
+    if (!((TOKTYPE(token) == TKTY_RWTYPE || istypedef())))
         {
         if (gnu) {
             tokpush(T_LPAREN, (SYMBOL *)NULL);
@@ -2618,7 +2618,7 @@ type_alignment:
         return n;
         }
 
-    a = alignoftype_v1(t);
+    a = alignoftype(t);
     if (a <= 0)
         {
         error("Invalid type for _Alignof");
@@ -2658,8 +2658,8 @@ sizeexpr(void)
     if (nextoken() == T_LPAREN)	/* Check for possible type-name */
 	{
 	nextoken();
-	if(token != T_EXTENSION && (TOKTYPE_V67C(token) == TKTY_RWTYPE
-		|| istypedef_v61n()))
+	if(token != T_EXTENSION && (TOKTYPE(token) == TKTY_RWTYPE
+		|| istypedef()))
 	    {
 	    t = typename();
 	    expect(T_RPAREN);
@@ -2667,7 +2667,7 @@ sizeexpr(void)
             ** Its initializer is parsed but never executed. */
             if (token == T_LBRACE)
                 {
-                e = compoundliteral_v60g(t);
+                e = compoundliteral(t);
                 t = e->Ntype;
                 }
 	    }
@@ -2715,9 +2715,9 @@ sizeexpr(void)
 	case TS_ARRAY:
 	    {
 	    INT pbytes;
-            if (vla_array_v64y(t))
+            if (vla_array(t))
                 {
-                NODE *vn = vla_bytes_v64y(t,0);
+                NODE *vn = vla_bytes(t,0);
                 constexpr = saveconst;
                 return convcast(siztype, vn);
                 }
@@ -2810,7 +2810,7 @@ postexpr(void)
 ** Do not infer this property for a source-local function of the same
 ** name, an indirect call, or an incompatible prototype. */
 static int
-noreturn_call_v65v(SYMBOL *s, TYPE *t)
+noreturn_call(SYMBOL *s, TYPE *t)
 {
     TYPE *p;
 
@@ -2895,8 +2895,8 @@ posttail(NODE *n)
 			n = ndeft(N_UNDEF, tp = findftype(tp, (TYPE *)NULL));
 		    }
 
-		n = ndef(N_FNCALL, tp->Tsubt, noreturn_call_v65v(sy, tp)
-                    ? NF_NORETURN_V65V : 0, n, (NODE*)NULL);
+		n = ndef(N_FNCALL, tp->Tsubt, noreturn_call(sy, tp)
+                    ? NF_NORETURN : 0, n, (NODE*)NULL);
 
 	    /* Hack for returning structures -- see if internal auto
 	    ** struct is needed to hold return value, and allocate if so.
@@ -2920,10 +2920,10 @@ posttail(NODE *n)
 
 	    /* Parse argument list if any */
 		n->Nright = parglist(sy, tp);	/* Get arglist (may be NULL) */
-		if (sy != NULL && gnu_alloca_decl_v59q(sy)) {
+		if (sy != NULL && gnu_alloca_decl(sy)) {
 		    sy->Sflags |= SF_ALLOCA;
 		    if (!constprobe_depth)
-		        kcc_alloca_markfn_v31();
+		        kcc_alloca_markfn();
 		}
 		break;			/* Results aren't checked further. */
 
@@ -3210,7 +3210,7 @@ pincdec(struct node * n, int op)
     else if (!clevkcc && n->Ntype->Tspec == TS_PTR && n->Ntype->Tsubt->Tspec == TS_VOID)
 	error("Operand of ++ or -- cannot be ptr to void");
     else if (n->Ntype->Tspec == TS_PTR && sizeptobj(n->Ntype) == 0
-          && !vla_array_v64y(n->Ntype->Tsubt))
+          && !vla_array(n->Ntype->Tsubt))
 	error("Pointer operand of ++ or -- must point to object of known size");
     else
 	{
@@ -3267,7 +3267,7 @@ pincdec(struct node * n, int op)
 ** their standard library spellings.  Explicit declarations always win.
 */
 static SYMBOL *
-builtin_proto_v67d(SYMBOL *s, TYPE *result, TYPE *params, INT flags)
+builtin_proto(SYMBOL *s, TYPE *result, TYPE *params, INT flags)
 {
     SYMBOL d;
     memset(&d, 0, sizeof(d));
@@ -3280,7 +3280,7 @@ builtin_proto_v67d(SYMBOL *s, TYPE *result, TYPE *params, INT flags)
 }
 
 static SYMBOL *
-gnu_builtin_memlib_v13(SYMBOL *s)
+gnu_builtin_memlib(SYMBOL *s)
 {
     int is_set, is_compare;
     TYPE *result, *params;
@@ -3311,7 +3311,7 @@ gnu_builtin_memlib_v13(SYMBOL *s)
                            voidptrtype);
     }
 
-    return builtin_proto_v67d(s, result, params, 0);
+    return builtin_proto(s, result, params, 0);
 }
 
 /* GNU stdio builtins use real library prototypes, including the
@@ -3319,7 +3319,7 @@ gnu_builtin_memlib_v13(SYMBOL *s)
 ** handle (int), not a byte pointer. Keep the builtin symbol distinct
 ** from a source-local definition of the ordinary library name. */
 static SYMBOL *
-gnu_builtin_stdio_v65s(SYMBOL *s)
+gnu_builtin_stdio(SYMBOL *s)
 {
     const char *name = s->Sname;
     TYPE *params, *str, *stream, *result = inttype;
@@ -3365,7 +3365,7 @@ gnu_builtin_stdio_v65s(SYMBOL *s)
                     findtype(TS_PTR, findqtype(voidtype, TF_CONST)));
         break;
     }
-    return builtin_proto_v67d(s, result, params, 0);
+    return builtin_proto(s, result, params, 0);
 }
 
 /* Alloca is a caller-frame allocation expression, not an external
@@ -3375,14 +3375,14 @@ gnu_builtin_stdio_v65s(SYMBOL *s)
 ** frame anchor and emits no unresolved alloca relocation.
 */
 static SYMBOL *
-gnu_builtin_alloca_v31(SYMBOL *s)
+gnu_builtin_alloca(SYMBOL *s)
 {
 
     if (strcmp(s->Sname, "alloca") != 0
       && strcmp(s->Sname, "__builtin_alloca") != 0)
         return s;
 
-    return builtin_proto_v67d(s, voidptrtype,
+    return builtin_proto(s, voidptrtype,
         findptype(TS_PARAM, NULL, siztype), SF_ALLOCA);
 }
 
@@ -3390,7 +3390,7 @@ gnu_builtin_alloca_v31(SYMBOL *s)
 ** interface. A static or already defined user function is not a builtin.
 */
 static int
-gnu_alloca_decl_v59q(SYMBOL *s)
+gnu_alloca_decl(SYMBOL *s)
 {
     TYPE *p;
     if (s->Sclass != SC_EXTREF && s->Sclass != SC_XEXTREF)
@@ -3411,7 +3411,7 @@ gnu_alloca_decl_v59q(SYMBOL *s)
 ** Level zero always reads the actual return PC, including dynamic frames.
 */
 static NODE *
-gnu_return_address_v59q(void)
+gnu_return_address(void)
 {
     NODE *level;
     nextoken();
@@ -3444,7 +3444,7 @@ gnu_return_address_v59q(void)
 ** The two optional control operands must be integral constants.
 */
 static NODE *
-gnu_prefetch_v59p(void)
+gnu_prefetch(void)
 {
     NODE *addr, *arg;
     int i;
@@ -3483,7 +3483,7 @@ gnu_prefetch_v59p(void)
 ** A result of zero is conservative when the front end cannot prove
 ** constancy; no operand code or reference is emitted. */
 static NODE *
-gnu_constant_p_v59t(void)
+gnu_constant_p(void)
 {
     NODE *arg;
     int saved_const = constexpr, saved_refs = stackrefs;
@@ -3519,7 +3519,7 @@ gnu_constant_p_v59t(void)
 ** by stdarg.h. Lower directly to existing typed expression nodes; no
 ** new runtime helper, IR opcode or calling convention is needed. */
 static NODE *
-gnu_va_v61j(SYMBOL *s)
+gnu_va(SYMBOL *s)
 {
     NODE *ap, *arg, *n;
     TYPE *t;
@@ -3554,11 +3554,11 @@ gnu_va_v61j(SYMBOL *s)
           || t->Tspec == TS_ARRAY || tisbitf(t)
           || (tisarith(t) && (t->Tspec == TS_FLOAT
                               || tbitsize(t) < TGSIZ_WORD))) {
-            return expr_error_v67f("Invalid or unpromoted va_arg type");
+            return expr_error("Invalid or unpromoted va_arg type");
         }
         words = sizetype(t);
         if (words <= 0 || words > 0777777L) {
-            return expr_error_v67f("Invalid va_arg size");
+            return expr_error("Invalid va_arg size");
         }
         /* Arguments occupy complete physical words, even for packed
         ** aggregates. The cursor is a C byte pointer, not a word address. */
@@ -3585,11 +3585,11 @@ gnu_va_v61j(SYMBOL *s)
         if (!t || t->Tspec != TS_PARINF || arg->Nop != Q_IDENT
           || (arg->Nid->Sclass != SC_ARG && arg->Nid->Sclass != SC_RARG)
           || arg->Nid->Spmnext) {
-            return expr_error_v67f("va_start requires the last named parameter of a variadic function");
+            return expr_error("va_start requires the last named parameter of a variadic function");
         }
         arg = convcast(strcontype, addrapply(arg));
     } else if (!cmputype(arg->Ntype, strcontype) || tismaybitptr(arg->Ntype)) {
-        return expr_error_v67f("Invalid va_copy source");
+        return expr_error("Invalid va_copy source");
     }
     n = ndef(Q_ASGN, ap->Ntype, 0, ap, convasgn(ap->Ntype, arg));
     n->Nascast = CAST_NONE;
@@ -3601,7 +3601,7 @@ gnu_va_v61j(SYMBOL *s)
 ** its provisional identity until an explicit declaration resolves it.
 ** GAS/DOBJ can keep a plain-spelled definition local without export. */
 static SYMBOL *
-implicit_exit_v65v(SYMBOL *s)
+implicit_exit(SYMBOL *s)
 {
     SYMBOL d, *prior;
 
@@ -3609,11 +3609,11 @@ implicit_exit_v65v(SYMBOL *s)
         strcmp(s->Sname, "_exit"))
         return s;
     prior = findlinksym(s);
-    if (prior && !(prior->Sflags & SF_EXIT_BIND_V65V))
+    if (prior && !(prior->Sflags & SF_EXIT_BIND))
         return s;
     memset(&d, 0, sizeof(d));
     d.Sclass = SC_EXTREF;
-    d.Sflags = SF_NORETURN | SF_EXIT_BIND_V65V;
+    d.Sflags = SF_NORETURN | SF_EXIT_BIND;
     d.Stype = findftype(voidtype, findptype(TS_PARAM, NULL, inttype));
     s = funchk(0, SC_EXTREF, &d, s);
     ++s->Srefs;
@@ -3624,7 +3624,7 @@ implicit_exit_v65v(SYMBOL *s)
 ** Keep it out of the recursive primary-expression frame: nested
 ** parentheses otherwise reserve a symbol for every expression level. */
 static SYMBOL *
-implicit_function_decl_v1(SYMBOL *s, TYPE **declared)
+implicit_function_decl(SYMBOL *s, TYPE **declared)
 {
     SYMBOL d;
 
@@ -3648,7 +3648,7 @@ primary(void)
     switch (token)
 	{
 	case T_GENERIC:
-	    return genericexpr_v4();
+	    return genericexpr();
 
 	case Q_IDENT:
 	/*
@@ -3663,8 +3663,8 @@ primary(void)
                 ++s->Srefs;    /* Real linkage identity owns the reference */
             }
             if (cstdmode >= CSTD_C99) {
-                extern void inline_internal_ref_v66m(SYMBOL *);
-                inline_internal_ref_v66m(s);
+                extern void inline_internal_ref(SYMBOL *);
+                inline_internal_ref(s);
             }
 	    nextoken();		/* then flush token, set up next */
 	    switch (s->Sclass)
@@ -3683,32 +3683,32 @@ primary(void)
 		    }
 	    if (strcmp(s->Sname, "__builtin_constant_p") == 0) {
 	        freesym(s);
-	        return gnu_constant_p_v59t();
+	        return gnu_constant_p();
 	    }
             if (clevkcc && !strncmp(s->Sname, "__builtin_va_", 13)
-              && (n = gnu_va_v61j(s)) != NULL)
+              && (n = gnu_va(s)) != NULL)
                 return n;
 	    if (strcmp(s->Sname, "__builtin_return_address") == 0) {
 		        freesym(s);
-		        return gnu_return_address_v59q();
+		        return gnu_return_address();
 		    }
 		    if (strcmp(s->Sname, "__builtin_prefetch") == 0) {
 		        freesym(s);
-		        return gnu_prefetch_v59p();
+		        return gnu_prefetch();
 		    }
-		    s = gnu_builtin_memlib_v13(s);
+		    s = gnu_builtin_memlib(s);
 		    if (s->Sclass == SC_UNDEF)
-		        s = gnu_builtin_stdio_v65s(s);
+		        s = gnu_builtin_stdio(s);
 		    if (s->Sclass == SC_UNDEF)
-		        s = gnu_builtin_alloca_v31(s);
+		        s = gnu_builtin_alloca(s);
                     if (s->Sclass == SC_UNDEF)
-                        s = implicit_exit_v65v(s);
+                        s = implicit_exit(s);
 		    if (s->Sclass == SC_UNDEF)
 			{
 			/* Pretend we declared this identifier as
 			** "extern int ident();" in the current block.
 			*/
-			    s = implicit_function_decl_v1(s, &declared);
+			    s = implicit_function_decl(s, &declared);
 			}
 
 	    /* Now can drop through to handle normally */
@@ -3800,7 +3800,7 @@ primary(void)
 }
 
 
-/* GENERICEXPR_V4 - Parse a C11 generic selection.
+/* GENERICEXPR - Parse a C11 generic selection.
 **
 ** The controlling expression and unselected associations are parsed for
 ** diagnostics but are deliberately not linked into the returned tree, so
@@ -3810,7 +3810,7 @@ primary(void)
 ** removed, but integer promotions are not performed.
 */
 static NODE *
-genericexpr_v4(void)
+genericexpr(void)
 {
     NODE *control, *assoclist, *a, *q, *selected, *defexpr;
     TYPE *ct, *at;
@@ -3858,7 +3858,7 @@ genericexpr_v4(void)
             }
         else
             {
-            if (!((TOKTYPE_V67C(token) == TKTY_RWTYPE || istypedef_v61n())))
+            if (!((TOKTYPE(token) == TKTY_RWTYPE || istypedef())))
                 {
                 error("Type name or default expected in _Generic");
                 return ndeft(N_UNDEF, deftype);
@@ -4012,14 +4012,14 @@ bin_muuo(void)
     */
     if (!n || !n->Nleft || !n->Nleft->Nleft)
 	{
-	return expr_error_v67f("Must be exactly five args to \"imuuo\"");
+	return expr_error("Must be exactly five args to \"imuuo\"");
 	}
 
     temp = n->Nleft->Nleft;
     if (!temp->Nleft || !temp->Nleft->Nleft
       || temp->Nleft->Nleft->Nleft != NULL)
 	{
-	return expr_error_v67f("Must be exactly five args to \"imuuo\"");
+	return expr_error("Must be exactly five args to \"imuuo\"");
 	}
 
     if (param1->Nop != N_SCONST || (param1->Nflag & (NF_STRWIDE | NF_STR9)))
@@ -4092,7 +4092,7 @@ bin_muuo(void)
 ** word offset by 36. On native KCC INT is only one 36-bit word.
 ** The standard result has size_t (unsigned 36-bit) type. */
 static int
-offset_add_v66c(unsigned INT *off, unsigned INT delta)
+offset_add(unsigned INT *off, unsigned INT delta)
 {
     if (delta > (unsigned INT)0777777777777 - *off) {
         error("Member offset exceeds size_t");
@@ -4105,7 +4105,7 @@ offset_add_v66c(unsigned INT *off, unsigned INT delta)
 /* Exact element stride in C bytes for an offsetof array designator.
 ** Do not round a char/short array up to a word boundary. */
 static unsigned INT
-offset_stride_v66c(TYPE *t)
+offset_stride(TYPE *t)
 {
     unsigned INT count = 1, bytes;
     const unsigned INT max = (unsigned INT)0777777777777;
@@ -4200,7 +4200,7 @@ bin_offsetof(void)
             delta += phase / TGSIZ_CHAR;
             phase %= TGSIZ_CHAR;
         }
-        if (!offset_add_v66c(&off, delta))
+        if (!offset_add(&off, delta))
             break;
         while (token == T_LBRACK) {
             nextoken();
@@ -4233,12 +4233,12 @@ bin_offsetof(void)
                 goto done;
             }
             t = t->Tsubt;
-            stride = offset_stride_v66c(t);
+            stride = offset_stride(t);
             if (!stride || index > (unsigned INT)0777777777777 / stride) {
                 error("Invalid array member stride or offset in _KCC_offsetof");
                 goto done;
             }
-            if (!offset_add_v66c(&off, index * stride))
+            if (!offset_add(&off, index * stride))
                 goto done;
         }
         if (token != Q_DOT)
@@ -4386,7 +4386,7 @@ cmpatype(struct type * pt, struct type * at)
 }
 
 static int
-vla_object_v11(TYPE *t)
+vla_object(TYPE *t)
 {
     if (t == NULL)
         return 0;
@@ -4418,8 +4418,8 @@ chkadd(int op, struct node * n)
     /* Not both arith, check out pointer types */
     lt = n->Nleft->Ntype;
     rt = n->Nright->Ntype;
-    if ( (lt->Tspec == TS_PTR && !vla_object_v11(lt->Tsubt))
-      || (rt->Tspec == TS_PTR && !vla_object_v11(rt->Tsubt)))
+    if ( (lt->Tspec == TS_PTR && !vla_object(lt->Tsubt))
+      || (rt->Tspec == TS_PTR && !vla_object(rt->Tsubt)))
 	{
 	error("Pointer operand for + or - must point to valid object");
 	return n;
@@ -4438,7 +4438,7 @@ chkadd(int op, struct node * n)
 	    n->Ntype = rt;
 	    return n;
 	    }
-	return expr_error_v67f("Bad operand type combination for +");
+	return expr_error("Bad operand type combination for +");
 	}
     else	/* Handle Q_MINUS */
 	/* Not both arith, only allow the combinations
@@ -4456,6 +4456,6 @@ chkadd(int op, struct node * n)
 		return n;
 		}
 	    }
-	return expr_error_v67f("Bad operand type combination for -");
+	return expr_error("Bad operand type combination for -");
 	}
 }

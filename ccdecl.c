@@ -27,24 +27,24 @@ extern SYMBOL *symfxext(SYMBOL *);      /* CCSYM */
 extern SYMBOL *symftag(SYMBOL *);       /* CCSYM */
 extern SYMBOL *symfmember(SYMBOL *, SYMBOL *);  /* CCSYM */
 extern SYMBOL *symqcreat(SYMBOL *);     /* CCSYM */
-extern SYMBOL *vla_declscope_v12(void); /* CCSTMT */
-extern void vla_declregion_v12(void); /* CCSTMT */
+extern SYMBOL *vla_declscope(void); /* CCSTMT */
+extern void vla_declregion(void); /* CCSTMT */
 extern SYMBOL *isdupsym(SYMBOL *);      /* CCSYM */
 extern SYMBOL *beglsym(void);   /* CCSYM */
 extern TYPE *findctype(int, INT, unsigned INT, TYPE *),
-        *newvlatype_v11(INT, TYPE *),
+        *newvlatype(INT, TYPE *),
         *findtype(int, TYPE *), /* CCSYM */
         *findftype(TYPE *, TYPE *),                     /* CCSYM */
         *findptype(int, TYPE *, TYPE *);                        /* CCSYM */
 extern TYPE *tcomposite(TYPE *, TYPE *);                /* CCSYM */
 extern int  cmptype(TYPE *, TYPE *), cmputype(TYPE *, TYPE *);  /* CCSYM */
-extern INT  sizetype(TYPE *), alignoftype_v1(TYPE *); /* CCSYM */
+extern INT  sizetype(TYPE *), alignoftype(TYPE *); /* CCSYM */
 extern void copysym(SYMBOL *, SYMBOL *), ridlsym(SYMBOL *);     /* CCSYM */
 extern void mapintsym(SYMBOL *);                /* CCSYM */
 extern int  mapextsym(SYMBOL *);                /* CCSYM */
 extern void freesym(SYMBOL *);  /* CCSYM */
-extern NODE *labeldiff_v61o(NODE *);
-extern NODE *word36_init_v65h(NODE *, unsigned INT *);
+extern NODE *labeldiff(NODE *);
+extern NODE *word36_init(NODE *, unsigned INT *);
 extern NODE *evalexpr(NODE *);          /* CCEVAL */
 extern NODE *funstmt(void), *asgnexpr(void);    /* CCSTMT */
 extern NODE *exprconst(void);           /* CCSTMT */
@@ -55,10 +55,10 @@ extern NODE *convarrfn(NODE *);                    /* CCTYPE */
 extern TYPE *convfparam(TYPE *);                /* CCTYPE */
 extern int nextoken(void);                      /* CCLEX */
 extern void tokpush(int, SYMBOL *);             /* CCLEX */
-extern int lex_take_gnusize_v61n(void);
+extern int lex_take_gnusize(void);
 extern long lex_take_gnuattrs(void);              /* CCLEX */
-extern int lex_take_tagpacked_v61j(void);
-extern void taglayout_v61j(TYPE *);
+extern int lex_take_tagpacked(void);
+extern void taglayout(TYPE *);
 extern int expect (int);                        /* CCERR */
 
 /* Exported functions */
@@ -87,8 +87,8 @@ static TYPE *pbase(SYMBOL *);
 /* Restrict participates in type compatibility, but does not authorize
 ** alias optimizations. */
 
-static void palignas_v5(SYMBOL *);
-static INT symalign_v5(long);
+static void palignas(SYMBOL *);
+static INT symalign(long);
 static TYPE *qualarray (TYPE *type, int flags, int *oldflags);
 static void staticassertdecl(void);
 static TYPE *typeofspec(void);
@@ -104,30 +104,30 @@ static void plcmpare(TYPE *, TYPE *, int),
 static NODE *dodecl(int, SYMBOL *, SYMBOL *);
 static SYMBOL *declarator(SYMBOL *);
 static TYPE *addpp(TYPE *, TYPE *), *pushsztype(int, INT, INT, TYPE *),
-            *vlamake_v11(NODE *, TYPE *, INT), *vlaclone_v11(TYPE *, TYPE *),
-            *fnmaybitptrtype(TYPE *), *storagemaybitptrtype_v18(TYPE *),
+            *vlamake(NODE *, TYPE *, INT), *vlaclone(TYPE *, TYPE *),
+            *fnmaybitptrtype(TYPE *), *storagemaybitptrtype(TYPE *),
             *tagspec(int);
 static int fnmaybitptrtarget(TYPE *);
-static void vlabindtype_v11(TYPE *);
-static void vlamarkfn_v11(void);
-static int fnregcap_v11(void);
-static void vlaobjadd_v11(SYMBOL *);
-void vlaobjmark_v12(SYMBOL *, SYMBOL *);
+static void vlabindtype(TYPE *);
+static void vlamarkfn(void);
+static int fnregcap(void);
+static void vlaobjadd(SYMBOL *);
+void vlaobjmark(SYMBOL *, SYMBOL *);
 static SYMBOL *sdeclaration(SYMBOL *, SYMBOL *, INT *, int *, int *);
-static SYMBOL *sdeclanon_v7(SYMBOL *, SYMBOL *, TYPE *, INT *, int *, int *);
-static void anonpromote_v7(SYMBOL *, SYMBOL *, INT);
-static INT anonoffadd_v7(INT, INT);
-static int anoncontains_v7(TYPE *, SYMBOL *);
-static SYMBOL *anonroot_v7(TYPE *, SYMBOL *);
-static NODE *pizanon_v7(TYPE *, SYMBOL *);
+static SYMBOL *sdeclanon(SYMBOL *, SYMBOL *, TYPE *, INT *, int *, int *);
+static void anonpromote(SYMBOL *, SYMBOL *, INT);
+static INT anonoffadd(INT, INT);
+static int anoncontains(TYPE *, SYMBOL *);
+static SYMBOL *anonroot(TYPE *, SYMBOL *);
+static NODE *pizanon(TYPE *, SYMBOL *);
 NODE *pizer(SYMBOL *);
 static void errtwotyp(SYMBOL *, SYMBOL *), errdupsym(SYMBOL *);
 static TYPE *mkprox(SYMBOL *);
 static int nsetjmps(void);
 static NODE *piztype(TYPE *, int), *chkarith(TYPE *, NODE *, int),
             *pizstruct(TYPE *, int, int), *pizarray(TYPE *, int),
-            *pizdesigvalue(TYPE *), *pizanon_v7(TYPE *, SYMBOL *),
-            *pizmergeanon_v7(NODE *, NODE *, TYPE *),
+            *pizdesigvalue(TYPE *), *pizanon(TYPE *, SYMBOL *),
+            *pizmergeanon(NODE *, NODE *, TYPE *),
             *pexizer(int), *pizlist(void);
 static void pizflush(int);
 static int isauto(SYMBOL *), nisconst(NODE *);
@@ -136,21 +136,21 @@ static void Set_Register(SYMBOL *, int, int);
 
 /* VLA metadata is deliberately kept out of TYPE and SYMBOL so ordinary
 ** compilation pays no structure-size penalty.  VLA TYPE objects themselves
-** are non-interned (CCSYM newvlatype_v11), which makes a TYPE * a unique key
+** are non-interned (CCSYM newvlatype), which makes a TYPE * a unique key
 ** for its runtime bound expression.
 */
-struct vlainfo_v11 {
+struct vla_decl_info {
     TYPE *type;
     NODE *bound;
     SYMBOL *boundsym;
     int captured;
-    struct vlainfo_v11 *next;
+    struct vla_decl_info *next;
 };
 
-static unsigned int vlacounter_v11;
+static unsigned int vlacounter;
 
 static TYPE *
-vlamake_v11(NODE *bound, TYPE *subt, INT flags)
+vlamake(NODE *bound, TYPE *subt, INT flags)
 {
     TYPE *t;
 
@@ -158,33 +158,33 @@ vlamake_v11(NODE *bound, TYPE *subt, INT flags)
     ** Evaluate the original integer expression at its original precision,
     ** then convert its resulting extent once, before capture or reuse. */
     bound = convcast(inttype, bound);
-    t = newvlatype_v11(typbsiztab[TS_ARRAY] | flags, subt);
-    if (vlainfoadd_v12(t, bound, NULL, 0) != 0)
+    t = newvlatype(typbsiztab[TS_ARRAY] | flags, subt);
+    if (vlainfoadd(t, bound, NULL, 0) != 0)
         jerr("Out of memory for VLA metadata\n");
     return t;
 }
 
 static TYPE *
-vlaclone_v11(TYPE *old, TYPE *subt)
+vlaclone(TYPE *old, TYPE *subt)
 {
     NODE *bound;
-    bound = vlaboundexpr_v11(old);
+    bound = vlaboundexpr(old);
     if (bound == NULL) {
-        int_error("vlaclone_v11: missing metadata");
+        int_error("vlaclone: missing metadata");
         return findctype(TS_ARRAY, 0, 0, subt);
     }
-    return vlamake_v11(bound, subt, old->Tflag & TF_QUALS);
+    return vlamake(bound, subt, old->Tflag & TF_QUALS);
 }
 
 /* Only prototype types carry unspecified VLA extents. A definition's
 ** parameter objects retain their own bound expressions for entry code. */
 static TYPE *
-param_signature_v66l(TYPE *t)
+param_signature(TYPE *t)
 {
     TYPE *sub;
     INT flags;
     if (!t || (t->Tspec != TS_PTR && t->Tspec != TS_ARRAY)) return t;
-    sub = param_signature_v66l(t->Tsubt);
+    sub = param_signature(t->Tsubt);
     flags = t->Tflag;
     if (tisvla(t)) flags = (flags & ~TF_VLA) | TF_VLA_STAR;
     if (sub == t->Tsubt && flags == t->Tflag) return t;
@@ -192,7 +192,7 @@ param_signature_v66l(TYPE *t)
 }
 
 static int
-param_star_v66l(TYPE *t)
+param_star(TYPE *t)
 {
     for (; t && (t->Tspec == TS_ARRAY || t->Tspec == TS_PTR); t = t->Tsubt)
         if (t->Tspec == TS_ARRAY && (t->Tflag & TF_VLA_STAR)) return 1;
@@ -200,7 +200,7 @@ param_star_v66l(TYPE *t)
 }
 
 static int
-vlacontains_v11(TYPE *t)
+vlacontains(TYPE *t)
 {
     for (; t != NULL; t = t->Tsubt)
         if (tisvla(t))
@@ -238,19 +238,19 @@ declputd(char * cp, int val)
 }
 
 static int
-fnregcap_v11(void)
+fnregcap(void)
 {
-    return R_PRESERVE_COUNT - (fnvla_v11 ? 1 : 0);
+    return R_PRESERVE_COUNT - (fnvla ? 1 : 0);
 }
 
 static void
-vlamarkfn_v11(void)
+vlamarkfn(void)
 {
     SYMBOL *s;
 
-    if (fnvla_v11)
+    if (fnvla)
         return;
-    fnvla_v11 = 1;
+    fnvla = 1;
 
     /* AC14 is the VLA frame pointer.  If register allocation already used
     ** all five preserved ACs before the first VLA declaration, demote only
@@ -260,7 +260,7 @@ vlamarkfn_v11(void)
         return;
     s = Reg_Id[_reg_count - 1];
     if (s == NULL || s->Sreg != R_MAXREG) {
-        int_error("vlamarkfn_v11: AC14 register owner missing");
+        int_error("vlamarkfn: AC14 register owner missing");
         return;
     }
     if (s->Sclass == SC_RAUTO) {
@@ -272,7 +272,7 @@ vlamarkfn_v11(void)
         s->Sclass = SC_ARG;
         s->Sreg = 0;
     } else {
-        int_error("vlamarkfn_v11: bad AC14 symbol class %d", s->Sclass);
+        int_error("vlamarkfn: bad AC14 symbol class %d", s->Sclass);
         return;
     }
     Reg_Id[--_reg_count] = NULL;
@@ -284,13 +284,13 @@ vlamarkfn_v11(void)
 ** introducing a separate stack convention for a builtin expression.
 */
 void
-kcc_alloca_markfn_v31(void)
+kcc_alloca_markfn(void)
 {
-    vlamarkfn_v11();
+    vlamarkfn();
 }
 
 static SYMBOL *
-vlahidden_v11(char *stem, TYPE *typ)
+vlahidden(char *stem, TYPE *typ)
 {
     char name[40];
     char *cp = name;
@@ -299,13 +299,13 @@ vlahidden_v11(char *stem, TYPE *typ)
     *cp++ = SPC_IAUTO;
     while (*sp != '\0')
         *cp++ = *sp++;
-    cp = declputd(cp, (int)++vlacounter_v11);
+    cp = declputd(cp, (int)++vlacounter);
     *cp = '\0';
     return defauto(name, typ);
 }
 
 static void
-vlabindtype_v11(TYPE *t)
+vlabindtype(TYPE *t)
 {
     SYMBOL *bs;
 
@@ -313,33 +313,33 @@ vlabindtype_v11(TYPE *t)
         return;
     if (t->Tspec == TS_ARRAY) {
         if (tisvla(t)) {
-            if (vlaboundexpr_v11(t) == NULL) {
-                int_error("vlabindtype_v11: missing metadata");
+            if (vlaboundexpr(t) == NULL) {
+                int_error("vlabindtype: missing metadata");
                 return;
             }
-            bs = vlaboundsym_v11(t);
+            bs = vlaboundsym(t);
             if (bs == NULL) {
-                NODE *bound = vlaboundexpr_v11(t);
-                bs = vlahidden_v11("vlab", bound->Ntype);
-                vlaboundsetsym_v12(t, bs);
+                NODE *bound = vlaboundexpr(t);
+                bs = vlahidden("vlab", bound->Ntype);
+                vlaboundsetsym(t, bs);
             }
         }
-        vlabindtype_v11(t->Tsubt);
+        vlabindtype(t->Tsubt);
     } else if (t->Tspec == TS_PTR)
-        vlabindtype_v11(t->Tsubt);
+        vlabindtype(t->Tsubt);
 }
 
 static void
-vlaobjadd_v11(SYMBOL *s)
+vlaobjadd(SYMBOL *s)
 {
     TYPE *pt;
     SYMBOL *base;
 
     pt = findtype(TS_PTR, s->Stype->Tsubt);
-    base = vlahidden_v11("vlap", pt);
-    if (vlaobjaddmeta_v12(s, base, NULL) != 0)
+    base = vlahidden("vlap", pt);
+    if (vlaobjaddmeta(s, base, NULL) != 0)
         jerr("Out of memory for VLA object metadata\n");
-    vlabindtype_v11(s->Stype);
+    vlabindtype(s->Stype);
 }
 
 /* The adjusted-away outer array bound is still evaluated at entry.
@@ -347,7 +347,7 @@ vlaobjadd_v11(SYMBOL *s)
 ** arithmetic or sizeof, and need hidden fixed-frame storage. Build
 ** the entry statements in parameter declaration order. */
 static NODE *
-vlaparamdata_v11(SYMBOL *args)
+vla_param_init(SYMBOL *args)
 {
     NODE *head = NULL, **tail = &head, *d, *iz, *vz;
     SYMBOL *s;
@@ -356,18 +356,18 @@ vlaparamdata_v11(SYMBOL *args)
     for (s = args; s != NULL; s = s->Spmnext) {
         outer = s->Shproto;
         s->Shproto = NULL; /* temporary parameter declarator metadata */
-        if (param_star_v66l(outer) || param_star_v66l(s->Stype)) {
+        if (param_star(outer) || param_star(s->Stype)) {
             error("[*] is permitted only in function prototype scope");
             continue;
         }
         if (outer != NULL) {
-            *tail = ndefl(N_STATEMENT, vlaboundexpr_v11(outer));
+            *tail = ndefl(N_STATEMENT, vlaboundexpr(outer));
             tail = &(*tail)->Nright;
         }
-        if (!vlacontains_v11(s->Stype))
+        if (!vlacontains(s->Stype))
             continue;
-        vlamarkfn_v11();
-        vlabindtype_v11(s->Stype);
+        vlamarkfn();
+        vlabindtype(s->Stype);
         vz = ndeft(N_VLA, s->Stype);
         vz->Nid = s;
         iz = ndeflr(N_IZ, ndefident(s), vz);
@@ -391,16 +391,16 @@ static int inproto;     /* True when parsing a function prototype list.
 /* References in a definition's declarator (including VLA bounds) occur
 ** before curfn is installed. Discard these observations for declarations
 ** that turn out not to be function definitions. */
-static int inline_declarator_ref_v66m;
+static int inline_declarator_ref;
 
 void
-inline_internal_ref_v66m(SYMBOL *s)
+inline_internal_ref(SYMBOL *s)
 {
     if (cstdmode < CSTD_C99 || (s->Sclass != SC_INTDEF &&
         s->Sclass != SC_INTREF && s->Sclass != SC_INLINK)) return;
-    if (!curfn) inline_declarator_ref_v66m = 1;
-    else if (ISO_INLINE_CANDIDATE_V66M(curfn))
-        curfn->Sflags |= SF_INLINE_INTERNAL_V66M;
+    if (!curfn) inline_declarator_ref = 1;
+    else if (ISO_INLINE_CANDIDATE(curfn))
+        curfn->Sflags |= SF_INLINE_INTERNAL;
 }
 
 
@@ -414,7 +414,7 @@ static int nsdefs;      /* # of enum/struct/union side effect definitions seen.
 static int itags;       /* # of internal tags defined.  This is used only
                         ** to create unique names for internal tags. 
                         */
-static int ianonmem_v7; /* # of hidden C11 anonymous aggregate members. */
+static int ianonmem; /* # of hidden C11 anonymous aggregate members. */
 static int tntcnt;      /* # of tentative defs output.  Only used to initialize
                         ** tntdef(), by setting to -1.
                         */
@@ -448,7 +448,7 @@ initpar(void)
     nodeinit();                 /* No parse-tree nodes used */
     curfn = NULL;               /* Not in any function yet */
     itags = 0;                  /* Reset internal tag count for gensyms */
-    ianonmem_v7 = 0;             /* Reset anonymous-member gensym count */
+    ianonmem = 0;             /* Reset anonymous-member gensym count */
     nsdefs = 0;                 /* Reset side-effect def count for neatness */
     tntcnt = -1;                /* Reset tntdef() */
 }
@@ -496,7 +496,7 @@ extdef (void)
         return NULL;
         }
 
-    inline_declarator_ref_v66m = 0;
+    inline_declarator_ref = 0;
     pbase(&base);               /* Parse base (storage class & type) */
 
     if (token == T_SCOLON)      /* Only got a type (struct)? */
@@ -598,13 +598,13 @@ tntdef(void)
             s->Stype->Tspec == TS_FUNCT) {
             if (s->Sclass != SC_EXTDEF)
                 error("Inline function %S has no definition in this translation unit", s);
-            else if (ISO_INLINE_CANDIDATE_V66M(s)) {
-                if (s->Sflags & SF_INLINE_STATIC_V66M)
+            else if (ISO_INLINE_CANDIDATE(s)) {
+                if (s->Sflags & SF_INLINE_STATIC)
                     error("Inline-only function %S defines a modifiable static object", s);
-                if (s->Sflags & SF_INLINE_INTERNAL_V66M)
+                if (s->Sflags & SF_INLINE_INTERNAL)
                     error("Inline-only function %S references an internal-linkage identifier", s);
                 s->Sclass = SC_EXTREF;
-                s->Sflags |= SF_INLINE_ONLY_V66M;
+                s->Sflags |= SF_INLINE_ONLY;
             }
         }
         switch (s->Sclass)
@@ -693,15 +693,15 @@ fn_abi_cast_call(NODE *n)
 ** nodes, inline assembly, calls, an overfull work stack, or more than 4096
 ** visited nodes all disable the optimization.
 */
-enum abi_scan_v67d {
-    ABI_LEAF_V67D, ABI_DIMODE_V67D, ABI_REFS_V67D
+enum abi_scan {
+    ABI_LEAF, ABI_DIMODE, ABI_REFS
 };
 
 /* Classify only the node layouts accepted by the existing ABI scans.
 ** Do not interpret constant/symbol payloads as child pointers. */
 /* A zero entry rejects an unknown opcode. Store one byte per token
 ** rather than emitting a separate switch dispatch for each scan. */
-static const unsigned char abi_edges_v67d[NTOKDEFS] = {
+static const unsigned char abi_edges[NTOKDEFS] = {
     [Q_IDENT] = 1, [N_ICONST] = 1, [N_PCONST] = 1,
     [N_ECONST] = 1, [N_FCONST] = 1, [N_SCONST] = 1,
     [N_VCONST] = 1, [Q_BREAK] = 1, [Q_CONTINUE] = 1,
@@ -727,17 +727,17 @@ static const unsigned char abi_edges_v67d[NTOKDEFS] = {
 };
 
 static int
-abi_children_v67d(int op)
+abi_children(int op)
 {
     if (op < 0 || op >= NTOKDEFS) return -1;
-    return (int)abi_edges_v67d[op] - 1;
+    return (int)abi_edges[op] - 1;
 }
 
 /* A positive result is a conservative rejection for leaf/width scans,
 ** or a saturated reference count for reference scans. Preserve the
 ** original 128-entry worklist, 4096 visit bound and right-first order. */
 static int
-abi_scan_v67d(NODE *root, int mode, SYMBOL *sym, int limit, int *has_query)
+abi_scan(NODE *root, int mode, SYMBOL *sym, int limit, int *has_query)
 {
     NODE *work[128], *n;
     int sp = 0, visits = 0, count = 0, op, children;
@@ -747,15 +747,15 @@ abi_scan_v67d(NODE *root, int mode, SYMBOL *sym, int limit, int *has_query)
         n = work[--sp];
         if (++visits > 4096) return limit;
         op = n->Nop;
-        if (mode == ABI_LEAF_V67D) {
+        if (mode == ABI_LEAF) {
             if (op == N_FNCALL || fn_abi_cast_call(n)) return limit;
             if (op == Q_QUERY && has_query) *has_query = 1;
-        } else if (mode == ABI_DIMODE_V67D) {
+        } else if (mode == ABI_DIMODE) {
             if (tisdimode(n->Ntype)) return limit;
         } else if (op == Q_IDENT && n->Nid == sym) {
             if (++count >= limit) return limit;
         }
-        children = abi_children_v67d(op);
+        children = abi_children(op);
         if (children < 0) return limit;
         if ((children & 1) && n->Nleft) {
             if (sp >= 128) return limit;
@@ -772,13 +772,13 @@ abi_scan_v67d(NODE *root, int mode, SYMBOL *sym, int limit, int *has_query)
 static int
 fn_abi_leaf(NODE *root, int *has_query)
 {
-    return !abi_scan_v67d(root, ABI_LEAF_V67D, NULL, 1, has_query);
+    return !abi_scan(root, ABI_LEAF, NULL, 1, has_query);
 }
 
 static int
 fn_abi_has_dimode(NODE *root)
 {
-    return abi_scan_v67d(root, ABI_DIMODE_V67D, NULL, 1, NULL);
+    return abi_scan(root, ABI_DIMODE, NULL, 1, NULL);
 }
 
 /* FN_ABI_QUERY_NORMAL - Is this scalar ?: safe to merge in a normal AC?
@@ -810,7 +810,7 @@ fn_abi_query_normal_expr(NODE *n, int depth)
 }
 
 int
-query_normal_v64h(NODE *n)
+query_normal(NODE *n)
 {
     if (!n || n->Nop != Q_QUERY || sizetype(n->Ntype) != 1 || !n->Nright)
         return 0;
@@ -848,7 +848,7 @@ fn_abi_mark_normal_queries(NODE *root)
         default:
             break;
         }
-        if (n->Nop == Q_QUERY && query_normal_v64h(n))
+        if (n->Nop == Q_QUERY && query_normal(n))
             n->Nflag |= NF_QUERYNORMAL;
         if (n->Nleft && sp < 255)
             work[sp++] = n->Nleft;
@@ -940,7 +940,7 @@ fn_abi_param_after_query_1(NODE *n, SYMBOL *sym, int seen, int depth,
         return 0;
 
     default:
-        own = abi_children_v67d(op);
+        own = abi_children(op);
         if (op == N_FNCALL || own < 0) return 1;
         if (own == 0) return 0;
         if (own & 1) left = n->Nleft;
@@ -1007,7 +1007,7 @@ fn_abi_tailonly(NODE *root)
             right = n->Nright;
             tail = 0;
         } else {
-            int children = abi_children_v67d(op);
+            int children = abi_children(op);
             if (children < 0) return 0;
             if (op == Q_RETURN && n->Nright && n->Nright->Nop == N_FNCALL) {
                 if (sp >= 128) return 0;
@@ -1045,7 +1045,7 @@ fn_abi_tailonly(NODE *root)
 static int
 fn_abi_param_used(NODE *root, SYMBOL *sym)
 {
-    return abi_scan_v67d(root, ABI_REFS_V67D, sym, 1, NULL);
+    return abi_scan(root, ABI_REFS, sym, 1, NULL);
 }
 
 /* FN_ABI_DROP_FIRST_CALL - Parameter dies at the first bare call.
@@ -1137,7 +1137,7 @@ fn_abi_drop_call(NODE *body, SYMBOL *sym, int used)
 ** The existing conservative suffix walk must prove absence of use.
 */
 static int
-fn_abi_simple_call_v66g(NODE *body, SYMBOL *sym)
+fn_abi_simple_call(NODE *body, SYMBOL *sym)
 {
     NODE *stmt = body, *e, *a;
     if (stmt && stmt->Nop == N_STATEMENT && stmt->Nleft &&
@@ -1187,7 +1187,7 @@ fn_abi_simple_call_v66g(NODE *body, SYMBOL *sym)
 static int
 fn_abi_param_refs(NODE *root, SYMBOL *sym)
 {
-    return abi_scan_v67d(root, ABI_REFS_V67D, sym, 2, NULL);
+    return abi_scan(root, ABI_REFS, sym, 2, NULL);
 }
 
 /* FN_ABI_DIRECT_PEER_SIMPLE - True when the operand opposite a direct
@@ -1221,7 +1221,7 @@ fn_abi_param_direct_use(NODE *n, SYMBOL *sym)
     if (n == NULL || n->Nop == Q_IDENT)
         return 0;
     left = right = NULL;
-    lhit = abi_children_v67d(n->Nop);
+    lhit = abi_children(n->Nop);
     if (lhit <= 0) return 0;
     if (lhit & 1) left = n->Nleft;
     if (lhit & 2) right = n->Nright;
@@ -1276,7 +1276,7 @@ fn_abi_param_modified(NODE *n, SYMBOL *sym)
         break;
     default:
         {
-            int children = abi_children_v67d(n->Nop);
+            int children = abi_children(n->Nop);
             if (children < 0) return 1;
             if (children & 1) l = n->Nleft;
             if (children & 2) r = n->Nright;
@@ -1294,7 +1294,7 @@ fn_abi_param_modified(NODE *n, SYMBOL *sym)
 ** The parser appends an empty synthetic return after the compound.
 ** The existing read-once and argument eligibility checks still apply. */
 static int
-fn_abi_terminal_wide_v66b(NODE *body)
+fn_abi_terminal_wide(NODE *body)
 {
     NODE *n, *l, *r;
 
@@ -1352,7 +1352,7 @@ promote_abi_params(SYMBOL *args, SYMBOL *fn, NODE *body)
             leaf = fn_abi_leaf(body, &has_query);
             if (!leaf)
                 return;
-            terminal_wide = fn_abi_terminal_wide_v66b(body);
+            terminal_wide = fn_abi_terminal_wide(body);
             for (s = args; s; s = s->Spmnext) {
                 siz = sizetype(s->Stype);
                 if ((siz != 1 && siz != 2)
@@ -1392,7 +1392,7 @@ promote_abi_params(SYMBOL *args, SYMBOL *fn, NODE *body)
         if (s->Sclass == SC_ARG) {
             if (!fn_abi_drop_call(body, s, 0)
               && !((fn_abi_param_refs(body, s) == 1 ||
-                   (optgen && fn_abi_simple_call_v66g(body, s)))
+                   (optgen && fn_abi_simple_call(body, s)))
                    && fn_abi_drop_call(body, s, 1)))
                 ++need;
         } else if (s->Sclass != SC_RARG)
@@ -1442,7 +1442,7 @@ promote_abi_params(SYMBOL *args, SYMBOL *fn, NODE *body)
               && s->Svalue <= GCCABI_RET_REGS
               && fn_abi_param_after_query(body, s))
                 ++nsave;
-        if (_reg_count + nsave > fnregcap_v11())
+        if (_reg_count + nsave > fnregcap())
             return;
 
         for (s = args; s; s = s->Spmnext) {
@@ -1467,7 +1467,7 @@ promote_abi_params(SYMBOL *args, SYMBOL *fn, NODE *body)
     }
 
 preserve_params:
-    if (_reg_count + need > fnregcap_v11())
+    if (_reg_count + need > fnregcap())
         return;
 
     for (s = args; s; s = s->Spmnext) {
@@ -1492,7 +1492,7 @@ preserve_params:
         ** all others use the normal preserved-AC binding.
         */
         if ((fn_abi_param_refs(body, s) == 1 ||
-             (optgen && fn_abi_simple_call_v66g(body, s)))
+             (optgen && fn_abi_simple_call(body, s)))
           && fn_abi_drop_call(body, s, 1)) {
             if (s->Sclass == SC_ARG)
                 s->Sclass = SC_RARG;
@@ -1520,7 +1520,7 @@ preserve_params:
 ** retain their existing direct-register/stack paths.
 */
 static NODE *
-oldparamdata_v61w(SYMBOL **args)
+build_oldparamdata(SYMBOL **args)
 {
     SYMBOL *s, *in;
     NODE *head = NULL, *tail = NULL, *d;
@@ -1536,7 +1536,7 @@ oldparamdata_v61w(SYMBOL **args)
         }
         name[0] = SPC_IAUTO;
         name[1] = 'a';
-        end = declputd(name + 2, (int)++vlacounter_v11);
+        end = declputd(name + 2, (int)++vlacounter);
         *end = '\0';
         in = creatsym(name);
         in->Sclass = SC_ARG;
@@ -1561,13 +1561,13 @@ oldparamdata_v61w(SYMBOL **args)
 /* Record the declaration's own specifiers, not the accumulated inline
 ** flag. A block-scope extern is not a file-scope declaration. */
 static void
-inline_decl_v66m(SYMBOL *s, SYMBOL *d, int baseclass, int def)
+inline_decl(SYMBOL *s, SYMBOL *d, int baseclass, int def)
 {
     if (cstdmode < CSTD_C99 || (!def && lsymhead) ||
         (s->Sclass != SC_EXTDEF && s->Sclass != SC_EXTREF &&
          s->Sclass != SC_XEXTREF)) return;
     if (baseclass != SC_UNDEF || !(d->Sflags & SF_INLINE))
-        s->Sflags |= SF_INLINE_NONPLAIN_V66M;
+        s->Sflags |= SF_INLINE_NONPLAIN;
 }
 
 static NODE *
@@ -1603,11 +1603,11 @@ funcdef(SYMBOL *b, SYMBOL *d, SYMBOL *syment)
     curfnloc = curfnnew;
                 /* Remember context for error messages */
     if (!b->Stype)
-        d->Sflags |= SF_DEFAULTINT_V65U;
+        d->Sflags |= SF_DEFAULTINT;
     curfn = syment = funchk(1, b->Sclass, d, syment);   /* Do funct decl */
-    if (inline_declarator_ref_v66m && cstdmode >= CSTD_C99 &&
-        ISO_INLINE_CANDIDATE_V66M(curfn))
-        curfn->Sflags |= SF_INLINE_INTERNAL_V66M;
+    if (inline_declarator_ref && cstdmode >= CSTD_C99 &&
+        ISO_INLINE_CANDIDATE(curfn))
+        curfn->Sflags |= SF_INLINE_INTERNAL;
                                 /* which may update symbol and may also */
                                 /* do old-style <decl-list> parse! */
 
@@ -1619,9 +1619,9 @@ funcdef(SYMBOL *b, SYMBOL *d, SYMBOL *syment)
     ** the prototype.
     */
     maxauto = 0;
-    fnvla_v11 = 0;
+    fnvla = 0;
     if (!npartypes) {
-        oldparamdata = oldparamdata_v61w(&arghead);
+        oldparamdata = build_oldparamdata(&arghead);
         args = arghead;
     }
     n = 0;                              /* set up for first arg */
@@ -1639,7 +1639,7 @@ funcdef(SYMBOL *b, SYMBOL *d, SYMBOL *syment)
     if (npartypes && (npartypes-1 != nparidents))
         error("Missing identifier for parameter in function def");
 
-    vlaparamdata = vlaparamdata_v11(arghead);
+    vlaparamdata = vla_param_init(arghead);
     stackrefs = 0;                      /* and therefore no refs to them */
     nsjmps = nsetjmps();                /* Remember # of setjmp refs */
     statdecls = stattail = NULL;        /* No static declarations yet */
@@ -1670,14 +1670,14 @@ funcdef(SYMBOL *b, SYMBOL *d, SYMBOL *syment)
     /* Return completed parse tree */
     nreg = ndeflr(N_FUNCTION, header, nnode);
     nreg->Nreg = _reg_count;
-    if (optinstrument_v66f && !(syment->Sflags & SF_NOINSTR_V66F)) {
+    if (optinstrument && !(syment->Sflags & SF_NOINSTR)) {
         if (asmdialect != ASM_GAS ||
             (syment->Sflags & (TF_BLISS | TF_FORTRAN | TF_INTERRUPT)))
             error("Function instrumentation requires the normal C GAS ABI");
         else
-            nreg->Nflag |= NF_INSTRUMENT_V66F;
+            nreg->Nflag |= NF_INSTRUMENT;
     }
-    if (fnvla_v11)
+    if (fnvla)
         nreg->Nflag |= NF_VLA;
 
     return nreg;
@@ -1735,7 +1735,7 @@ nsetjmps(void)
 ** endlsym promotes it to the translation-unit linkage list.
 */
 static SYMBOL *
-scopeextern_v61y(SYMBOL *s, SYMBOL **local)
+scopeextern(SYMBOL *s, SYMBOL **local)
 {
     SYMBOL *target, *binding;
     TYPE *prior;
@@ -1825,7 +1825,7 @@ funchk(int def, int baseclass, SYMBOL *d, SYMBOL *s)
                     break;                      /* Keep internal linkage */
                     }
                 if (clevkcc && def && asmdialect == ASM_GAS && longidents &&
-                    (s->Sflags & SF_EXIT_BIND_V65V) &&
+                    (s->Sflags & SF_EXIT_BIND) &&
                     s->Stype == d->Stype) {
                     warn("Static definition of implicit library function %S", s);
                     break;
@@ -1841,7 +1841,7 @@ funchk(int def, int baseclass, SYMBOL *d, SYMBOL *s)
         case SC_UNDEF:          /* dpANS: default same as explicit "extern" */
         case SC_EXTREF:         /* Explicit "extern" */
             if (!def && lsymhead)
-                s = scopeextern_v61y(s, &binding);
+                s = scopeextern(s, &binding);
         /* "s" now points to the sym linked to.  If it has any linkage, we
         ** copy that, otherwise we use external linkage.
         */
@@ -1882,11 +1882,11 @@ funchk(int def, int baseclass, SYMBOL *d, SYMBOL *s)
             s = uniqsym(s);     /* No, ensure local if needed */
         s->Sclass = d->Sclass;          /* Copy the parsed class */
         s->Stype = d->Stype;            /* and the type specification */
-        s->Sflags |= d->Sflags & (SF_NORETURN | SF_NOINLINE | SF_INLINE | SF_NOINSTR_V66F);
-        inline_decl_v66m(s, d, baseclass, def);
+        s->Sflags |= d->Sflags & (SF_NORETURN | SF_NOINLINE | SF_INLINE | SF_NOINSTR);
+        inline_decl(s, d, baseclass, def);
         if (blockstatic)
-            s->Sflags |= SF_BLOCKSTATIC_V65U;
-        s->Sflags |= d->Sflags & SF_EXIT_BIND_V65V;
+            s->Sflags |= SF_BLOCKSTATIC;
+        s->Sflags |= d->Sflags & SF_EXIT_BIND;
         s->Srefs = 0;                   /* and reset usage cnt in case a ref */
         if (s->Sclass == SC_INTDEF || s->Sclass == SC_INTREF)
             mapintsym(s);               /* Set Smaplab (internal unique) */
@@ -1934,8 +1934,8 @@ funchk(int def, int baseclass, SYMBOL *d, SYMBOL *s)
         ** Explicit return types or ordinary extern declarations still
         ** require compatibility. */
         if (clevkcc && def && s->Sclass == SC_XEXTREF &&
-            (s->Sflags & SF_BLOCKSTATIC_V65U) &&
-            (d->Sflags & SF_DEFAULTINT_V65U) &&
+            (s->Sflags & SF_BLOCKSTATIC) &&
+            (d->Sflags & SF_DEFAULTINT) &&
             prior->Tspec == TS_FUNCT && prior->Tsubt == voidtype &&
             prior->Tproto && prior->Tproto->Tspec == TS_PARVOID &&
             d->Stype->Tsubt == inttype && !d->Stype->Tproto &&
@@ -2013,20 +2013,20 @@ funchk(int def, int baseclass, SYMBOL *d, SYMBOL *s)
         binding->Stype = d->Stype;
     else
         s->Stype = d->Stype;    /* Force the type specification */
-    s->Sflags |= d->Sflags & (SF_NORETURN | SF_NOINLINE | SF_INLINE | SF_NOINSTR_V66F);
+    s->Sflags |= d->Sflags & (SF_NORETURN | SF_NOINLINE | SF_INLINE | SF_NOINSTR);
     if (!blockstatic)
-        s->Sflags &= ~SF_BLOCKSTATIC_V65U;
+        s->Sflags &= ~SF_BLOCKSTATIC;
     /* Ordinary explicit external declarations end provisional status.
     ** A resolved internal definition retains its emitted spelling. */
-    if (!(d->Sflags & SF_EXIT_BIND_V65V) &&
+    if (!(d->Sflags & SF_EXIT_BIND) &&
         d->Sclass != SC_INTDEF && d->Sclass != SC_INTREF)
-        s->Sflags &= ~SF_EXIT_BIND_V65V;
+        s->Sflags &= ~SF_EXIT_BIND;
     if (!def)                   /* If this decl was just a ref, */
         --(s->Srefs);           /* then usage count to undo lookup bump */
     if (s->Sclass != SC_EXTDEF && s->Sclass != SC_INTDEF
       && !(s->Sclass == SC_XEXTREF && !def && lsymhead))
         s->Sclass = d->Sclass;  /* Force the storage class */
-    inline_decl_v66m(s, d, baseclass, def);
+    inline_decl(s, d, baseclass, def);
     return s;
 }
 
@@ -2237,7 +2237,7 @@ mkproto(SYMBOL *s)
 static TYPE *
 mkprox(SYMBOL *s)
 {
-    return s ? findptype(TS_PARAM, mkprox(s->Spmnext), param_signature_v66l(convfparam(s->Stype))) : NULL;
+    return s ? findptype(TS_PARAM, mkprox(s->Spmnext), param_signature(convfparam(s->Stype))) : NULL;
 }
 
 /* DATADEF - Parse top-level declaration that isn't a function definition.
@@ -2403,7 +2403,7 @@ decllist(SYMBOL *base, SYMBOL *defbase, SYMBOL *d, SYMBOL *s,
             NODE **r = root, **t = tail;
             if ((obj->Sclass == SC_AUTO || obj->Sclass == SC_RAUTO ||
                  obj->Sclass == SC_ISTATIC) &&
-                !vla_array_v64y(obj->Stype) && vlacontains_v11(obj->Stype)) {
+                !vla_array(obj->Stype) && vlacontains(obj->Stype)) {
                 NODE *vz = ndeft(N_VLA,obj->Stype);
                 vz->Nid = obj;
                 z = ndefl(N_DATA,ndeflr(N_IZ,ndefident(obj),vz));
@@ -2439,7 +2439,7 @@ decllist(SYMBOL *base, SYMBOL *defbase, SYMBOL *d, SYMBOL *s,
 ** explicitly declared by the program. Keep the existing KCC adapter's
 ** explicit signed char6 typedef and ordinary identifiers untouched. */
 int
-istypedef_v61n(void)
+istypedef(void)
 {
     return csymbol && (csymbol->Sclass == SC_TYPEDEF
         || (clevkcc && csymbol->Sclass == SC_UNDEF
@@ -2451,9 +2451,9 @@ isdecl(void)
 {
     return ((token == T_STATIC_ASSERT || token == T_STATIC_ASSERT2
         || token == T_ALIGNAS)
-        || TOKTYPE_V67C(token) == TKTY_RWSC
-        || TOKTYPE_V67C(token) == TKTY_RWTYPE
-        || istypedef_v61n());
+        || TOKTYPE(token) == TKTY_RWSC
+        || TOKTYPE(token) == TKTY_RWTYPE
+        || istypedef());
 }
 
 static void
@@ -2499,7 +2499,7 @@ typeofspec(void)
     nextoken();
     expect(T_LPAREN);
 
-    if (TOKTYPE_V67C(token) == TKTY_RWTYPE || istypedef_v61n())
+    if (TOKTYPE(token) == TKTY_RWTYPE || istypedef())
         {
         t = typename();
         expect(T_RPAREN);
@@ -2515,9 +2515,9 @@ typeofspec(void)
     return t;
 }
 
-/* SYMALIGN_V5 - Decode an explicit alignment request from symbol flags. */
+/* SYMALIGN - Decode an explicit alignment request from symbol flags. */
 static INT
-symalign_v5(long flags)
+symalign(long flags)
 {
     if (flags & SF_ALIGN4)
         return 4;
@@ -2528,7 +2528,7 @@ symalign_v5(long flags)
     return 0;
 }
 
-/* PALIGNAS_V5 - Parse one C11 _Alignas alignment-specifier.
+/* PALIGNAS - Parse one C11 _Alignas alignment-specifier.
 **
 ** KCC's PDP-10 object ABI has useful C-address-unit alignments 1, 2 and 4
 ** (9, 18 and 36 bits).  _Alignas(0) has no effect.  The type-name form uses
@@ -2536,7 +2536,7 @@ symalign_v5(long flags)
 ** query semantics cannot drift apart.
 */
 static void
-palignas_v5(SYMBOL *symp)
+palignas(SYMBOL *symp)
 {
     TYPE *t;
     INT a, old;
@@ -2549,10 +2549,10 @@ palignas_v5(SYMBOL *symp)
         }
     nextoken();
 
-    if (TOKTYPE_V67C(token) == TKTY_RWTYPE || istypedef_v61n())
+    if (TOKTYPE(token) == TKTY_RWTYPE || istypedef())
         {
         t = typename();
-        a = alignoftype_v1(t);
+        a = alignoftype(t);
         if (a == 0)
             error("Invalid type in _Alignas");
         }
@@ -2573,7 +2573,7 @@ palignas_v5(SYMBOL *symp)
         return;
         }
 
-    old = symalign_v5(symp->Sflags);
+    old = symalign(symp->Sflags);
     if (a <= old)
         return;
     symp->Sflags &= ~(SF_ALIGN1 | SF_ALIGN2 | SF_ALIGN4);
@@ -2614,7 +2614,7 @@ palignas_v5(SYMBOL *symp)
 
 /* Select an existing machine scalar; do not mutate a shared type. */
 static TYPE *
-gnusizetype_v61n(TYPE *t, int width)
+gnusizetype(TYPE *t, int width)
 {
     int spec, uns;
     if (!width) return t;
@@ -2656,7 +2656,7 @@ pbase(SYMBOL *symp)
     */
     for ( ; ; )
         {
-        int width = lex_take_gnusize_v61n();
+        int width = lex_take_gnusize();
         if (width) {
             if (gnusize && gnusize != width)
                 error("Conflicting PDP-10 size attributes");
@@ -2664,10 +2664,10 @@ pbase(SYMBOL *symp)
         }
         if (token == T_ALIGNAS)
             {
-            palignas_v5(symp);
+            palignas(symp);
             continue;
             }
-        if (TOKTYPE_V67C(token) == TKTY_RWTYPE)
+        if (TOKTYPE(token) == TKTY_RWTYPE)
             {
             /* Look for reserved word type-qualifiers or type-specifiers */
 
@@ -2917,7 +2917,7 @@ pbase(SYMBOL *symp)
             nextoken();                 /* On to next token */
             continue;
             }
-        else if (TOKTYPE_V67C(token) == TKTY_RWSC)
+        else if (TOKTYPE(token) == TKTY_RWSC)
             {
             /* Check storage class */
             if (!symp)
@@ -2977,7 +2977,7 @@ pbase(SYMBOL *symp)
         ** their types qualified except by typedefs.  But the qualifiers
         ** may follow the typedef, so we have to check after all's done.
         */
-        if (!t && !tflags && istypedef_v61n())
+        if (!t && !tflags && istypedef())
             {
             t = csymbol->Sclass == SC_TYPEDEF ? csymbol->Stype
                 : findctype(TS_UCHAR, 6, 1, (TYPE *)NULL);
@@ -2998,7 +2998,7 @@ pbase(SYMBOL *symp)
         /* The signedness and optional int specifier are orthogonal
         ** for short/long, but not for char or double. */
         if (sign == (PF_SIGNED | PF_UNSIGNED))
-            goto badspec_v67d;
+            goto badspec;
         switch (base) {
         case 0:
             if (!sign && !qflags && !restricted
@@ -3036,18 +3036,18 @@ pbase(SYMBOL *symp)
             break;
         case PF_DOUBLE:
         case PF_LONG | PF_DOUBLE:
-            if (sign) goto badspec_v67d;
+            if (sign) goto badspec;
             t = base == PF_DOUBLE ? dbltype : lngdbltype;
             break;
         default:
-        badspec_v67d:
+        badspec:
             error(errmsg);
             t = nt == flttype || (tflags & PF_DOUBLE) ? dbltype : inttype;
             break;
         }
         }
 
-    t = gnusizetype_v61n(t, gnusize);
+    t = gnusizetype(t, gnusize);
     if (restricted && cstdmode >= CSTD_C99) {
         TYPE *rt = t;
         /* Qualification of an array typedef applies to its elements. */
@@ -3097,8 +3097,8 @@ pbase(SYMBOL *symp)
         INT aflags;
 
         symp->Stype = t;
-        if (symalign_v5(symp->Sflags) != 0 && t != NULL
-          && alignoftype_v1(t) > symalign_v5(symp->Sflags))
+        if (symalign(symp->Sflags) != 0 && t != NULL
+          && alignoftype(t) > symalign(symp->Sflags))
             error("_Alignas specifies alignment weaker than natural alignment");
         aflags = lex_take_gnuattrs();
         symp->Sflags |= aflags;
@@ -3143,11 +3143,11 @@ qualarray (TYPE* type, int flags, int* oldflags)
 ** An incomplete tag may be referenced inside its own member list, but it
 ** cannot be defined again there in the same scope.
 */
-struct tagdef_context_v1 {
+struct tagdef_context {
     SYMBOL *tag;
-    struct tagdef_context_v1 *prev;
+    struct tagdef_context *prev;
 };
-static struct tagdef_context_v1 *active_tagdefs_v1;
+static struct tagdef_context *active_tagdefs;
 
 /* TAGSPEC - Handles tag for struct/union/enum
 */
@@ -3197,8 +3197,8 @@ tagspec(int typ)                /* TS_STRUCT, TS_UNION, or TS_ENUM */
     */
     if (tagsym && token == T_LBRACE)    /* If this will be a definition */
         {
-        struct tagdef_context_v1 *ctx;
-        for (ctx = active_tagdefs_v1; ctx != NULL; ctx = ctx->prev)
+        struct tagdef_context *ctx;
+        for (ctx = active_tagdefs; ctx != NULL; ctx = ctx->prev)
             if (ctx->tag == tagsym)
                 {
                 error("Nested redefinition of tag: %S", tagsym);
@@ -3259,7 +3259,7 @@ tagspec(int typ)                /* TS_STRUCT, TS_UNION, or TS_ENUM */
 
     /* A prefix tag attribute belongs to this definition, not to its
     ** first member. Leave attributes on non-defining references alone. */
-    packed = typ != TS_ENUM && lex_take_tagpacked_v61j();
+    packed = typ != TS_ENUM && lex_take_tagpacked();
     /* Define the structure. */
     nextoken();                         /* Flush the left brace */
     if (typ == TS_ENUM)
@@ -3274,7 +3274,7 @@ tagspec(int typ)                /* TS_STRUCT, TS_UNION, or TS_ENUM */
     tagsym->Sclass = SC_TAG;            /* Struct is now defined */
     if (typ != TS_ENUM) {
         if (packed) packstruct(tagsym->Stype);
-        taglayout_v61j(tagsym->Stype);
+        taglayout(tagsym->Stype);
     }
     return tagsym->Stype;
 }
@@ -3426,7 +3426,7 @@ packstruct(TYPE *t)
     t->Tsize = (t->Tbytes + (TGSIZ_WORD/TGSIZ_CHAR) - 1)
              / (TGSIZ_WORD/TGSIZ_CHAR);
     t->Tsmtag->Sflags |= SF_PACKED;
-    taglayout_v61j(t);
+    taglayout(t);
 }
 
 
@@ -3506,15 +3506,15 @@ sdeclenum(SYMBOL *tag)
 static INT
 sdeclstruct(SYMBOL *tag, int typ)
 {
-    struct tagdef_context_v1 context;
+    struct tagdef_context context;
     SYMBOL *lastmem = tag;
     INT maxsize = 0, offset = 0;
     int boffset = 0, inbitf = 0;
     int savpok = paramok;
 
     context.tag = tag;
-    context.prev = active_tagdefs_v1;
-    active_tagdefs_v1 = &context;
+    context.prev = active_tagdefs;
+    active_tagdefs = &context;
     paramok = 0;                        /* Not OK to collect param syms */
     while (!eof && token != T_RBRACE)
         {
@@ -3530,7 +3530,7 @@ sdeclstruct(SYMBOL *tag, int typ)
         offset = boffset = inbitf = 0;  /* Start over with zero offset */
         }
     paramok = savpok;                   /* Restore saved paramok */
-    active_tagdefs_v1 = context.prev;
+    active_tagdefs = context.prev;
 
     /* A flexible array member requires at least one other named member.
     ** Unnamed bit-fields do not satisfy this C99 constraint.
@@ -3556,14 +3556,14 @@ sdeclstruct(SYMBOL *tag, int typ)
     return maxsize;
 }
 
-/* ANONOFFADD_V7 - Add a physical anonymous-member offset to a child
+/* ANONOFFADD - Add a physical anonymous-member offset to a child
 ** member offset.  Anonymous aggregates are word-aligned by the normal KCC
 ** layout rules, so OUTER is non-negative here.  Negative child offsets use
 ** KCC's encoded byte/bit-field representation, whose word component advances
 ** in units of 010000 (64*64).
 */
 static INT
-anonoffadd_v7(INT outer, INT inner)
+anonoffadd(INT outer, INT inner)
 {
     if (outer < 0) {
         int_error("anonymous aggregate has non-word physical offset");
@@ -3572,7 +3572,7 @@ anonoffadd_v7(INT outer, INT inner)
     return (inner >= 0) ? outer + inner : inner - outer * 010000L;
 }
 
-/* ANONPROMOTE_V7 - Install lookup-only aliases for the visible named members
+/* ANONPROMOTE - Install lookup-only aliases for the visible named members
 ** of an anonymous struct/union.  These aliases deliberately do not appear on
 ** the physical Ssmnext member chain, so sizeof/layout and positional
 ** initialization continue to see exactly one anonymous aggregate member.
@@ -3580,15 +3580,15 @@ anonoffadd_v7(INT outer, INT inner)
 ** named member for designated-initializer path reconstruction.
 */
 static void
-anonpromote_v7(SYMBOL *outertag, SYMBOL *sourcetag, INT baseoff)
+anonpromote(SYMBOL *outertag, SYMBOL *sourcetag, INT baseoff)
 {
     SYMBOL *m, *old, *a;
 
     for (m = sourcetag->Ssmnext; m != NULL; m = m->Ssmnext) {
         if (m->Sflags & SF_ANONMEM) {
             if (m->Stype != NULL && m->Stype->Tsmtag != NULL)
-                anonpromote_v7(outertag, m->Stype->Tsmtag,
-                               anonoffadd_v7(baseoff, m->Ssmoff));
+                anonpromote(outertag, m->Stype->Tsmtag,
+                               anonoffadd(baseoff, m->Ssmoff));
             continue;
         }
 
@@ -3601,20 +3601,20 @@ anonpromote_v7(SYMBOL *outertag, SYMBOL *sourcetag, INT baseoff)
         a = creatsym(m->Sname);
         a->Sflags |= SF_MEMBER | SF_ANONALIAS;
         a->Sclass = SC_MEMBER;
-        a->Ssmoff = anonoffadd_v7(baseoff, m->Ssmoff);
+        a->Ssmoff = anonoffadd(baseoff, m->Ssmoff);
         a->Stype = m->Stype;
         a->Ssmtag = outertag;
         a->Ssmnext = m;
     }
 }
 
-/* ANONCONTAINS_V7 / ANONROOT_V7 - Find the first physical anonymous member
+/* ANONCONTAINS / ANONROOT - Find the first physical anonymous member
 ** on the path from aggregate T to TARGETTAG.  This avoids persistent path
 ** objects: nested anonymous paths are recovered from the physical member
 ** chains only when a designated initializer needs them.
 */
 static int
-anoncontains_v7(TYPE *t, SYMBOL *targettag)
+anoncontains(TYPE *t, SYMBOL *targettag)
 {
     SYMBOL *m;
 
@@ -3623,13 +3623,13 @@ anoncontains_v7(TYPE *t, SYMBOL *targettag)
     if (t->Tsmtag == targettag)
         return 1;
     for (m = t->Tsmtag->Ssmnext; m != NULL; m = m->Ssmnext)
-        if ((m->Sflags & SF_ANONMEM) && anoncontains_v7(m->Stype, targettag))
+        if ((m->Sflags & SF_ANONMEM) && anoncontains(m->Stype, targettag))
             return 1;
     return 0;
 }
 
 static SYMBOL *
-anonroot_v7(TYPE *t, SYMBOL *leaf)
+anonroot(TYPE *t, SYMBOL *leaf)
 {
     SYMBOL *m;
 
@@ -3637,16 +3637,16 @@ anonroot_v7(TYPE *t, SYMBOL *leaf)
         return NULL;
     for (m = t->Tsmtag->Ssmnext; m != NULL; m = m->Ssmnext)
         if ((m->Sflags & SF_ANONMEM)
-          && anoncontains_v7(m->Stype, leaf->Ssmtag))
+          && anoncontains(m->Stype, leaf->Ssmtag))
             return m;
     return NULL;
 }
 
-/* SDECLANON_V7 - Add one physical anonymous aggregate member and promote its
+/* SDECLANON - Add one physical anonymous aggregate member and promote its
 ** visible names into the containing aggregate's member namespace.
 */
 static SYMBOL *
-sdeclanon_v7(SYMBOL *tag, SYMBOL *prevsmem, TYPE *type, INT *offset,
+sdeclanon(SYMBOL *tag, SYMBOL *prevsmem, TYPE *type, INT *offset,
              int *boffset, int *inbitf)
 {
     SYMBOL *u;
@@ -3674,7 +3674,7 @@ sdeclanon_v7(SYMBOL *tag, SYMBOL *prevsmem, TYPE *type, INT *offset,
     cp = name;
     *cp++ = '%';
     *cp++ = 'A';
-    (void)declputd(cp, ++ianonmem_v7);
+    (void)declputd(cp, ++ianonmem);
     u = creatsym(name);
     u->Sflags |= SF_MEMBER | SF_ANONMEM;
     u->Sclass = SC_MEMBER;
@@ -3692,7 +3692,7 @@ sdeclanon_v7(SYMBOL *tag, SYMBOL *prevsmem, TYPE *type, INT *offset,
             tag->Stype->Tflag |= TF_SIVOLAT;
     }
 
-    anonpromote_v7(tag, type->Tsmtag, offcode);
+    anonpromote(tag, type->Tsmtag, offcode);
     return prevsmem;
 }
 
@@ -3748,7 +3748,7 @@ sdeclaration(SYMBOL *tag, SYMBOL *prevsmem, INT *offset, int *boffset,
       && (base.Stype->Tspec == TS_STRUCT || base.Stype->Tspec == TS_UNION)
       && base.Stype->Tsmtag != NULL
       && base.Stype->Tsmtag->Sname[0] == SPC_TAG) {
-        prevsmem = sdeclanon_v7(tag, prevsmem, base.Stype, offset, boffset, inbitf);
+        prevsmem = sdeclanon(tag, prevsmem, base.Stype, offset, boffset, inbitf);
         nextoken();
         return prevsmem;
     }
@@ -3807,7 +3807,7 @@ sdeclaration(SYMBOL *tag, SYMBOL *prevsmem, INT *offset, int *boffset,
             copysym(&tempsym, &base);
             u = declarator(&tempsym);
             if (u != NULL)
-                tempsym.Stype = storagemaybitptrtype_v18(tempsym.Stype);
+                tempsym.Stype = storagemaybitptrtype(tempsym.Stype);
             if (u == NULL)              /* Check for case of no identifier */
                 {
                 error("Null declarator (expecting ident)");
@@ -4240,7 +4240,7 @@ declarator(SYMBOL *d)
         switch (token)
             {
             case T_LPAREN:              /* Function definition or reference */
-                if (lex_take_gnusize_v61n())
+                if (lex_take_gnusize())
                     error("PDP-10 size attribute cannot qualify a function");
                 d->Sflags |= lex_take_gnuattrs();
             /* Parse param list of function.  If idsym is a new symbol,
@@ -4333,8 +4333,8 @@ declarator(SYMBOL *d)
                         else
                             {
                             if (!inproto)
-                                vlamarkfn_v11();
-                            pp = addpp(pp, vlamake_v11(bnd, (TYPE *)NULL, quals));
+                                vlamarkfn();
+                            pp = addpp(pp, vlamake(bnd, (TYPE *)NULL, quals));
                             }
                         }
                     }
@@ -4350,7 +4350,7 @@ declarator(SYMBOL *d)
             /* Add base type to built-up derived type, return the result */
                 if (pp)
                     d->Stype = addpp(pp, d->Stype);
-                d->Stype = gnusizetype_v61n(d->Stype, lex_take_gnusize_v61n());
+                d->Stype = gnusizetype(d->Stype, lex_take_gnusize());
                 d->Sflags |= lex_take_gnuattrs();
                 return idsym;
             }
@@ -4467,7 +4467,7 @@ pidentlist(struct protostate
     SYMBOL *s;
 
     /* Parse parameter list as a simple ident-list. */
-    while (token == Q_IDENT && !istypedef_v61n())
+    while (token == Q_IDENT && !istypedef())
         {
         if (csymbol->Sclass == SC_ARG)  /* Already a parameter? */
             error("Duplicate parameter: \"%s\"", csymbol->Sname);
@@ -4613,7 +4613,7 @@ paramlist(struct protostate
     ps->nparams++;
     return findptype(TS_PARAM,
         ((token == T_COMMA) ? (nextoken(), paramlist(ps)) : NULL),
-        param_signature_v66l(t));
+        param_signature(t));
 }
 
 /* Exact-width sub-word integer pointers can originate inside a packed
@@ -4650,7 +4650,7 @@ fnmaybitptrtype(TYPE *t)
     return t;
 }
 
-/* STORAGEMAYBITPTRTYPE_V18 - Preserve exact-width packed pointer words in
+/* STORAGEMAYBITPTRTYPE - Preserve exact-width packed pointer words in
 ** persistent pointer objects.
 **
 ** A pointer to a non-native exact-width sub-word integer may contain either
@@ -4660,7 +4660,7 @@ fnmaybitptrtype(TYPE *t)
 ** translation unit that accesses them.
 */
 static TYPE *
-storagemaybitptrtype_v18(TYPE *t)
+storagemaybitptrtype(TYPE *t)
 {
     if (t != NULL && t->Tspec == TS_PTR && t->Tsubt != NULL
       && fnmaybitptrtarget(t->Tsubt))
@@ -4688,7 +4688,7 @@ addpp(TYPE *pp, TYPE *t)
     if (pp == NULL)
         return t;
     if (tisvla(pp))
-        return vlaclone_v11(pp, addpp(pp->Tsubt, t));
+        return vlaclone(pp, addpp(pp->Tsubt, t));
     return pushsztype(pp->Tspec, pp->Tflag, pp->Tsize, addpp(pp->Tsubt, t));
 }
 
@@ -4815,7 +4815,7 @@ dodecl(int baseclass, SYMBOL *d, SYMBOL *s)
     */
     if (d->Sclass == SC_EXLINK || d->Sclass == SC_EXTREF
       || d->Sclass == SC_INTREF)
-        d->Stype = storagemaybitptrtype_v18(d->Stype);
+        d->Stype = storagemaybitptrtype(d->Stype);
 
     if (d->Sflags & (SF_ALIGN1 | SF_ALIGN2 | SF_ALIGN4))
         {
@@ -4892,11 +4892,11 @@ dodecl(int baseclass, SYMBOL *d, SYMBOL *s)
             s = uniqsym(s);             /* Ensure sym is fresh new one */
             s->Sclass = d->Sclass;      /* Fill in necessary parts of sym */
             s->Stype = d->Stype;
-            if (vlacontains_v11(s->Stype)) {
+            if (vlacontains(s->Stype)) {
                 NODE *vz;
-                vlamarkfn_v11();
-                vlabindtype_v11(s->Stype);
-                vla_declregion_v12(); /* declaration region, no storage */
+                vlamarkfn();
+                vlabindtype(s->Stype);
+                vla_declregion(); /* declaration region, no storage */
                 vz = ndeft(N_VLA, s->Stype);
                 vz->Nid = s;
                 return ndeflr(N_IZ, ndefident(s), vz);
@@ -5004,7 +5004,7 @@ dodecl(int baseclass, SYMBOL *d, SYMBOL *s)
     /* Explicit extern: bind the name in this block to its linkage
     ** identity, independently of any enclosing automatic declaration. */
         case SC_EXTREF:
-            s = scopeextern_v61y(s, &binding);
+            s = scopeextern(s, &binding);
         /* "s" now points to the sym linked to.  If it has any linkage, we
         ** copy that, otherwise we use external linkage.
         */
@@ -5143,7 +5143,7 @@ dodecl(int baseclass, SYMBOL *d, SYMBOL *s)
     ** variable length array type.  Pointer-to-VLA objects are not themselves
     ** VLAs, so reject only array objects whose derived array chain is variable.
     */
-    if (vla_array_v64y(s->Stype)
+    if (vla_array(s->Stype)
       && s->Sclass != SC_AUTO && s->Sclass != SC_RAUTO)
         error("Variable length array must have automatic storage duration");
 
@@ -5152,17 +5152,17 @@ dodecl(int baseclass, SYMBOL *d, SYMBOL *s)
     ** and pointer arithmetic in it refer to the captured values. */
     if ((s->Sclass == SC_AUTO || s->Sclass == SC_RAUTO ||
          s->Sclass == SC_ISTATIC) &&
-        !vla_array_v64y(s->Stype) && vlacontains_v11(s->Stype)) {
-        vlamarkfn_v11();
-        vlabindtype_v11(s->Stype);
-        vla_declregion_v12();
+        !vla_array(s->Stype) && vlacontains(s->Stype)) {
+        vlamarkfn();
+        vlabindtype(s->Stype);
+        vla_declregion();
     }
 
     if (cstdmode >= CSTD_C99 && curfn &&
-        ISO_INLINE_CANDIDATE_V66M(curfn) && s->Sclass == SC_ISTATIC) {
+        ISO_INLINE_CANDIDATE(curfn) && s->Sclass == SC_ISTATIC) {
         TYPE *t = s->Stype;
         while (t->Tspec == TS_ARRAY) t = t->Tsubt;
-        if (!tisconst(t)) curfn->Sflags |= SF_INLINE_STATIC_V66M;
+        if (!tisconst(t)) curfn->Sflags |= SF_INLINE_STATIC;
     }
 
     /* Parse initializer.
@@ -5210,12 +5210,12 @@ dodecl(int baseclass, SYMBOL *d, SYMBOL *s)
 
     if (s->Sclass == SC_AUTO)
         {
-        if (vla_array_v64y(s->Stype))
+        if (vla_array(s->Stype))
             {
             NODE *vz;
             s->Svalue = -1;
-            vlaobjadd_v11(s);
-            vlaobjmark_v12(s, vla_declscope_v12());
+            vlaobjadd(s);
+            vlaobjmark(s, vla_declscope());
             if (z != NULL)
                 error("Variable length array may not be initialized");
             vz = ndeft(N_VLA, s->Stype);
@@ -5482,10 +5482,10 @@ chkarith(TYPE *t, NODE *e, int noptyp)
         e = (optpar || !izautof) /* and optimize result if */
                 ? evalexpr(n) : n;      /* want or need to. */
     if ((!izautof) && e->Nop != noptyp
-      && !(noptyp == N_ICONST && curfn && labeldiff_v61o(e))) {
+      && !(noptyp == N_ICONST && curfn && labeldiff(e))) {
         unsigned INT addend;
         if (!(clevkcc && asmdialect == ASM_GAS && noptyp == N_ICONST
-              && word36_init_v65h(e, &addend)))
+              && word36_init(e, &addend)))
             error("%s constant required as initializer",
                     (noptyp == N_ICONST ? "Integer" : "Floating-point"));
     }
@@ -5536,7 +5536,7 @@ izmember(TYPE *t, SYMBOL *name, INT *indexp, SYMBOL **promotedp)
             int_error("anonymous member alias has no source member");
             return NULL;
         }
-        m = anonroot_v7(t, m->Ssmnext);
+        m = anonroot(t, m->Ssmnext);
         if (m == NULL) {
             int_error("anonymous member alias has no physical root");
             return NULL;
@@ -5560,13 +5560,13 @@ izmember(TYPE *t, SYMBOL *name, INT *indexp, SYMBOL **promotedp)
     return NULL;
 }
 
-/* PIZMERGEANON_V7 - Merge a later anonymous-member designated initializer
+/* PIZMERGEANON - Merge a later anonymous-member designated initializer
 ** into an existing positional initializer subtree.  Repeated promoted
 ** designators commonly select different leaves of the same physical
 ** anonymous aggregate; replacing Nleft would discard the earlier leaf.
 */
 static NODE *
-pizmergeanon_v7(NODE *dst, NODE *src, TYPE *t)
+pizmergeanon(NODE *dst, NODE *src, TYPE *t)
 {
     NODE *d, *sp, *prev;
     SYMBOL *m;
@@ -5585,7 +5585,7 @@ pizmergeanon_v7(NODE *dst, NODE *src, TYPE *t)
           && (m->Stype->Tspec == TS_STRUCT || m->Stype->Tspec == TS_UNION)
           && dst->Nleft != NULL && src->Nleft != NULL
           && dst->Nleft->Nop == N_IZLIST && src->Nleft->Nop == N_IZLIST)
-            dst->Nleft = pizmergeanon_v7(dst->Nleft, src->Nleft, m->Stype);
+            dst->Nleft = pizmergeanon(dst->Nleft, src->Nleft, m->Stype);
         else {
             dst->Nizmem = src->Nizmem;
             dst->Nleft = src->Nleft;
@@ -5608,7 +5608,7 @@ pizmergeanon_v7(NODE *dst, NODE *src, TYPE *t)
               && m->Stype != NULL
               && (m->Stype->Tspec == TS_STRUCT || m->Stype->Tspec == TS_UNION)
               && d->Nleft->Nop == N_IZLIST && sp->Nleft->Nop == N_IZLIST)
-                d->Nleft = pizmergeanon_v7(d->Nleft, sp->Nleft, m->Stype);
+                d->Nleft = pizmergeanon(d->Nleft, sp->Nleft, m->Stype);
             else
                 d->Nleft = sp->Nleft;
         }
@@ -5620,12 +5620,12 @@ pizmergeanon_v7(NODE *dst, NODE *src, TYPE *t)
     return dst;
 }
 
-/* PIZANON_V7 - Build the positional initializer subtree needed to reach a
+/* PIZANON - Build the positional initializer subtree needed to reach a
 ** named member promoted through one or more anonymous aggregates.  TOKEN is
 ** already positioned after the promoted member name.
 */
 static NODE *
-pizanon_v7(TYPE *t, SYMBOL *leaf)
+pizanon(TYPE *t, SYMBOL *leaf)
 {
     SYMBOL *m;
     NODE *root, *slot, *v;
@@ -5655,12 +5655,12 @@ pizanon_v7(TYPE *t, SYMBOL *leaf)
         return root;
     }
 
-    m = anonroot_v7(t, leaf);
+    m = anonroot(t, leaf);
     if (m == NULL) {
         int_error("anonymous initializer path not found");
         return NULL;
     }
-    v = pizanon_v7(m->Stype, leaf);
+    v = pizanon(m->Stype, leaf);
     if (t->Tspec == TS_UNION) {
         root = ndeftl(N_IZLIST, t, v);
         root->Nizmem = m;
@@ -5668,7 +5668,7 @@ pizanon_v7(TYPE *t, SYMBOL *leaf)
     }
     idx = 0;
     for (slot = NULL, m = t->Tsmtag->Ssmnext; m != NULL; m = m->Ssmnext, ++idx)
-        if ((m->Sflags & SF_ANONMEM) && anoncontains_v7(m->Stype, leaf->Ssmtag))
+        if ((m->Sflags & SF_ANONMEM) && anoncontains(m->Stype, leaf->Ssmtag))
             break;
     if (m == NULL) {
         int_error("anonymous initializer root not on member chain");
@@ -5724,7 +5724,7 @@ pizdesigvalue(TYPE *t)
         }
         nextoken();
         if (promoted != NULL)
-            v = pizanon_v7(m->Stype, promoted->Ssmnext);
+            v = pizanon(m->Stype, promoted->Ssmnext);
         else
             v = pizdesigvalue(m->Stype);
         if (t->Tspec == TS_UNION) {
@@ -5924,9 +5924,9 @@ pizstruct(TYPE *t, int lev, int isunion)
         } else
             slot = izlistslot(&root, t, curidx);
         if (designated && promoted != NULL) {
-            NODE *av = pizanon_v7(smem->Stype, promoted->Ssmnext);
+            NODE *av = pizanon(smem->Stype, promoted->Ssmnext);
             if (slot->Nleft != NULL)
-                slot->Nleft = pizmergeanon_v7(slot->Nleft, av, smem->Stype);
+                slot->Nleft = pizmergeanon(slot->Nleft, av, smem->Stype);
             else
                 slot->Nleft = av;
         } else
@@ -6507,7 +6507,7 @@ Set_Register (SYMBOL *s, int rarg, int arg)
          * are available for register variables.
          */
 
-        if ((_reg_count < fnregcap_v11())
+        if ((_reg_count < fnregcap())
             && (tsizeone(s->Stype)
 #if 0   /* next version of Reg linkage */
                 || s->Stype->Tspec == TS_PTR && tsizeone(s->Stype->Tsubt)

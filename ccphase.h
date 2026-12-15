@@ -36,27 +36,27 @@
 #define KCC_PHASE_MAGIC_2 'T'
 #define KCC_PHASE_MAGIC_3 'B'
 #define KCC_PHASE_LOCATION 255
-#define KPT_KEYWORD_V63S 253
-#define KPT_ATTR_EVENT_V63T 252
+#define KPT_KEYWORD 253
+#define KPT_ATTR_EVENT 252
 enum {
-    ATTR_BARRIER_V63T, ATTR_NORETURN_V63T, ATTR_NOINLINE_V63T,
-    ATTR_PACKED_V63T, ATTR_ALIGN_V63T, ATTR_WIDTH_V63T,
-    ATTR_BAD_SYNTAX_V63T, ATTR_BAD_WIDTH_V63T, ATTR_BAD_ARG_V63T,
-    ATTR_UNKNOWN_V63T, ATTR_UNSUPPORTED_V63T,
-    ATTR_LEX_ERROR_V64G, ATTR_LEX_HEX_V64G, ATTR_LEX_BINARY_V64G,
-    ATTR_LEX_WIDE_OVERFLOW_V65T, ATTR_NOINSTR_V66F
+    ATTR_BARRIER, ATTR_NORETURN, ATTR_NOINLINE,
+    ATTR_PACKED, ATTR_ALIGN, ATTR_WIDTH,
+    ATTR_BAD_SYNTAX, ATTR_BAD_WIDTH, ATTR_BAD_ARG,
+    ATTR_UNKNOWN, ATTR_UNSUPPORTED,
+    ATTR_LEX_ERROR, ATTR_LEX_HEX, ATTR_LEX_BINARY,
+    ATTR_LEX_WIDE_OVERFLOW, ATTR_NOINSTR
 };
 enum {
     KPT_ATTR_UNKNOWN, KPT_ATTR_NORETURN, KPT_ATTR_NOINLINE,
     KPT_ATTR_PACKED, KPT_ATTR_SIZE, KPT_ATTR_ALIGNED,
-    KPT_ATTR_IGNORED, KPT_ATTR_UNSUPPORTED, KPT_ATTR_NOINSTR_V66F
+    KPT_ATTR_IGNORED, KPT_ATTR_UNSUPPORTED, KPT_ATTR_NOINSTR
 };
 #define KCC_PHASE_MAX_PAYLOAD 65535U
 
 enum { KPT_FP_DOUBLE, KPT_FP_FLOAT, KPT_FP_LONGDOUBLE };
 enum { KPT_FP_OK, KPT_FP_BAD, KPT_FP_OVERFLOW_F, KPT_FP_OVERFLOW_D };
 #define KPT_FP_BYTES 13
-struct kpt_float_v63k {
+struct kpt_float {
     int kind, status, hex;
     INT word[2];
 };
@@ -73,13 +73,13 @@ enum {
 #define KPT_INT_SUFFIX 32
 #define KPT_INT_FLOAT 64
 #define KPT_INT_OVERFLOW 128
-#define KPT_INT_WIDE_OVERFLOW_V65T 256 /* Explicit nondecimal LL bit pattern */
+#define KPT_INT_WIDE_OVERFLOW 256 /* Explicit nondecimal LL bit pattern */
 #define KPT_INT_PREFIX(kind) ((kind) >= KPT_INT_LL ? 11U : 6U)
-struct kpt_int_v63l {
+struct kpt_int {
     int kind, status;
     INT word[2];
 };
-extern int attralign_v63m(char *);
-extern void int_literal_v63l(char *, struct kpt_int_v63l *);
+extern int attralign(char *);
+extern void int_literal(char *, struct kpt_int *);
 
 #endif

@@ -11,19 +11,19 @@
 #include "cc.h"
 #include "ccgen.h"
 #include "ccchar.h"
-#include "ccinitlayout-v64q.h"
-#include "ccfnsummary-v63q.h"
+#include "ccinitlayout.h"
+#include "ccfnsummary.h"
 #include <string.h>
 #if HOST_UNIX
 #include <stdlib.h>
 #endif
 
 /* Imported (external) functions used herein */
-extern NODE *labeldiff_v61o(NODE *);
-extern NODE *word36_init_v65h(NODE *, unsigned INT *);
+extern NODE *labeldiff(NODE *);
+extern NODE *word36_init(NODE *, unsigned INT *);
 extern int adjboffset(INT, INT *, int);
 extern void ridlsym(SYMBOL *);
-extern void vlaclear_v12(void);				/* CCSYM */
+extern void vlaclear(void);				/* CCSYM */
 extern SYMBOL *newlabel(void);
 extern void freelabel(SYMBOL *);
 extern INT sizearray(TYPE *), sizetype(TYPE *), sizeptobj(TYPE *);	/* CCSYM */
@@ -48,7 +48,7 @@ extern void vrinit(void);			/* CCREG.C */
 extern void vrendchk (void);
 extern void vrfree (VREG *);
 extern void gccabi_dimode_normalize_reg(int);
-extern void gccabi_frame_save_v66w(INT);
+extern void gccabi_frame_save(INT);
 extern void gccabi_dimode_encode_regs(int, int);
 
 #if SYS_CSI
@@ -84,10 +84,10 @@ static INT gizpackedbits(TYPE *);
 static void gizpacked(NODE *, TYPE *, SYMBOL *);
 static void gizpackedscalar(NODE *, TYPE *, SYMBOL *);
 static void gizpackedputbits(unsigned INT, int);
-static void gizfieldbits_v61i(NODE *, int);
-static void outdiff_v61o(NODE *, int);
-static void outbyteprefix_v61o(void);
-static void outdiffbits_v61o(NODE *, int);
+static void gizfieldbits(NODE *, int);
+static void outdiff(NODE *, int);
+static void outbyteprefix(void);
+static void outdiffbits(NODE *, int);
 static void gizbytes(NODE *, TYPE *, SYMBOL *, int);
 static void bytbeg(int), 
 	    outval(INT),
@@ -108,7 +108,7 @@ static INT bytend();
 #endif
 
 /* Static layout is a streaming consumer operation. */
-static void init_event_v64q(int, int, INT);
+static void init_event(int, int, INT);
 
 /* The return PC is at 0(SP) before the private argument shim on entry,
 ** and after fixed-frame teardown on exit. The GCC local instruction
@@ -117,7 +117,7 @@ static void init_event_v64q(int, int, INT);
 ** Raw physical instructions form a closed, balanced boundary; they do
 ** not alter the allocator's stackoffset or its register ownership. */
 void
-profilecall_v66f(int entering)
+profilecall(int entering)
 {
     extern SYMBOL *symfind(char *, int);
     SYMBOL *hook;
@@ -182,10 +182,10 @@ gccabi_normalize_dimode_regs(void)
 static void
 gccabi_arg_prologue(void)
 {
-    extern unsigned INT gccabi_entrymap_v64p(void);
-    extern int gccabi_restack_v64n(int, unsigned INT, int);
+    extern unsigned INT gccabi_entrymap(void);
+    extern int gccabi_restack(int, unsigned INT, int);
 
-    fnargregs = gccabi_restack_v64n(1, gccabi_entrymap_v64p(), 8);
+    fnargregs = gccabi_restack(1, gccabi_entrymap(), 8);
 }
 
 
@@ -200,118 +200,118 @@ gccabi_arg_prologue(void)
 ** Native KGEN output remains unchanged until its own file-service spool
 ** integration is available; it must not gain an implicit hosted tmpfile.
 */
-#if KCC_INLINE_SPOOL_V66M
-struct inline_ref_v32 {
-    struct inline_ref_v32 *next;
+#if KCC_INLINE_SPOOL
+struct inline_ref {
+    struct inline_ref *next;
     SYMBOL *symbol;
 };
 
-struct inline_def_v32 {
-    struct inline_def_v32 *next;
-    struct inline_ref_v32 *refs;
+struct inline_def {
+    struct inline_def *next;
+    struct inline_ref *refs;
     SYMBOL *symbol;
     long start;
     long length;
     int live;
 };
 
-static FILE *inline_spool_v32;
-static FILE *inline_parent_v32;
-static struct inline_def_v32 *inline_head_v32, *inline_tail_v32;
-static struct inline_def_v32 *inline_active_v32;
-static int inline_parent_segment_v32;
+static FILE *inline_spool;
+static FILE *inline_parent;
+static struct inline_def *inline_head, *inline_tail;
+static struct inline_def *inline_active;
+static int inline_parent_segment;
 
-extern int kcc_inline_segment_v32(void);
-extern void kcc_inline_set_segment_v32(int);
+extern int kcc_inline_segment(void);
+extern void kcc_inline_set_segment(int);
 
 /* Called by CCOUT only for symbols appearing in actual assembly operands.
 ** References inside an inactive candidate must not mark global symbols
 ** live until that candidate itself becomes reachable.
 */
 void
-kcc_inline_ref_v32(SYMBOL *s)
+kcc_inline_ref(SYMBOL *s)
 {
-    struct inline_ref_v32 *ref;
+    struct inline_ref *ref;
 
     if (s == NULL || (s->Sclass != SC_INTDEF && s->Sclass != SC_INTREF
       && s->Sclass != SC_EXTREF && s->Sclass != SC_XEXTREF
       && s->Sclass != SC_EXTDEF))
         return;
 
-    if (inline_active_v32 == NULL) {
+    if (inline_active == NULL) {
         s->Sflags |= SF_ASMREF;
         return;
     }
-    if (s == inline_active_v32->symbol)
+    if (s == inline_active->symbol)
         return;
-    for (ref = inline_active_v32->refs; ref; ref = ref->next)
+    for (ref = inline_active->refs; ref; ref = ref->next)
         if (ref->symbol == s)
             return;
-    ref = (struct inline_ref_v32 *)malloc(sizeof(*ref));
+    ref = (struct inline_ref *)malloc(sizeof(*ref));
     if (ref == NULL) {
         int_error("KCC inline spool: cannot allocate dependency entry");
         return;
     }
     ref->symbol = s;
-    ref->next = inline_active_v32->refs;
-    inline_active_v32->refs = ref;
+    ref->next = inline_active->refs;
+    inline_active->refs = ref;
 }
 
 static int
-kcc_inline_begin_v32(SYMBOL *s)
+kcc_inline_begin(SYMBOL *s)
 {
-    struct inline_def_v32 *rec;
+    struct inline_def *rec;
 
-    if (inline_spool_v32 == NULL) {
-        inline_spool_v32 = tmpfile();
-        if (inline_spool_v32 == NULL) {
+    if (inline_spool == NULL) {
+        inline_spool = tmpfile();
+        if (inline_spool == NULL) {
             int_error("KCC inline spool: cannot create temporary file");
             return 0;
         }
     }
-    rec = (struct inline_def_v32 *)calloc(1, sizeof(*rec));
-    if (rec == NULL || fseek(inline_spool_v32, 0L, SEEK_END) != 0) {
+    rec = (struct inline_def *)calloc(1, sizeof(*rec));
+    if (rec == NULL || fseek(inline_spool, 0L, SEEK_END) != 0) {
         free(rec);
         int_error("KCC inline spool: cannot append definition");
         return 0;
     }
-    rec->start = ftell(inline_spool_v32);
+    rec->start = ftell(inline_spool);
     if (rec->start < 0) {
         free(rec);
         int_error("KCC inline spool: cannot determine output offset");
         return 0;
     }
     rec->symbol = s;
-    if (inline_tail_v32)
-        inline_tail_v32->next = rec;
+    if (inline_tail)
+        inline_tail->next = rec;
     else
-        inline_head_v32 = rec;
-    inline_tail_v32 = rec;
+        inline_head = rec;
+    inline_tail = rec;
 
-    inline_parent_v32 = out;
-    inline_parent_segment_v32 = kcc_inline_segment_v32();
-    inline_active_v32 = rec;
-    out = inline_spool_v32;
-    kcc_inline_set_segment_v32(1);
+    inline_parent = out;
+    inline_parent_segment = kcc_inline_segment();
+    inline_active = rec;
+    out = inline_spool;
+    kcc_inline_set_segment(1);
     outstr("\n\t.text\n");
     return 1;
 }
 
 static void
-kcc_inline_end_v32(void)
+kcc_inline_end(void)
 {
     long end;
 
-    if (fflush(inline_spool_v32) != 0)
+    if (fflush(inline_spool) != 0)
         int_error("KCC inline spool: failed writing definition");
-    end = ftell(inline_spool_v32);
-    if (end < inline_active_v32->start)
+    end = ftell(inline_spool);
+    if (end < inline_active->start)
         int_error("KCC inline spool: invalid definition length");
     else
-        inline_active_v32->length = end - inline_active_v32->start;
-    out = inline_parent_v32;
-    kcc_inline_set_segment_v32(inline_parent_segment_v32);
-    inline_active_v32 = NULL;
+        inline_active->length = end - inline_active->start;
+    out = inline_parent;
+    kcc_inline_set_segment(inline_parent_segment);
+    inline_active = NULL;
 }
 
 /* Called just before OUTDONE: emit a closure of genuinely referenced
@@ -321,21 +321,21 @@ kcc_inline_end_v32(void)
 ** its reference edges were already recorded during code generation.
 */
 void
-kcc_inline_finish_v32(void)
+kcc_inline_finish(void)
 {
-    struct inline_def_v32 *rec, *next;
-    struct inline_ref_v32 *ref, *rnext;
+    struct inline_def *rec, *next;
+    struct inline_ref *ref, *rnext;
     int progress, emitted;
     char buf[1024];
 
-    if (inline_spool_v32 == NULL)
+    if (inline_spool == NULL)
         return;
 
     do {
         progress = 0;
-        for (rec = inline_head_v32; rec; rec = rec->next) {
+        for (rec = inline_head; rec; rec = rec->next) {
             if (rec->live ||
-                (rec->symbol->Sflags & SF_INLINE_ONLY_V66M) ||
+                (rec->symbol->Sflags & SF_INLINE_ONLY) ||
                 (rec->symbol->Sclass != SC_EXTDEF &&
                  !(rec->symbol->Sflags & SF_ASMREF)))
                 continue;
@@ -347,12 +347,12 @@ kcc_inline_finish_v32(void)
     } while (progress);
 
     emitted = 0;
-    for (rec = inline_head_v32; rec; rec = rec->next) {
+    for (rec = inline_head; rec; rec = rec->next) {
         long left;
 
         if (!rec->live)
             continue;
-        if (fseek(inline_spool_v32, rec->start, SEEK_SET) != 0) {
+        if (fseek(inline_spool, rec->start, SEEK_SET) != 0) {
             int_error("KCC inline spool: cannot read definition");
             break;
         }
@@ -360,7 +360,7 @@ kcc_inline_finish_v32(void)
         while (left > 0) {
             size_t count = left > (long)sizeof(buf)
                 ? sizeof(buf) : (size_t)left;
-            if (fread(buf, 1, count, inline_spool_v32) != count
+            if (fread(buf, 1, count, inline_spool) != count
               || fwrite(buf, 1, count, out) != count) {
                 int_error("KCC inline spool: failed replaying definition");
                 left = 0;
@@ -372,9 +372,9 @@ kcc_inline_finish_v32(void)
     }
     if (emitted) {
         outstr("\n\t.text\n");
-        kcc_inline_set_segment_v32(1);
+        kcc_inline_set_segment(1);
     }
-    for (rec = inline_head_v32; rec; rec = next) {
+    for (rec = inline_head; rec; rec = next) {
         next = rec->next;
         for (ref = rec->refs; ref; ref = rnext) {
             rnext = ref->next;
@@ -382,11 +382,11 @@ kcc_inline_finish_v32(void)
         }
         free(rec);
     }
-    fclose(inline_spool_v32);
-    inline_spool_v32 = NULL;
-    inline_head_v32 = inline_tail_v32 = inline_active_v32 = NULL;
+    fclose(inline_spool);
+    inline_spool = NULL;
+    inline_head = inline_tail = inline_active = NULL;
 }
-#endif /* KCC_INLINE_SPOOL_V66M */
+#endif /* KCC_INLINE_SPOOL */
 
 /* GENCODE - Generate code/data from parse-tree node
 */
@@ -400,24 +400,24 @@ gencode(NODE *n)
 		break;
 	    case N_FUNCTION:
 		if (!nerrors) {
-#if KCC_INLINE_SPOOL_V66M
+#if KCC_INLINE_SPOOL
             SYMBOL *s = n->Nleft->Nleft->Nid;
             int deferred = ((HOST_UNIX && s->Sclass == SC_INTDEF &&
                              (s->Sflags & SF_INLINE)) ||
-                            (cstdmode >= CSTD_C99 && ISO_INLINE_CANDIDATE_V66M(s)))
-                ? kcc_inline_begin_v32(s) : 0;
+                            (cstdmode >= CSTD_C99 && ISO_INLINE_CANDIDATE(s)))
+                ? kcc_inline_begin(s) : 0;
 #elif !KCC_PHASE_GEN
             if (cstdmode >= CSTD_C99 &&
-                ISO_INLINE_CANDIDATE_V66M(n->Nleft->Nleft->Nid))
+                ISO_INLINE_CANDIDATE(n->Nleft->Nleft->Nid))
                 error("ISO inline requires the KPARSE/KGEN pipeline on native KCC");
 #endif
             if (!nerrors) genfunct(n);
-#if KCC_INLINE_SPOOL_V66M
+#if KCC_INLINE_SPOOL
 		    if (deferred)
-		        kcc_inline_end_v32();
+		        kcc_inline_end();
 #endif
 		}
-                vlaclear_v12();          /* Release per-function VLA metadata */
+                vlaclear();          /* Release per-function VLA metadata */
 #if !KCC_PHASE_GEN || !HOST_DAIMOS || DEBUG_KCC
                 ridlsym((SYMBOL *)NULL); /* Flush parser-owned local symbols */
 #endif
@@ -448,14 +448,14 @@ genfunct (NODE* n)
 
 
     isr = 0;
-    fninstrument_v66f = (n->Nflag & NF_INSTRUMENT_V66F) != 0;
-    fnvla_v11 = (n->Nflag & NF_VLA) != 0;
+    fninstrument = (n->Nflag & NF_INSTRUMENT) != 0;
+    fnvla = (n->Nflag & NF_VLA) != 0;
 #if !KCC_PHASE_GEN
     {
-        INT summary = fn_summary_v63q(n);
-        fndimodcalls = (int)(summary & FNSUM_COUNTS_V63Q);
+        INT summary = fn_summary(n);
+        fndimodcalls = (int)(summary & FNSUM_COUNTS);
         fnsavescr = (summary & (tgcpu <= TGCPU_KI ?
-            FNSUM_EARLY_V63Q : FNSUM_LATE_V63Q)) != 0;
+            FNSUM_EARLY : FNSUM_LATE)) != 0;
     }
 #endif
     fnframesave = 0;
@@ -464,7 +464,7 @@ genfunct (NODE* n)
     fnindreg = 0;
     indptrreg = 0;
     indvarsym = indbasesym = NULL;
-    if (_reg_count < R_PRESERVE_COUNT - (fnvla_v11 != 0)
+    if (_reg_count < R_PRESERVE_COUNT - (fnvla != 0)
       && fn_has_indloop(n->Nright)) {
         fnindreg = r_maxnopreserve + 1 + _reg_count;
     }
@@ -495,8 +495,8 @@ genfunct (NODE* n)
     if (curfn != n->Nleft->Nleft->Nid)
 	int_error("Bad funct Nid \"%S\"", n->Nleft->Nleft->Nid);
 
-    if (fninstrument_v66f)
-        profilecall_v66f(1);
+    if (fninstrument)
+        profilecall(1);
     fnargregs = 0;
     bltsave = 0;
 #if SYS_CSI
@@ -524,7 +524,7 @@ genfunct (NODE* n)
 	    ++stackoffset;
 	    ++fnframesave;
 	    }
-	if (fnvla_v11)
+	if (fnvla)
 	    {
 	    code00(P_PUSH, R_SP, R_MAXREG);
 	    flushcode();
@@ -550,7 +550,7 @@ genfunct (NODE* n)
 	if (bltsave)
 	    {
 	    code8(P_ADJSP, VR_SP, nsave + maxauto);
-	    gccabi_frame_save_v66w(maxauto);
+	    gccabi_frame_save(maxauto);
 	    stackoffset += nsave + maxauto;
 	    fnframesave += nsave;
 	    }
@@ -597,7 +597,7 @@ genfunct (NODE* n)
 	stackoffset += maxauto;		/* and remember stack bumped */
         }
 
-    if (fnvla_v11)
+    if (fnvla)
         {
         code00(P_MOVE, R_MAXREG, R_SP);
         flushcode();
@@ -605,7 +605,7 @@ genfunct (NODE* n)
 
     genretinit(n->Nright);
     genstmt (n->Nright);		/* Generate code for body */
-    if (!isr && !fnvla_v11 &&
+    if (!isr && !fnvla &&
         (maxauto > 0 || _reg_count > 0 || fnindreg || fnsavescr || fnargregs > 0))
 	genretepilog(nsave);
     endcode ();				/* Wrap up code */
@@ -788,7 +788,7 @@ static INT
 gizconst(NODE *e)
 {
     INT res;
-    NODE *diff = labeldiff_v61o(e);
+    NODE *diff = labeldiff(e);
 
     if (diff) {
         SYMBOL *left=diff->Nleft->Nxfsym;
@@ -796,10 +796,10 @@ gizconst(NODE *e)
         int bits=tbitsize(e->Ntype);
         int flags=(tisbyte(e->Ntype)?1:0) | (tisunsign(e->Ntype)?2:0);
 #if KCC_PHASE_GEN
-        extern void kpcode_scalar_diff_v64w(SYMBOL *, SYMBOL *, int, int);
-        kpcode_scalar_diff_v64w(left,right,bits,flags);
+        extern void kpcode_scalar_diff(SYMBOL *, SYMBOL *, int, int);
+        kpcode_scalar_diff(left,right,bits,flags);
 #else
-        if (init_scalar_diff_v64w(left,right,bits,flags)!=0)
+        if (init_scalar_diff(left,right,bits,flags)!=0)
             jerr("Cannot emit initializer scalar difference");
 #endif
         return CT_CON;
@@ -807,7 +807,7 @@ gizconst(NODE *e)
 
     if (asmdialect == ASM_GAS) {
         unsigned INT addend;
-        NODE *ptr = word36_init_v65h(e, &addend);
+        NODE *ptr = word36_init(e, &addend);
         if (ptr) {
             INT woff;
             pv.pv_id = NULL;
@@ -828,11 +828,11 @@ gizconst(NODE *e)
                 & (unsigned INT)0777777777777;
 #if KCC_PHASE_GEN
             {
-                extern void kpcode_word36_v65h(SYMBOL *, INT);
-                kpcode_word36_v65h(pv.pv_id, (INT)addend);
+                extern void kpcode_word36(SYMBOL *, INT);
+                kpcode_word36(pv.pv_id, (INT)addend);
             }
 #else
-            if (init_word36_v65h(pv.pv_id, (INT)addend)!=0)
+            if (init_word36(pv.pv_id, (INT)addend)!=0)
                 jerr("Cannot emit WORD36 initializer");
 #endif
             return CT_CON;
@@ -843,7 +843,7 @@ gizconst(NODE *e)
 
 	case N_ICONST:
             if (tisbyte(e->Ntype)) {
-                init_event_v64q(INIT_LAYOUT_SCALAR_V64W,
+                init_event(INIT_LAYOUT_SCALAR,
                     tbitsize(e->Ntype),e->Niconst);
                 return CT_CON;
             }
@@ -863,7 +863,7 @@ gizconst(NODE *e)
 	    return CT_CON;		/* Say simple constant generated */
 
 	case N_FCONST:			/* Invoke rtn from CCOUT */
-            init_event_v64q(INIT_LAYOUT_ADVANCE_V64Q, 0,
+            init_event(INIT_LAYOUT_ADVANCE, 0,
                 outflt(e->Ntype->Tspec, e->Nfpwords, 0));
 	    return CT_CON;		/* Say simple constant generated */
 
@@ -901,7 +901,7 @@ gizconst(NODE *e)
 #if KCC_PHASE_GEN
                     outptr(pv.pv_id, pv.pv_bsize, pv.pv_off);
 #else
-                    if (init_pointer_v64w(pv.pv_id,pv.pv_bsize,pv.pv_off)!=0)
+                    if (init_pointer(pv.pv_id,pv.pv_bsize,pv.pv_off)!=0)
                         jerr("Cannot emit initializer pointer");
 #endif
 		    return res;
@@ -913,9 +913,9 @@ gizconst(NODE *e)
 
 /* Only external/static objects have a link-time address. */
 static int
-gizstatic_v64w(SYMBOL *s)
+gizstatic(SYMBOL *s)
 {
-    return static_storage_v66z(s->Sclass);
+    return static_storage(s->Sclass);
 }
 
 /* GIZPTR - auxiliary for GIZCONST */
@@ -1114,7 +1114,7 @@ gizptr(NODE *n)
 			return CT_NOTCON;
 		    switch (n->Nleft->Nleft->Nop) {
 			case Q_IDENT:
-                            if (gizstatic_v64w(n->Nleft->Nleft->Nid)) {
+                            if (gizstatic(n->Nleft->Nleft->Nid)) {
                                 pv.pv_id = n->Nleft->Nleft->Nid;
                                 goto dostruct;
                             }
@@ -1185,7 +1185,7 @@ gizptr(NODE *n)
 			/* Needn't test type since parser checks it while
 			** parsing "&" to verify not function or array.
 			*/
-                    if (gizstatic_v64w(n->Nleft->Nid)) {
+                    if (gizstatic(n->Nleft->Nid)) {
                         pv.pv_id = n->Nleft->Nid;	/* Remember ident */
                             if (n->Nleft->Ntype->Tspec == TS_VOID) {
                                 /* External linker symbol: first C byte. */
@@ -1333,9 +1333,9 @@ gizlist(NODE *n, TYPE *t, SYMBOL *s)	/* N_IZLIST to initialize from */
     */
     if (tispacked(t)
       || (t->Tspec == TS_ARRAY && gizpackedtype(t->Tsubt))) {
-        init_event_v64q(INIT_LAYOUT_SCOPE_V64Q, TGSIZ_CHAR, 1);
+        init_event(INIT_LAYOUT_SCOPE, TGSIZ_CHAR, 1);
         gizpacked(n, t, s);
-        init_event_v64q(INIT_LAYOUT_UNSCOPE_V64Q, 0, 0);
+        init_event(INIT_LAYOUT_UNSCOPE, 0, 0);
         return;
     }
 
@@ -1395,16 +1395,16 @@ gizlist(NODE *n, TYPE *t, SYMBOL *s)	/* N_IZLIST to initialize from */
     case TS_STRUCT:
 	sm = t->Tsmtag->Ssmnext;	/* Struct has tag */
     gizstruct:
-        init_event_v64q(INIT_LAYOUT_STRUCT_V64Q, 0, wdsleft);
+        init_event(INIT_LAYOUT_STRUCT, 0, wdsleft);
         for (; n && sm; n = n->Nright, sm = sm->Ssmnext) {
             INT o = sm->Ssmoff;
             int bits = 0;
 
             if (o < 0 && ((-o)&07777L) == 07300L)
                 bits = tbitsize(sm->Stype);
-            init_event_v64q(INIT_LAYOUT_MEMBER_V64Q, bits, o);
+            init_event(INIT_LAYOUT_MEMBER, bits, o);
             if (bits) {
-                gizfieldbits_v61i(n->Nleft, bits);
+                gizfieldbits(n->Nleft, bits);
                 continue;
             }
             if (o >= 0) {
@@ -1418,8 +1418,8 @@ gizlist(NODE *n, TYPE *t, SYMBOL *s)	/* N_IZLIST to initialize from */
 	    else if (n->Nleft == NULL)
 		outbyte(0L, bits);
 	    else {
-                NODE *diff = labeldiff_v61o(n->Nleft);
-                if (diff) outdiffbits_v61o(diff, bits);
+                NODE *diff = labeldiff(n->Nleft);
+                if (diff) outdiffbits(diff, bits);
                 else {
                     if (n->Nleft->Nop != N_ICONST)
                         int_error("gizlist: bitf izer not iconst %N", n);
@@ -1429,7 +1429,7 @@ gizlist(NODE *n, TYPE *t, SYMBOL *s)	/* N_IZLIST to initialize from */
 	}
         if (n)
             int_error("gizlist: too many struct initializers %N", n);
-        init_event_v64q(INIT_LAYOUT_FINISH_V64Q, 0, 0);
+        init_event(INIT_LAYOUT_FINISH, 0, 0);
         return;
 
     default:
@@ -1491,21 +1491,21 @@ static void
 gizpackedputbits(unsigned INT v, int bits)
 {
     if (bits > 0)
-        init_event_v64q(INIT_LAYOUT_BITS_V64Q, bits, (INT)v);
+        init_event(INIT_LAYOUT_BITS, bits, (INT)v);
 }
 
 /* A wide field is a contiguous physical stream, not the two-word
 ** arithmetic ABI representation. Emit high payload then low35,
 ** omitting the duplicated ABI sign bit entirely. */
 static void
-gizfieldbits_v61i(NODE *n, int bits)
+gizfieldbits(NODE *n, int bits)
 {
     INT hi = 0, lo = 0;
 
     if (n != NULL) {
-        NODE *diff = labeldiff_v61o(n);
+        NODE *diff = labeldiff(n);
         if (diff && bits <= TGSIZ_WORD) {
-            outdiffbits_v61o(diff, bits);
+            outdiffbits(diff, bits);
             return;
         }
         if (n->Nop != N_ICONST) {
@@ -1542,7 +1542,7 @@ gizpackedscalar(NODE *n, TYPE *t, SYMBOL *s)
 
     bits = tbitsize(t);
     if (tisbitf(t)) {
-        gizfieldbits_v61i(n, bits);
+        gizfieldbits(n, bits);
         return;
     }
     storebits = tisbitf(t) ? bits
@@ -1552,9 +1552,9 @@ gizpackedscalar(NODE *n, TYPE *t, SYMBOL *s)
         return;
     }
     {
-        NODE *diff = labeldiff_v61o(n);
+        NODE *diff = labeldiff(n);
         if (diff) {
-            outdiffbits_v61o(diff, bits);
+            outdiffbits(diff, bits);
             if (storebits > bits) gizpackedputbits(0, storebits - bits);
             return;
         }
@@ -1689,9 +1689,9 @@ gizbytes(NODE *izl, TYPE *t, SYMBOL *s, int lev) /* Level (0 is top level) */
     ** such NULL slots in their normalized N_IZLIST representation.
     */
     if (n == NULL) {
-	if (lev == 0) init_event_v64q(INIT_LAYOUT_SCOPE_V64Q, elembsize(t), 0);
+	if (lev == 0) init_event(INIT_LAYOUT_SCOPE, elembsize(t), 0);
 	outzbs(nbs);
-	if (lev == 0) init_event_v64q(INIT_LAYOUT_UNSCOPE_V64Q, 0, 0);
+	if (lev == 0) init_event(INIT_LAYOUT_UNSCOPE, 0, 0);
 	return;
     }
 
@@ -1700,7 +1700,7 @@ gizbytes(NODE *izl, TYPE *t, SYMBOL *s, int lev) /* Level (0 is top level) */
 	return;
     }
     if (lev == 0)
-	init_event_v64q(INIT_LAYOUT_SCOPE_V64Q, elembsize(t), 0);
+	init_event(INIT_LAYOUT_SCOPE, elembsize(t), 0);
     for (n = izl; n; n = n->Nright) {
 	if (n->Nleft == NULL) {
 	    i = sizearray(t->Tsubt);
@@ -1723,7 +1723,7 @@ gizbytes(NODE *izl, TYPE *t, SYMBOL *s, int lev) /* Level (0 is top level) */
                     int j;
                     for (j = 0; j < i; ++j) {
                         unsigned INT v = strlit_get(n->Nleft, j);
-                        init_event_v64q(INIT_LAYOUT_STRING_V64Q, 0, (INT)v);
+                        init_event(INIT_LAYOUT_STRING, 0, (INT)v);
                     }
                 }
 		break;
@@ -1733,10 +1733,10 @@ gizbytes(NODE *izl, TYPE *t, SYMBOL *s, int lev) /* Level (0 is top level) */
 		break;
 	    default:
                 {
-                    NODE *diff = labeldiff_v61o(n->Nleft);
+                    NODE *diff = labeldiff(n->Nleft);
                     if (diff) {
-                        outbyteprefix_v61o();
-                        outdiff_v61o(diff, 0);
+                        outbyteprefix();
+                        outdiff(diff, 0);
                         nbs--;
                     } else int_error("gizbytes: bad izer for %S %N", s, n);
                 }
@@ -1754,16 +1754,16 @@ gizbytes(NODE *izl, TYPE *t, SYMBOL *s, int lev) /* Level (0 is top level) */
 	int_error("gizbytes: too many izers, %S", s);
 
     if (lev == 0)
-        init_event_v64q(INIT_LAYOUT_UNSCOPE_V64Q, 0, 0);
+        init_event(INIT_LAYOUT_UNSCOPE, 0, 0);
     return;
 }
 
 #if !KCC_PHASE_GEN
 /* Release consumer layout storage at the end of an integrated module. */
 void
-ginitdone_v64q(void)
+ginitdone(void)
 {
-    if (init_layout_done_v64q() != 0 && !nerrors)
+    if (init_layout_done() != 0 && !nerrors)
         jerr("Unfinished initializer layout");
 }
 #endif
@@ -1771,56 +1771,56 @@ ginitdone_v64q(void)
 /* The producer emits semantic layout events; the integrated compiler
 ** dispatches them directly and split KGEN writes the same events. */
 static void
-init_event_v64q(int kind, int size, INT value)
+init_event(int kind, int size, INT value)
 {
 #if KCC_PHASE_GEN
-    extern void kpcode_init_v63c(int, int, int, INT);
-    kpcode_init_v63c(kind, 0, size, value);
+    extern void kpcode_init(int, int, int, INT);
+    kpcode_init(kind, 0, size, value);
 #else
-    if (init_layout_v64q(kind, 0, size, value) != 0)
+    if (init_layout(kind, 0, size, value) != 0)
         jerr("Invalid initializer layout");
 #endif
 }
 
 static void bytbeg(int size)
 {
-    init_event_v64q(INIT_LAYOUT_BEGIN_V64Q, size, 0);
+    init_event(INIT_LAYOUT_BEGIN, size, 0);
 }
 
 static void bytend(void)
 {
-    init_event_v64q(INIT_LAYOUT_END_V64Q, 0, 0);
+    init_event(INIT_LAYOUT_END, 0, 0);
 }
 
 static void outval(INT value)
 {
-    init_event_v64q(INIT_LAYOUT_VALUE_V64Q, 0, value);
+    init_event(INIT_LAYOUT_VALUE, 0, value);
 }
 
 static void outbyte(INT value, int size)
 {
-    init_event_v64q(INIT_LAYOUT_BYTE_V64Q, size, value);
+    init_event(INIT_LAYOUT_BYTE, size, value);
 }
 
-static void outbyteprefix_v61o(void)
+static void outbyteprefix(void)
 {
-    init_event_v64q(INIT_LAYOUT_PREFIX_V64Q, 0, 0);
+    init_event(INIT_LAYOUT_PREFIX, 0, 0);
 }
 
-static void outdiff_v61o(NODE *n, int shift)
+static void outdiff(NODE *n, int shift)
 {
     SYMBOL *left = n->Nleft->Nxfsym;
     SYMBOL *right = n->Nright->Nxfsym;
 #if KCC_PHASE_GEN
-    extern void kpcode_initdiff_v63c(SYMBOL *, SYMBOL *, int);
-    kpcode_initdiff_v63c(left, right, shift);
+    extern void kpcode_initdiff(SYMBOL *, SYMBOL *, int);
+    kpcode_initdiff(left, right, shift);
 #else
-    if (init_diff_v63c(left, right, shift) != 0)
+    if (init_diff(left, right, shift) != 0)
         jerr("Cannot emit initializer label difference");
 #endif
 }
 
-static void outdiffbits_v61o(NODE *n, int bits)
+static void outdiffbits(NODE *n, int bits)
 {
     SYMBOL *left = n->Nleft->Nxfsym;
     SYMBOL *right = n->Nright->Nxfsym;
@@ -1828,11 +1828,11 @@ static void outdiffbits_v61o(NODE *n, int bits)
     if (bits <= 0) return;
 #if KCC_PHASE_GEN
     {
-        extern void kpcode_initdiff_run_v63g(SYMBOL *, SYMBOL *, int, int);
-        kpcode_initdiff_run_v63g(left, right, 0, bits);
+        extern void kpcode_initdiff_run(SYMBOL *, SYMBOL *, int, int);
+        kpcode_initdiff_run(left, right, 0, bits);
     }
 #else
-    if (init_run_v64q(bits, 0, left, right) != 0)
+    if (init_run(bits, 0, left, right) != 0)
         jerr("Cannot emit initializer label difference run");
 #endif
 }
@@ -1840,11 +1840,11 @@ static void outdiffbits_v61o(NODE *n, int bits)
 static void outzbs(INT zeros)
 {
     if (zeros > 0)
-        init_event_v64q(INIT_LAYOUT_ZERO_BYTES_V64Q, 0, zeros);
+        init_event(INIT_LAYOUT_ZERO_BYTES, 0, zeros);
 }
 
 static void outzwds(INT words)
 {
     if (words > 0)
-        init_event_v64q(INIT_ZERO_WORDS_V63C, 0, words);
+        init_event(INIT_ZERO_WORDS, 0, words);
 }

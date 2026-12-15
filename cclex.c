@@ -10,12 +10,12 @@
 
 #include "cc.h"
 #include "ccchar.h"
-#include "ccescape-v64b.h"
-#include "ccescape-v64e.h"
-#include "ccucnid-v66t.h"
+#include "ccescape-simple.h"
+#include "ccescape-numeric.h"
+#include "ccucnid.h"
 #include "ccphase.h"
 #if !KCC_PHASE_CORELIKE
-#include "ccfloatlit-v63k.h"
+#include "ccfloatlit.h"
 #endif
 #include "cclex.h"	/* Get stuff shared with CCINP */
 #include <stddef.h>
@@ -46,9 +46,9 @@ static INT cchar(char **, int);
 static int zerotok(void), dzerotok(void), szerotok(void);
 static int strctok(char *), skipcxxattr(void);
 #if KCC_PHASE_CORELIKE
-static void attr_apply_v63t(void);
+static void attr_apply(void);
 #else
-extern int nextpp_rawident_v63t(void);
+extern int nextpp_rawident(void);
 static int skipgnuattr(void);
 #endif
 static long gnuattr_pending;
@@ -100,12 +100,12 @@ tstack[MAXTSTACK];
 
 /* Literal arena: only the unfinished literal may move. Completed
 ** literals remain addressable until the next declaration reset. */
-struct slcblock_v66u {
-    struct slcblock_v66u *prev;
+struct slc_block {
+    struct slc_block *prev;
     size_t capacity, used;
     char data[1];
 };
-static struct slcblock_v66u *slcblock;
+static struct slc_block *slcblock;
 static char *slcptr;
 static size_t slcleft;
 
@@ -113,7 +113,7 @@ static void
 slcreset(void)
 {
     while (slcblock) {
-        struct slcblock_v66u *p = slcblock->prev;
+        struct slc_block *p = slcblock->prev;
         free(slcblock);
         slcblock = p;
     }
@@ -126,7 +126,7 @@ slcreset(void)
 static void
 slcensure(char **start, size_t extra)
 {
-    struct slcblock_v66u *p;
+    struct slc_block *p;
     size_t len = slcblock ? slcptr + 1 - *start : 0;
     size_t committed = slcblock ? *start - (slcblock->data + 1) : 0;
     size_t cap = slcblock && !committed ? slcblock->capacity : 512;
@@ -254,8 +254,8 @@ nextoken (void)
 	
 
 #if KCC_PHASE_CORELIKE
-                case KPT_ATTR_EVENT_V63T:
-                    attr_apply_v63t();
+                case KPT_ATTR_EVENT:
+                    attr_apply();
                     continue;
 #endif
                 case T_ICONST:
@@ -498,7 +498,7 @@ spcident(char * to, char * frm, int cnt)
 
 
 #if !KCC_PHASE_CORELIKE
-#include "ccattr-v63r.h"
+#include "ccattr.h"
 
 static int
 skipgnuattr(void)
@@ -508,7 +508,7 @@ skipgnuattr(void)
     char *name;
 
     do
-	t = nextpp_rawident_v63t();
+	t = nextpp_rawident();
     while (t == T_WSP || t == T_EOL);
 
     if (t != T_LPAREN)
@@ -521,7 +521,7 @@ skipgnuattr(void)
     inaligned = 0;
     while (depth > 0)
 	{
-	t = nextpp_rawident_v63t();
+	t = nextpp_rawident();
 	if (t == T_EOF)
 	    return 0;
         /* A size attribute has exactly one integer literal argument.
@@ -564,9 +564,9 @@ skipgnuattr(void)
 	else if (t == T_IDENT && depth == 2 && (name = curval.cp) != NULL)
 	    {
 	    inaligned = 0;
-            switch (attrclass_v63r(name,strlen(name))) {
+            switch (attrclass(name,strlen(name))) {
             case KPT_ATTR_NORETURN: gnuattr_pending |= SF_NORETURN; break;
-            case KPT_ATTR_NOINSTR_V66F: gnuattr_pending |= SF_NOINSTR_V66F; break;
+            case KPT_ATTR_NOINSTR: gnuattr_pending |= SF_NOINSTR; break;
             case KPT_ATTR_NOINLINE: gnuattr_pending |= SF_NOINLINE; break;
             case KPT_ATTR_PACKED: gnuattr_pending |= SF_PACKED; break;
             case KPT_ATTR_SIZE: insize = 1; break;
@@ -588,7 +588,7 @@ skipgnuattr(void)
 	else if (t == T_ICONST && depth == 3 && inaligned
 	      && curval.cp != NULL)
 	    {
-            align = attralign_v63m(curval.cp);
+            align = attralign(curval.cp);
 	    if (align > 0)
 		{
 		gnuattr_pending &= ~(SF_ALIGN2 | SF_ALIGN4);
@@ -606,34 +606,34 @@ skipgnuattr(void)
 /* The producer owns balanced syntax and literal classification. The
 ** parser still owns pending declaration state and diagnostic timing. */
 static void
-attr_apply_v63t(void)
+attr_apply(void)
 {
     unsigned int v=(unsigned char)curval.cp[1];
     switch ((unsigned char)curval.cp[0]) {
-    case ATTR_BARRIER_V63T: break;
-    case ATTR_NORETURN_V63T: gnuattr_pending |= SF_NORETURN; break;
-    case ATTR_NOINSTR_V66F: gnuattr_pending |= SF_NOINSTR_V66F; break;
-    case ATTR_NOINLINE_V63T: gnuattr_pending |= SF_NOINLINE; break;
-    case ATTR_PACKED_V63T: gnuattr_pending |= SF_PACKED; break;
-    case ATTR_ALIGN_V63T:
+    case ATTR_BARRIER: break;
+    case ATTR_NORETURN: gnuattr_pending |= SF_NORETURN; break;
+    case ATTR_NOINSTR: gnuattr_pending |= SF_NOINSTR; break;
+    case ATTR_NOINLINE: gnuattr_pending |= SF_NOINLINE; break;
+    case ATTR_PACKED: gnuattr_pending |= SF_PACKED; break;
+    case ATTR_ALIGN:
         gnuattr_pending &= ~(SF_ALIGN2|SF_ALIGN4);
         if (v==2) gnuattr_pending |= SF_ALIGN2;
         else if (v==4) gnuattr_pending |= SF_ALIGN4;
         break;
-    case ATTR_WIDTH_V63T:
+    case ATTR_WIDTH:
         if (gnusize_pending && v!=gnusize_pending)
             error("Conflicting PDP-10 size attributes");
         gnusize_pending=v;
         break;
-    case ATTR_BAD_SYNTAX_V63T: error("Bad __attribute__ syntax"); break;
-    case ATTR_BAD_WIDTH_V63T: error("Invalid PDP-10 size attribute width"); break;
-    case ATTR_BAD_ARG_V63T: error("PDP-10 size attribute requires one integer literal"); break;
-    case ATTR_UNKNOWN_V63T: warn("Unknown GNU attribute %s ignored",curval.cp+1); break;
-    case ATTR_UNSUPPORTED_V63T: error("GNU attribute %s is not supported",curval.cp+1); break;
-    case ATTR_LEX_ERROR_V64G: error("%s",curval.cp+1); break;
-    case ATTR_LEX_HEX_V64G: error("Illegal hex const %s",curval.cp+1); break;
-    case ATTR_LEX_BINARY_V64G: error("Illegal binary const %s",curval.cp+1); break;
-    case ATTR_LEX_WIDE_OVERFLOW_V65T:
+    case ATTR_BAD_SYNTAX: error("Bad __attribute__ syntax"); break;
+    case ATTR_BAD_WIDTH: error("Invalid PDP-10 size attribute width"); break;
+    case ATTR_BAD_ARG: error("PDP-10 size attribute requires one integer literal"); break;
+    case ATTR_UNKNOWN: warn("Unknown GNU attribute %s ignored",curval.cp+1); break;
+    case ATTR_UNSUPPORTED: error("GNU attribute %s is not supported",curval.cp+1); break;
+    case ATTR_LEX_ERROR: error("%s",curval.cp+1); break;
+    case ATTR_LEX_HEX: error("Illegal hex const %s",curval.cp+1); break;
+    case ATTR_LEX_BINARY: error("Illegal binary const %s",curval.cp+1); break;
+    case ATTR_LEX_WIDE_OVERFLOW:
         if (clevkcc) warn("Wide integer constant truncated to 71 bits");
         else error("Integer constant overflow");
         break;
@@ -651,7 +651,7 @@ lex_take_gnuattrs(void)
 
 /* Width belongs to the type, not to the symbol's declaration flags. */
 int
-lex_take_gnusize_v61n(void)
+lex_take_gnusize(void)
 {
     int size = gnusize_pending;
     gnusize_pending = 0;
@@ -661,7 +661,7 @@ lex_take_gnusize_v61n(void)
 /* Consume a tag's packed attribute before parsing member declarations;
 ** leave unrelated declaration attributes pending. */
 int
-lex_take_tagpacked_v61j(void)
+lex_take_tagpacked(void)
 {
     int packed = (gnuattr_pending & SF_PACKED) != 0;
     gnuattr_pending &= ~SF_PACKED;
@@ -713,7 +713,7 @@ zerotok(void)
 static char *
 slcshare(char *start)
 {
-    struct slcblock_v66u *b;
+    struct slc_block *b;
     size_t len = slcptr + 1 - start;
     for (b = slcblock; b; b = b->prev) {
         size_t used = b == slcblock ? start - (b->data + 1) : b->used;
@@ -743,7 +743,7 @@ dzerotok(void)
 /* Read a canonical target word from the octet-oriented stream. */
 #if KCC_PHASE_CORELIKE
 static INT
-lex_word_v63l(const unsigned char *p)
+lex_word(const unsigned char *p)
 {
     unsigned INT v = 0;
     int i;
@@ -758,16 +758,16 @@ lex_word_v63l(const unsigned char *p)
 static int
 trintcon(void)
 {
-    struct kpt_int_v63l lit;
+    struct kpt_int lit;
 #if KCC_PHASE_CORELIKE
     const unsigned char *p=(const unsigned char *)curval.cp;
     lit.kind=p[0];
-    lit.word[0]=lex_word_v63l(p+1);
-    lit.word[1]=lit.kind>=KPT_INT_LL ? lex_word_v63l(p+6) : 0;
+    lit.word[0]=lex_word(p+1);
+    lit.word[1]=lit.kind>=KPT_INT_LL ? lex_word(p+6) : 0;
 #else
     char *spelling=curval.cp;
     int flags;
-    int_literal_v63l(spelling,&lit);
+    int_literal(spelling,&lit);
     flags = lit.status;
     if (flags & KPT_INT_TOOLONG) error("Integer constant too long");
     if (flags & KPT_INT_HEX) error("Illegal hex const %s", spelling);
@@ -779,7 +779,7 @@ trintcon(void)
     if (flags & KPT_INT_SUFFIX) error("Bad integer constant suffix");
     if (flags & KPT_INT_FLOAT) error("Invalid floating point constant");
     if (flags & KPT_INT_OVERFLOW) error("Integer constant overflow");
-    if (flags & KPT_INT_WIDE_OVERFLOW_V65T) {
+    if (flags & KPT_INT_WIDE_OVERFLOW) {
         if (clevkcc) warn("Wide integer constant truncated to 71 bits");
         else error("Integer constant overflow");
     }
@@ -805,16 +805,16 @@ trintcon(void)
 static int
 trfltcon(void)
 {
-    struct kpt_float_v63k lit;
+    struct kpt_float lit;
 #if KCC_PHASE_CORELIKE
     const unsigned char *p = (const unsigned char *)curval.cp;
     lit.kind = p[0];
     lit.status = p[1];
     lit.hex = p[2];
-    lit.word[0] = lex_word_v63l(p+3);
-    lit.word[1] = lex_word_v63l(p+8);
+    lit.word[0] = lex_word(p+3);
+    lit.word[1] = lex_word(p+8);
 #else
-    fp_literal_v63k(curval.cp, &lit);
+    fp_literal(curval.cp, &lit);
 #endif
     if (lit.hex && !CSTD_HAS(CSTD_C99)) {
         error("Hexadecimal floating constants require C99");
@@ -880,11 +880,11 @@ slcpromote(char **startp, int count, int oldstride, int stride)
 static int
 strctok(char * s)
 {
-    if (UCN_NAME_V66T(s)) {
+    if (UCN_NAME(s)) {
         char *start;
         int count=0, stride=1, n;
         unsigned INT value;
-        s=ucn_fullname_v66t(s)+3;
+        s=ucn_fullname(s)+3;
         if (savelits++ == 0) slcreset();
         start=slcbeg();
         do {
@@ -892,7 +892,7 @@ strctok(char * s)
                 ++s;
                 value=0;
                 for (n=0;n<4;++n) value=(value<<4)+toint(*s++);
-                value=ucn_exec_v66s(value,0);
+                value=ucn_exec(value,0);
             } else value=(unsigned char)*s++;
             if (stride==1 && value>0377) {
                 if (!slcpromote(&start,count,1,2)) goto overflow;
@@ -1102,12 +1102,12 @@ cchar(char **acp, int wide)
         *acp = cp + 1;
         return c;
     }
-    status = simple_escape_v64b(*++cp);
+    status = simple_escape(*++cp);
     if (status >= 0)
         c = status;
     else if (*cp >= '0' && *cp <= '7') {
         int n;
-        OCT_ESCAPE_V64E(cp,c,n);
+        OCT_ESCAPE(cp,c,n);
         if (!wide && c > 255) {
             if (!clevkcc) error("Char const exceeds 8 bits");
             else warn("Non-portable: char const exceeds 8 bits");
@@ -1115,17 +1115,17 @@ cchar(char **acp, int wide)
         *acp = cp;
         return c;
     } else if (*cp=='u' || *cp=='U') {
-        if (!ucn_decode_v66s(&cp, &c)) {
+        if (!ucn_decode(&cp, &c)) {
             error("Invalid universal character name");
             c = '?';
         } else if (!CSTD_HAS(CSTD_C99))
             error("Universal character name requires C99");
         *acp = cp;
-        return ucn_exec_v66s(c, wide);
+        return ucn_exec(c, wide);
     } else if (*cp=='x') {
         int n = -1, d, overflow=0;
         char *first = ++cp;
-        HEX_ESCAPE_V64E(cp,c,n,d,overflow,1);
+        HEX_ESCAPE(cp,c,n,d,overflow,1);
         if (cp==first) {
             error("Need hex digit after \\x");
             c='\\';

@@ -10,7 +10,7 @@ sideffp(NODE *n)
 {
     if (n == NULL)
         return 0;
-    switch (TOKTYPE_V67C(n->Nop)) {
+    switch (TOKTYPE(n->Nop)) {
     case TKTY_RWOP:
         return 1;
     case TKTY_PRIMARY:

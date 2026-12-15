@@ -21,13 +21,13 @@ install-native: native
 	$(INSTALL) -m 555 $(NATIVE_KGEN_DXR) $(NATIVE_BOOTSTRAP_DIR)/KGEN.dxr
 	$(INSTALL) -m 555 $(NATIVE_KOPT_DXR) $(NATIVE_BOOTSTRAP_DIR)/KOPT.dxr
 	$(INSTALL) -d $(NATIVE_BOOTSTRAP_DIR)/runtime $(NATIVE_BOOTSTRAP_DIR)/daimos-libc/libc
-	$(INSTALL) -m 444 $(NATIVE_RUNTIME_DIR)/crt0.dobj $(NATIVE_BOOTSTRAP_DIR)/runtime/crt0-v1.dobj
-	$(INSTALL) -m 444 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap.dobj $(NATIVE_BOOTSTRAP_DIR)/runtime/daimos-bootstrap-v1.dobj
-	$(INSTALL) -m 444 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-parse-v63w.dobj $(NATIVE_BOOTSTRAP_DIR)/runtime/daimos-bootstrap-parse-v63w.dobj
-	$(INSTALL) -m 444 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-backend-v64v.dobj $(NATIVE_BOOTSTRAP_DIR)/runtime/daimos-bootstrap-backend-v64v.dobj
-	$(INSTALL) -m 444 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-gen-v67c.dobj $(NATIVE_BOOTSTRAP_DIR)/runtime/daimos-bootstrap-gen-v67c.dobj
-	$(INSTALL) -m 444 $(NATIVE_RUNTIME_DIR)/syscall-helpers.dobj $(NATIVE_BOOTSTRAP_DIR)/runtime/syscall-helpers-v1.dobj
-	$(INSTALL) -m 444 $(NATIVE_FP36_ARCHIVE) $(NATIVE_BOOTSTRAP_DIR)/runtime/fp36-conversions-v1750.a
+	$(INSTALL) -m 444 $(NATIVE_RUNTIME_DIR)/crt0.dobj $(NATIVE_BOOTSTRAP_DIR)/runtime/crt0.dobj
+	$(INSTALL) -m 444 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap.dobj $(NATIVE_BOOTSTRAP_DIR)/runtime/daimos-bootstrap.dobj
+	$(INSTALL) -m 444 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-parse.dobj $(NATIVE_BOOTSTRAP_DIR)/runtime/daimos-bootstrap-parse.dobj
+	$(INSTALL) -m 444 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-backend.dobj $(NATIVE_BOOTSTRAP_DIR)/runtime/daimos-bootstrap-backend.dobj
+	$(INSTALL) -m 444 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-gen.dobj $(NATIVE_BOOTSTRAP_DIR)/runtime/daimos-bootstrap-gen.dobj
+	$(INSTALL) -m 444 $(NATIVE_RUNTIME_DIR)/syscall-helpers.dobj $(NATIVE_BOOTSTRAP_DIR)/runtime/syscall-helpers.dobj
+	$(INSTALL) -m 444 $(NATIVE_FP36_ARCHIVE) $(NATIVE_BOOTSTRAP_DIR)/runtime/fp36-conversions.a
 	$(INSTALL) -m 444 $(NATIVE_DAIMOS_SYSCALL_OBJ) $(NATIVE_BOOTSTRAP_DIR)/daimos-libc/libc/syscall.dobj
 	$(INSTALL) -m 444 $(NATIVE_DAIMOS_LIBC) $(NATIVE_BOOTSTRAP_DIR)/daimos-libc/libc/libc.a
 
@@ -53,28 +53,28 @@ $(NATIVE_RUNTIME_DIR)/daimos-bootstrap.s: runtime/daimos-bootstrap.c $(KCC)
 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap.dobj: $(NATIVE_RUNTIME_DIR)/daimos-bootstrap.s
 	$(PDP10_DAS) -F -C -O $@ $<
 
-$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-parse-v63w.s: runtime/daimos-bootstrap.c $(KCC)
+$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-parse.s: runtime/daimos-bootstrap.c $(KCC)
 	mkdir -p $(NATIVE_RUNTIME_DIR) && \
-	$(COMPILE_NATIVE) -DKCC_BOOT_PARSE_V63W=1 \
+	$(COMPILE_NATIVE) -DKCC_BOOT_PARSE=1 \
 		$(DAIMOS_CPP_INCLUDES) -S $< -o $@
 
-$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-parse-v63w.dobj: $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-parse-v63w.s
+$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-parse.dobj: $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-parse.s
 	$(PDP10_DAS) -F -C -O $@ $<
 
-$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-backend-v64v.s: runtime/daimos-bootstrap.c $(KCC)
+$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-backend.s: runtime/daimos-bootstrap.c $(KCC)
 	mkdir -p $(NATIVE_RUNTIME_DIR) && \
-	$(COMPILE_NATIVE) -DKCC_BOOT_BACKEND_V64V=1 \
+	$(COMPILE_NATIVE) -DKCC_BOOT_BACKEND=1 \
 		$(DAIMOS_CPP_INCLUDES) -S $< -o $@
 
-$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-backend-v64v.dobj: $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-backend-v64v.s
+$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-backend.dobj: $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-backend.s
 	$(PDP10_DAS) -F -C -O $@ $<
 
-$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-gen-v67c.s: runtime/daimos-bootstrap.c $(KCC)
+$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-gen.s: runtime/daimos-bootstrap.c $(KCC)
 	mkdir -p $(NATIVE_RUNTIME_DIR) && \
-	$(COMPILE_NATIVE) -DKCC_BOOT_BACKEND_V64V=1 -DKCC_BOOT_GEN_V67C=1 \
+	$(COMPILE_NATIVE) -DKCC_BOOT_BACKEND=1 -DKCC_BOOT_GEN=1 \
 		$(DAIMOS_CPP_INCLUDES) -S $< -o $@
 
-$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-gen-v67c.dobj: $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-gen-v67c.s
+$(NATIVE_RUNTIME_DIR)/daimos-bootstrap-gen.dobj: $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-gen.s
 	$(PDP10_DAS) -F -C -O $@ $<
 
 $(NATIVE_RUNTIME_DIR)/daimos-driver.s: runtime/daimos-driver.c $(KCC)
@@ -93,20 +93,20 @@ $(NATIVE_RUNTIME_DIR)/daimos-chain.s: runtime/daimos-chain.c $(KCC)
 $(NATIVE_RUNTIME_DIR)/daimos-chain.dobj: $(NATIVE_RUNTIME_DIR)/daimos-chain.s
 	$(PDP10_DAS) -F -C -O $@ $<
 
-$(NATIVE_RUNTIME_DIR)/daimos-chain-gen-v67c.s: runtime/daimos-chain.c $(KCC)
+$(NATIVE_RUNTIME_DIR)/daimos-chain-gen.s: runtime/daimos-chain.c $(KCC)
 	mkdir -p $(NATIVE_RUNTIME_DIR) && \
-	$(COMPILE_NATIVE) -DKCC_CHAIN_GEN_V67C=1 \
+	$(COMPILE_NATIVE) -DKCC_CHAIN_GEN=1 \
 		$(DAIMOS_CPP_INCLUDES) -S $< -o $@
 
-$(NATIVE_RUNTIME_DIR)/daimos-chain-gen-v67c.dobj: $(NATIVE_RUNTIME_DIR)/daimos-chain-gen-v67c.s
+$(NATIVE_RUNTIME_DIR)/daimos-chain-gen.dobj: $(NATIVE_RUNTIME_DIR)/daimos-chain-gen.s
 	$(PDP10_DAS) -F -C -O $@ $<
 
-$(NATIVE_RUNTIME_DIR)/daimos-chain-parse-v63y.s: runtime/daimos-chain.c $(KCC)
+$(NATIVE_RUNTIME_DIR)/daimos-chain-parse.s: runtime/daimos-chain.c $(KCC)
 	mkdir -p $(NATIVE_RUNTIME_DIR) && \
-	$(COMPILE_NATIVE) -DKCC_CHAIN_PARSE_V63Y=1 \
+	$(COMPILE_NATIVE) -DKCC_CHAIN_PARSE=1 \
 		$(DAIMOS_CPP_INCLUDES) -S $< -o $@
 
-$(NATIVE_RUNTIME_DIR)/daimos-chain-parse-v63y.dobj: $(NATIVE_RUNTIME_DIR)/daimos-chain-parse-v63y.s
+$(NATIVE_RUNTIME_DIR)/daimos-chain-parse.dobj: $(NATIVE_RUNTIME_DIR)/daimos-chain-parse.s
 	$(PDP10_DAS) -F -C -O $@ $<
 
 $(NATIVE_RUNTIME_DIR)/daimos-path.s: runtime/daimos-path.c $(KCC)
@@ -131,28 +131,28 @@ $(NATIVE_RUNTIME_DIR)/syscall-helpers.dobj: $(DAIMOS_REPO)/userland/libc/syscall
 # Native compiler phases may require exact D-format conversion helpers.
 # Keep these in a separate archive so only referenced compiler ABI
 # routines are linked; signed conversion calls the unsigned helper.
-NATIVE_FP36_ARCHIVE = $(NATIVE_RUNTIME_DIR)/fp36-conversions-v1750.a
-$(NATIVE_RUNTIME_DIR)/fp36-signed-df-v1750.dobj: runtime/libc/kcc-libc-fp36-signed-df-pdp6-v1.s
+NATIVE_FP36_ARCHIVE = $(NATIVE_RUNTIME_DIR)/fp36-conversions.a
+$(NATIVE_RUNTIME_DIR)/fp36-signed-df.dobj: runtime/libc/kcc-libc-fp36-signed-df-pdp6.s
 	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ $<
 
-$(NATIVE_RUNTIME_DIR)/fp36-unsigned-v1750.dobj: runtime/libc/kcc-libc-fp36-pdp6-v1.s
+$(NATIVE_RUNTIME_DIR)/fp36-unsigned.dobj: runtime/libc/kcc-libc-fp36-pdp6.s
 	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ $<
 
-$(NATIVE_RUNTIME_DIR)/kccrt-dfcore-v62a.dobj: runtime/kccrt-dfcore-v62a.s
+$(NATIVE_RUNTIME_DIR)/kccrt-dfcore.dobj: runtime/kccrt-dfcore.s
 	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ $<
 
-$(NATIVE_RUNTIME_DIR)/kccrt-dfadd-v62a.dobj: runtime/kccrt-dfadd-v62a.s
+$(NATIVE_RUNTIME_DIR)/kccrt-dfadd.dobj: runtime/kccrt-dfadd.s
 	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ $<
 
-$(NATIVE_RUNTIME_DIR)/kccrt-dfmul-v62a.dobj: runtime/kccrt-dfmul-v62a.s
+$(NATIVE_RUNTIME_DIR)/kccrt-dfmul.dobj: runtime/kccrt-dfmul.s
 	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ $<
 
-$(NATIVE_RUNTIME_DIR)/kccrt-dfdiv-v62a.dobj: runtime/kccrt-dfdiv-v62a.s
+$(NATIVE_RUNTIME_DIR)/kccrt-dfdiv.dobj: runtime/kccrt-dfdiv.s
 	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ $<
 
-$(NATIVE_FP36_ARCHIVE): $(NATIVE_RUNTIME_DIR)/fp36-signed-df-v1750.dobj $(NATIVE_RUNTIME_DIR)/fp36-unsigned-v1750.dobj \
-    $(NATIVE_RUNTIME_DIR)/kccrt-dfcore-v62a.dobj $(NATIVE_RUNTIME_DIR)/kccrt-dfadd-v62a.dobj \
-    $(NATIVE_RUNTIME_DIR)/kccrt-dfmul-v62a.dobj $(NATIVE_RUNTIME_DIR)/kccrt-dfdiv-v62a.dobj
+$(NATIVE_FP36_ARCHIVE): $(NATIVE_RUNTIME_DIR)/fp36-signed-df.dobj $(NATIVE_RUNTIME_DIR)/fp36-unsigned.dobj \
+    $(NATIVE_RUNTIME_DIR)/kccrt-dfcore.dobj $(NATIVE_RUNTIME_DIR)/kccrt-dfadd.dobj \
+    $(NATIVE_RUNTIME_DIR)/kccrt-dfmul.dobj $(NATIVE_RUNTIME_DIR)/kccrt-dfdiv.dobj
 	$(PDP10_DARC) -o $@ $^
 
 $(NATIVE_DRIVER_DXR): $(NATIVE_LINK_RUNTIME) $(NATIVE_RUNTIME_DIR)/daimos-driver.dobj $(NATIVE_KCPP_OBJS) $(NATIVE_DAIMOS_LIBC)
@@ -197,7 +197,7 @@ $(NATIVE_CPP_ASMS): $(KCC)
 	@mkdir -p $(NATIVE_BUILD_DIR)
 	@name="$@"; name=$${name##*/}; name=$${name%.s}; \
 	    name=$${name%-cpp}; \
-	    $(COMPILE_NATIVE) -DKCC_PHASE_CPP=1 -DKCC_NATIVE_MERGED_V64J=1 -S "$$name.c" -o "$@"
+	    $(COMPILE_NATIVE) -DKCC_PHASE_CPP=1 -DKCC_NATIVE_MERGED=1 -S "$$name.c" -o "$@"
 
 # CORE assembly variant.
 NATIVE_CORE_ASMS = \
@@ -221,7 +221,7 @@ $(NATIVE_GEN_ASMS): $(KCC)
 	@mkdir -p $(NATIVE_BUILD_DIR)
 	@name="$@"; name=$${name##*/}; name=$${name%.s}; \
 	    name=$${name%-gen}; \
-	    $(COMPILE_NATIVE) -DKCC_PHASE_GEN=1 -DKCC_GEN_HELPERS_V65A=1 -S "$$name.c" -o "$@"
+	    $(COMPILE_NATIVE) -DKCC_PHASE_GEN=1 -DKCC_GEN_HELPERS=1 -S "$$name.c" -o "$@"
 
 # PARSE assembly variant.
 NATIVE_PARSE_ASMS = \

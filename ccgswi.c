@@ -28,20 +28,20 @@ extern int vrreal(VREG *);
 extern int vrstoreal(VREG *, VREG *);
 extern void vrufcreg(VREG *);
 
-#include "ccswitch-v63p.h"
+#include "ccswitch.h"
 
-extern void codefixed_v63d(void);
+extern void codefixed(void);
 extern void reflabel(SYMBOL *, int);
 extern int labmax(void);
 extern void labset(int);
 #if KCC_PHASE_GEN
-extern void kpcode_switch_v63p(int, int, int, SYMBOL *,
+extern void kpcode_switch(int, int, int, SYMBOL *,
     struct lablist *, int);
 #endif
 
 static INT countcases(NODE *, struct lablist *, SYMBOL **, int, int);
 static void casejump(VREG *, struct lablist *, int, SYMBOL *);
-static INT caseword_v63o(INT);
+static INT caseword(INT);
 
 /*
 ** Generate code for switch statement
@@ -126,7 +126,7 @@ countcases (struct node * n, struct lablist * caselab, struct symbol ** deflab, 
             }
             if (caselab) {
                 thelab = &caselab[ncase].label;
-                caselab[ncase].caseval = caseword_v63o(val);
+                caselab[ncase].caseval = caseword(val);
             }
             ++ncase;
 	    break;
@@ -220,7 +220,7 @@ casejump(VREG *r, struct lablist *cases, int ncase, SYMBOL *def)
     scratch = vrdget();
     ac = vrstoreal(r,scratch);
     tmp = vrreal(scratch);
-    codefixed_v63d();
+    codefixed();
     /* The later label optimizer cannot see inside the fixed record. */
     reflabel(def,1);
     for (i=0;i<ncase;++i) reflabel(cases[i].label,1);
@@ -229,9 +229,9 @@ casejump(VREG *r, struct lablist *cases, int ncase, SYMBOL *def)
     first = labmax()+1;
     labset(first+ncase-1);
 #if KCC_PHASE_GEN
-    kpcode_switch_v63p(ac,tmp,first,def,cases,ncase);
+    kpcode_switch(ac,tmp,first,def,cases,ncase);
 #else
-    switch_emit_v63p(ac,tmp,first,def,cases,ncase);
+    switch_emit(ac,tmp,first,def,cases,ncase);
 #endif
     vrfree(scratch);
 }
@@ -239,7 +239,7 @@ casejump(VREG *r, struct lablist *cases, int ncase, SYMBOL *def)
 /* Normalize both hosted and native case constants to the signed
 ** interpretation used by PDP-10 CAM/CAI comparisons. */
 static INT
-caseword_v63o(INT val)
+caseword(INT val)
 {
 #ifdef __COMPILER_KCC__
     /* INT is already a signed native word. */

@@ -13,31 +13,31 @@
 #include "ccchar.h"
 #include <stdlib.h>	/* calloc, realloc, free */
 #include <string.h>
-#include "ccucnid-v66t.h"
+#include "ccucnid.h"
 
 #if !KCC_PHASE_GEN && !KCC_PHASE_OPT
-#include "ccescape-v64e.h"
-#include "ccucn-ranges-v66t.h"
+#include "ccescape-numeric.h"
+#include "ccucn-ranges.h"
 
 /* Extended names alone have auxiliary storage. Full canonical keys are
 ** interned, not hashed into an identity. The serial is local to this
 ** translation and is never permitted to escape as external linkage. */
-struct ucn_name_v66t {
-    struct ucn_name_v66t *next;
+struct ucn_name {
+    struct ucn_name *next;
     char key[16];
     char full[1];
 };
-static struct ucn_name_v66t *ucn_names_v66t;
-static unsigned int ucn_serial_v66t;
+static struct ucn_name *ucn_names;
+static unsigned int ucn_serial;
 
 int
-ucn_ident_allowed_v66t(unsigned INT v, int initial)
+ucn_ident_allowed(unsigned INT v, int initial)
 {
-    int lo = 0, hi = sizeof(ucn_ranges_v66t)/sizeof(ucn_ranges_v66t[0]);
+    int lo = 0, hi = sizeof(ucn_ranges)/sizeof(ucn_ranges[0]);
     unsigned long r;
     while (lo < hi) {
         int mid = lo + (hi-lo)/2;
-        r = ucn_ranges_v66t[mid];
+        r = ucn_ranges[mid];
         if (v < ((r >> 16) & 0xffffUL)) hi = mid;
         else if (v > (r & 0xffffUL)) lo = mid+1;
         else return !initial || !(r & 0x100000000UL);
@@ -46,22 +46,22 @@ ucn_ident_allowed_v66t(unsigned INT v, int initial)
 }
 
 static void
-ucn_reset_v66t(void)
+ucn_reset(void)
 {
-    while (ucn_names_v66t) {
-        struct ucn_name_v66t *n = ucn_names_v66t;
-        ucn_names_v66t = n->next;
+    while (ucn_names) {
+        struct ucn_name *n = ucn_names;
+        ucn_names = n->next;
         free(n);
     }
-    ucn_serial_v66t = 0;
+    ucn_serial = 0;
 }
 
 static char *
-ucn_intern_v66t(char *raw)
+ucn_intern(char *raw)
 {
     char full[3+5*(IDENTSIZE-1)+1], *out = full+3;
     static const char hex[] = "0123456789abcdef";
-    struct ucn_name_v66t *n;
+    struct ucn_name *n;
     int count = 0, shift;
     unsigned INT v;
     unsigned int serial;
@@ -72,22 +72,22 @@ ucn_intern_v66t(char *raw)
         if (*raw != '\\') *out++ = *raw++;
         else {
             ++raw;
-            if ((*raw!='u' && *raw!='U') || !ucn_decode_v66s(&raw,&v) ||
-                !ucn_ident_allowed_v66t(v,count==1))
+            if ((*raw!='u' && *raw!='U') || !ucn_decode(&raw,&v) ||
+                !ucn_ident_allowed(v,count==1))
                 efatal("Invalid universal character name in identifier");
             *out++ = '$';
             for (shift=12; shift>=0; shift-=4) *out++ = hex[(v>>shift)&15];
         }
     }
     *out = 0;
-    for (n=ucn_names_v66t; n; n=n->next)
+    for (n=ucn_names; n; n=n->next)
         if (!strcmp(n->full,full)) return n->key[0] ? n->key : n->full;
     n = calloc(1,sizeof(*n)+(out-full));
     if (!n) efatal("Out of memory for UCN identifier");
     strcpy(n->full,full);
     if (out-full >= IDENTSIZE) {
         /* 36-bit serial fits 9 hex digits plus prefix and NUL. */
-        serial = ++ucn_serial_v66t;
+        serial = ++ucn_serial;
         if (!serial) efatal("UCN identifier serial overflow");
         strcpy(n->key,"$$J");
         for (shift=0; shift<9; ++shift) {
@@ -96,24 +96,24 @@ ucn_intern_v66t(char *raw)
         }
         n->key[12]=0;
     }
-    n->next=ucn_names_v66t;
-    ucn_names_v66t=n;
+    n->next=ucn_names;
+    ucn_names=n;
     return n->key[0] ? n->key : n->full;
 }
 
 char *
-ucn_key_v66t(char *name)
+ucn_key(char *name)
 {
-    if (*name!=SPC_IDQUOT && strchr(name,'\\')) return ucn_intern_v66t(name);
+    if (*name!=SPC_IDQUOT && strchr(name,'\\')) return ucn_intern(name);
     return name;
 }
 
 char *
-ucn_fullname_v66t(char *name)
+ucn_fullname(char *name)
 {
-    struct ucn_name_v66t *n;
-    if (!UCN_INTERNAL_V66T(name)) return name;
-    for (n=ucn_names_v66t; n; n=n->next)
+    struct ucn_name *n;
+    if (!UCN_INTERNAL(name)) return name;
+    for (n=ucn_names; n; n=n->next)
         if (!strcmp(name,n->key)) return n->full;
     efatal("Missing UCN identifier spelling");
     return name;
@@ -142,7 +142,7 @@ pp_idcpy(SYMBOL *s, char *cp)
     char *to = s->Sname;
     unsigned int h = 0;
 
-    cp = ucn_key_v66t(cp);
+    cp = ucn_key(cp);
     if ((h = (unsigned char)(*to = *cp)) != 0) {
 	--left;
 	while ((*++to = *++cp) != '\0') {
@@ -250,7 +250,7 @@ syminit(void)
     SYMBOL *next;
     int i;
 
-    ucn_reset_v66t();
+    ucn_reset();
     if (symbol == NULL) {
 	if ((symbol = (SYMBOL *)calloc(1, sizeof(SYMBOL))) == NULL)
 	    efatal("No memory for preprocessor symbols");
@@ -273,7 +273,7 @@ syminit(void)
 }
 
 static SYMBOL *
-pp_lookup_v1(char *str, int creatf, int diagnose)
+pp_lookup(char *str, int creatf, int diagnose)
 {
     SYMBOL tmp;
     SYMBOL *s;
@@ -303,15 +303,15 @@ pp_lookup_v1(char *str, int creatf, int diagnose)
 SYMBOL *
 symfind(char *str, int creatf)
 {
-    return pp_lookup_v1(str, creatf, 0);
+    return pp_lookup(str, creatf, 0);
 }
 
 /* Lookup without allocating a C symbol, but preserve the normal identifier
 ** length diagnostic even when no macro definition matches. */
 SYMBOL *
-pp_findident_v1(char *str)
+pp_findident(char *str)
 {
-    SYMBOL *s = pp_lookup_v1(str, 0, 1);
+    SYMBOL *s = pp_lookup(str, 0, 1);
     return s && s->Sclass == SC_MACRO ? s : NULL;
 }
 
@@ -431,15 +431,15 @@ void mapintsym(SYMBOL *);
 TYPE *findtype(int, TYPE *), *findctype(int, INT, unsigned INT, TYPE *),
 	*findftype(TYPE *, TYPE *), *findutype(TYPE *),
 	*findqtype(TYPE *, INT), *findptype(int, TYPE *, TYPE *);
-#if !KCC_GEN_HELPERS_V65A
+#if !KCC_GEN_HELPERS
 static TYPE *findctypeproto(int, TYPE *, TYPE *);
 #endif
-#if !KCC_GEN_HELPERS_V65A
+#if !KCC_GEN_HELPERS
 static TYPE *findctype1(int, INT, unsigned INT, TYPE *, TYPE *, int);
 #endif
 TYPE *tcomposite(TYPE *, TYPE *);
 INT sizetype(TYPE *);		/* For CCDECL, CCSTMT, CCGEN* */
-INT alignoftype_v1(TYPE *);	/* For C11 _Alignof */
+INT alignoftype(TYPE *);	/* For C11 _Alignof */
 INT sizeptobj(TYPE *);	/* For CCGEN2 */
 INT sizearray(TYPE *);	/* For CCGEN, CCSTMT */
 int elembsize(TYPE *);	/* ditto */
@@ -457,7 +457,7 @@ extern void outsix(INT);		/* CCOUT  */
 extern void savesymtab (SYMBOL *);
 /* Local functions */
 static void typeinit(void), labinit(void);
-#if !KCC_GEN_HELPERS_V65A
+#if !KCC_GEN_HELPERS
 static TYPE *tcomproto(TYPE *, TYPE *);
 #endif
 /* The compact native generator consumes KIR symbols, not source scopes.
@@ -471,7 +471,7 @@ static SYMBOL *mksym(char *, SYMBOL **);
 #endif
 static SYMBOL *getsym(SYMBOL **);
 static void retsym(SYMBOL *);
-#if !KCC_GEN_HELPERS_V65A
+#if !KCC_GEN_HELPERS
 static SYMBOL *symmk(SYMBOL *, int, SYMBOL **);
 static int symhash(SYMBOL *), symcmp(SYMBOL *, SYMBOL *);
 static int idcpy(SYMBOL *, char *);
@@ -615,9 +615,9 @@ SYMBOL *lsymhead;	/* NULL at top level, else points to head of
 			** Only reason this isn't static is cuz CCDECL
 			** wants to know if we're in a local block.
 			*/
-#if !KCC_GEN_HELPERS_V65A
+#if !KCC_GEN_HELPERS
 /* File-scope long internal names use a separate assembler namespace. */
-static unsigned int longstatic_serial_v66n;
+static unsigned int longstatic_serial;
 #endif
 static SYMBOL *symflist = NULL;	/* Symbol entry freelist, for efficiency */
 
@@ -634,7 +634,7 @@ static int nsymbols = 0;	/* # of symbols allocated (except dummies) */
 ** chmask[n] has mask for N bytes in word, to quickly clear rest of word.
 ** lastwd has mask for last byte in word, to check for end of string.
 */
-#if !KCC_GEN_HELPERS_V65A
+#if !KCC_GEN_HELPERS
 static INT chmask[sizeof(INT)+1];	/* Char mask table for ident strings */
 static INT lastwd;			/* Mask for last byte in word */
 #endif
@@ -647,7 +647,7 @@ syminit(void)
 #if !KCC_PHASE_CPP && !KCC_PHASE_CORELIKE
     register int f;
 #endif
-#if !KCC_GEN_HELPERS_V65A
+#if !KCC_GEN_HELPERS
     size_t i;
     union
 	{
@@ -660,7 +660,7 @@ syminit(void)
 #endif
 
 #if !KCC_PHASE_GEN && !KCC_PHASE_OPT
-    ucn_reset_v66t();
+    ucn_reset();
 #endif
 
     /* Initialize char mask table used by identifier handling stuff */
@@ -684,8 +684,8 @@ syminit(void)
 #else
     /* Initialize labels, symbols, and types */
     labinit();				/* Initialize internal label stuff */
-#if !KCC_GEN_HELPERS_V65A
-    longstatic_serial_v66n = 0;
+#if !KCC_GEN_HELPERS
+    longstatic_serial = 0;
 #endif
 #if !HOST_DAIMOS
     smapinit();				/* Init symbol map stuff */
@@ -706,7 +706,7 @@ syminit(void)
     /* Clear out symbol hash table.  Split KGEN never lexes C source, so
     ** pre-creating every language keyword is pure heap pressure there; KIR6
     ** supplies the real module symbols explicitly.  Split lexers receive keyword codes without symbol allocation. */
-#if !KCC_GEN_HELPERS_V65A
+#if !KCC_GEN_HELPERS
     for (i = 0 ; i < MAXHSH ; i++)
 	htable[i] = NULL;
 #endif
@@ -813,7 +813,7 @@ inisymlist(struct symbol ** ahead, struct symbol ** atail)
 **	Issues a warning [Note] if symbol is being returned for
 **	an identifier string that was truncated.
 */
-#if KCC_GEN_HELPERS_V65A
+#if KCC_GEN_HELPERS
 /* All generator-created references are runtime helper names. Imported
 ** source symbols belong to KIR and are appended to the module list only
 ** after generation. Search the small allocator-owned prefix from its tail,
@@ -1057,7 +1057,7 @@ symfxext(struct symbol * sym)
 /* -------------------------------------- */
 /*	free a symbol table location      */
 /* -------------------------------------- */
-#if !KCC_GEN_HELPERS_V65A
+#if !KCC_GEN_HELPERS
 void
 freesym(struct symbol * s)
 {
@@ -1114,17 +1114,17 @@ creatsym(char * id)
 ** KIR globals are appended only at module end, after code generation.
 ** Keep symtail at the last allocator-owned entry for precise cleanup. */
 void
-kir_backend_root_v62c(SYMBOL *root)
+kir_backend_root(SYMBOL *root)
 {
     symbol = symtail = root;
 }
 
 void
-kir_backend_release_v62c(SYMBOL *root)
+kir_backend_release(SYMBOL *root)
 {
     if (symbol != root) return;
     while (symtail != root)
-#if KCC_GEN_HELPERS_V65A
+#if KCC_GEN_HELPERS
         retsym(symtail);
 #else
         freesym(symtail);
@@ -1292,7 +1292,7 @@ mksym(char * id, struct symbol ** tailptr)
 /* SYMMK - Create a symbol table entry - internal workhorse auxiliary.
 **	Symbol will be added to whatever list is provided (locsym or symtail).
 */
-#if !KCC_GEN_HELPERS_V65A
+#if !KCC_GEN_HELPERS
 static SYMBOL *
 symmk(SYMBOL *s, int hval, SYMBOL **tailptr) /* Pre-computed hash value */
 {
@@ -1421,7 +1421,7 @@ char *s, *t;
 /* SYMCMP - Compare symbol identifiers for equality
 **	Can do without count since symbol strings are null-terminated
 */
-#if !KCC_GEN_HELPERS_V65A
+#if !KCC_GEN_HELPERS
 static int
 symcmp(struct symbol * s1, struct symbol * s2)
 {
@@ -1441,7 +1441,7 @@ idcpy(struct symbol * s, char * cp)
     register char *to = s->Sname;
     register unsigned int hash;
 #if !KCC_PHASE_GEN && !KCC_PHASE_OPT
-    cp = ucn_key_v66t(cp);
+    cp = ucn_key(cp);
 #endif
 
     if ((hash = *to = *cp) != 0)
@@ -1740,7 +1740,7 @@ ridlsym(struct symbol * prevptr)
 int
 mapextsym(SYMBOL *s)
 {
-    if (UCN_INTERNAL_V66T(s->Sname)) {
+    if (UCN_INTERNAL(s->Sname)) {
         error("UCN external identifier exceeds assembler name limit");
         return 0;
     }
@@ -1752,8 +1752,8 @@ mapintsym(SYMBOL *s)
 {
     /* The ordinary '$' prefix would exceed the 63-byte DOBJ limit.
     ** Allocate a stable module-local ID; KIR carries Smaplab to KGEN. */
-    if (UCN_MAPPED_INTERNAL_V66T(s->Sname))
-        s->Smaplab = ++longstatic_serial_v66n;
+    if (UCN_MAPPED_INTERNAL(s->Sname))
+        s->Smaplab = ++longstatic_serial;
 }
 
 #endif
@@ -1856,7 +1856,7 @@ mapextsym (SYMBOL* s)
 
 
     str = s->Sname;
-    if (UCN_INTERNAL_V66T(str) || (UCN_EXTERNAL_V66T(str) &&
+    if (UCN_INTERNAL(str) || (UCN_EXTERNAL(str) &&
         (!longidents || asmdialect != ASM_GAS))) {
         error("UCN external identifier requires long GAS name within assembler limit");
         return 0;
@@ -1923,8 +1923,8 @@ mapintsym (SYMBOL* s)
     char*	sp = s->Sname;
 
     if (longidents && asmdialect == ASM_GAS &&
-        UCN_MAPPED_INTERNAL_V66T(s->Sname)) {
-        s->Smaplab = ++longstatic_serial_v66n;
+        UCN_MAPPED_INTERNAL(s->Sname)) {
+        s->Smaplab = ++longstatic_serial;
         return;
     }
 
@@ -2382,17 +2382,17 @@ shohash()
 }
 #endif
 
-#if KCC_GEN_HELPERS_V65A
+#if KCC_GEN_HELPERS
 /* Builtin types last for the module. All other synthesized types are
 ** owned by one definition and may reference imported graph types. */
-static TYPE *gen_types_v65a, *gen_builtins_v65a;
+static TYPE *gen_types, *gen_builtins;
 
 void
-kir_graph_types_release_v65a(void)
+kir_graph_types_release(void)
 {
-    while (gen_types_v65a != gen_builtins_v65a) {
-        TYPE *t = gen_types_v65a;
-        gen_types_v65a = t->Tnhash;
+    while (gen_types != gen_builtins) {
+        TYPE *t = gen_types;
+        gen_types = t->Tnhash;
         free(t);
     }
 }
@@ -2412,8 +2412,8 @@ typeinit(void)
     /* First a crock to ensure "char" byte size selection has effect */
     typbsiztab[TS_CHAR] = typbsiztab[TS_UCHAR] = tgcsize;
 
-#if KCC_GEN_HELPERS_V65A
-    gen_types_v65a = gen_builtins_v65a = NULL;
+#if KCC_GEN_HELPERS
+    gen_types = gen_builtins = NULL;
 #else
     maxtype = 0;
     for (i = 0 ; i < THASHSIZE ; i++)
@@ -2435,8 +2435,8 @@ typeinit(void)
     siztype = (clevel >= CLEV_ANSI) ? uinttype	/* Std C wants unsigned, ugh */
 				: inttype;
     ptrdifftype = inttype;			/* What ptrdiff_t is */
-#if KCC_GEN_HELPERS_V65A
-    gen_builtins_v65a = gen_types_v65a;
+#if KCC_GEN_HELPERS
+    gen_builtins = gen_types;
 #endif
 }
 
@@ -2486,7 +2486,7 @@ TYPE *subt;
 
 /* FINDUTYPE - Find or create the unqualified version of a given type.
 */
-#if !KCC_GEN_HELPERS_V65A
+#if !KCC_GEN_HELPERS
 TYPE *
 findutype(struct type * t)
 {
@@ -2538,7 +2538,7 @@ findptype(int tsp, struct type * plist, struct type * t)
 **	Permits full specification of all type info; this is the only
 **	routine that allows setting the type-qualifier flags.
 */
-#if KCC_GEN_HELPERS_V65A
+#if KCC_GEN_HELPERS
 /* No source type declarations reach this profile. Apart from initializing
 ** the canonical builtin types, the generator only interns pointers to
 ** already typed objects for synthesized initializer addressing. */
@@ -2547,7 +2547,7 @@ findctype(int tsp, INT flags, unsigned INT siz, TYPE *subt)
 {
     TYPE *t;
     flags |= tfltab[tsp];
-    for (t = gen_types_v65a; t; t = t->Tnhash)
+    for (t = gen_types; t; t = t->Tnhash)
         if (t->Tspec == tsp && t->Tflag == flags &&
             t->Tsize == siz && t->Tsubt == subt)
             return t;
@@ -2557,8 +2557,8 @@ findctype(int tsp, INT flags, unsigned INT siz, TYPE *subt)
     t->Tflag = flags;
     t->Tsize = siz;
     t->Tsubt = subt;
-    t->Tnhash = gen_types_v65a;
-    gen_types_v65a = t;
+    t->Tnhash = gen_types;
+    gen_types = t;
     return t;
 }
 #else
@@ -2568,7 +2568,7 @@ findctype(int tsp, INT flags, unsigned INT siz, struct type * subt)
     return findctype1(tsp, flags, siz, NULL, subt, 0);
 }
 
-#if !KCC_GEN_HELPERS_V65A
+#if !KCC_GEN_HELPERS
 static TYPE *
 findctypeproto(int tsp, struct type *proto, struct type *subt)
 {
@@ -2653,7 +2653,7 @@ findctype1(int tsp, INT flags, unsigned INT siz, struct type *proto,
 ** No extra list or metadata is required: the stable tag hash is shared. */
 #if !KCC_PHASE_GEN || !HOST_DAIMOS || DEBUG_KCC
 void
-taglayout_v61j(TYPE *t)
+taglayout(TYPE *t)
 {
     TYPE *p;
     int hash = (int)((((HOST_PTRINT)t->Tsubt) + t->Tspec * 43) % THASHSIZE);
@@ -2667,8 +2667,8 @@ taglayout_v61j(TYPE *t)
 #endif
 
 
-#if !KCC_GEN_HELPERS_V65A
-/* NEWVLATYPE_V11 - Create a non-interned variable-length array type.
+#if !KCC_GEN_HELPERS
+/* NEWVLATYPE - Create a non-interned variable-length array type.
 **
 ** Runtime array bounds are declaration-specific and therefore must not be
 ** canonicalized with another VLA merely because the element type matches.
@@ -2677,7 +2677,7 @@ taglayout_v61j(TYPE *t)
 ** the type hash table.  Runtime bound metadata is kept by CCDECL.
 */
 TYPE *
-newvlatype_v11(INT flags, TYPE *subt)
+newvlatype(INT flags, TYPE *subt)
 {
     TYPE *t;
 
@@ -2722,7 +2722,7 @@ newvlatype_v11(INT flags, TYPE *subt)
 
 /* CMPTYPE - Compare two types for compatibility
 */
-#if KCC_GEN_HELPERS_V65A
+#if KCC_GEN_HELPERS
 /* The backend only needs a predicate for tail-call ABI decisions. Match
 ** the existing composite-type rules without constructing or interning
 ** a composite type. In particular retain identity for leaf types and
@@ -2848,10 +2848,10 @@ tcomposite(struct type * t1, struct type * t2)
             t1 = t2;
         if (t1->Tsubt == t) return t1;
         if (tisvla(t1)) {
-            TYPE *v = newvlatype_v11(t1->Tflag, t);
-            if (vlainfoadd_v12(v, vlaboundexpr_v11(t1),
-                              vlaboundsym_v11(t1),
-                              vlaboundcaptured_v12(t1)) != 0)
+            TYPE *v = newvlatype(t1->Tflag, t);
+            if (vlainfoadd(v, vlaboundexpr(t1),
+                              vlaboundsym(t1),
+                              vlaboundcaptured(t1)) != 0)
                 jerr("Out of memory for composite VLA type");
             return v;
         }
@@ -2923,7 +2923,7 @@ tcomproto(struct type * t1, struct type * t2)
 #endif
 
 #if !KCC_PHASE_GEN || !HOST_DAIMOS || DEBUG_KCC
-/* ALIGNOFTYPE_V1 - Return KCC object alignment in C address units.
+/* ALIGNOFTYPE - Return KCC object alignment in C address units.
 **
 ** This reports the alignment already imposed by KCC's object/member layout;
 ** it does not alter that historical ABI.  One C address unit is 9 bits.
@@ -2933,13 +2933,13 @@ tcomproto(struct type * t1, struct type * t2)
 ** aligned.
 */
 INT
-alignoftype_v1(TYPE *t)
+alignoftype(TYPE *t)
 {
     INT bits;
 
     if (t == NULL)
         {
-        int_error("alignoftype_v1: null type");
+        int_error("alignoftype: null type");
         return 0;
         }
 
@@ -3041,20 +3041,20 @@ sizetype(TYPE *t)
 
 #if KCC_PHASE_GEN || KCC_PHASE_PARSE
 int
-tisptrflags_v66z(TYPE *t, INT flags)
+tisptrflags(TYPE *t, INT flags)
 {
     return t && t->Tspec == TS_PTR && (t->Tflag & flags);
 }
 
 int
-tispacked_v66z(TYPE *t)
+tispacked_impl(TYPE *t)
 {
     return t && (t->Tspec == TS_STRUCT || t->Tspec == TS_UNION)
         && t->Tbytes != 0;
 }
 
 int
-tisvla_v66z(TYPE *t)
+tisvla_impl(TYPE *t)
 {
     return t && t->Tspec == TS_ARRAY && (t->Tflag & TF_VLA);
 }
@@ -3063,7 +3063,7 @@ tisvla_v66z(TYPE *t)
 #if KCC_PHASE_GEN || KCC_PHASE_PARSE
 /* Preserve the full type predicate, including its null guard. */
 int
-tisdimode_v66y(TYPE *t)
+tisdimode_impl(TYPE *t)
 {
     return t && tisinteg(t) && sizetype(t) == 2 && !tisfloat(t);
 }

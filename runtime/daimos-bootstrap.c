@@ -18,27 +18,27 @@
 /* The parser uses cooked token input and binary KIR output, plus
  * text @argument files. It has no seeking, pushback, bulk read or
  * source-listing time consumers. Other phases retain the full runtime. */
-#ifndef KCC_BOOT_PARSE_V63W
-#define KCC_BOOT_PARSE_V63W 0
+#ifndef KCC_BOOT_PARSE
+#define KCC_BOOT_PARSE 0
 #endif
 
 /* KGEN and KOPT open exactly one intermediate input and one output.
  * They read binary only; KOPT additionally writes packed ASCII assembly.
  * Share the parser's counted argument allocation, but retain bulk reads.
  */
-#ifndef KCC_BOOT_BACKEND_V64V
-#define KCC_BOOT_BACKEND_V64V 0
+#ifndef KCC_BOOT_BACKEND
+#define KCC_BOOT_BACKEND 0
 #endif
 /* KGEN consumes binary KIR and emits binary KPCODE. Unlike KOPT,
  * it never formats assembly into character arrays. */
-#ifndef KCC_BOOT_GEN_V67C
-#define KCC_BOOT_GEN_V67C 0
+#ifndef KCC_BOOT_GEN
+#define KCC_BOOT_GEN 0
 #endif
-#define KCC_BOOT_COMPACT_V64V (KCC_BOOT_PARSE_V63W || KCC_BOOT_BACKEND_V64V)
-#if KCC_BOOT_PARSE_V63W
+#define KCC_BOOT_COMPACT (KCC_BOOT_PARSE || KCC_BOOT_BACKEND)
+#if KCC_BOOT_PARSE
 /* Manifest, cooked tokens and KIR are the only simultaneous files. */
 #define KIO_STREAMS 6
-#elif KCC_BOOT_BACKEND_V64V
+#elif KCC_BOOT_BACKEND
 #define KIO_STREAMS 5
 #else
 #define KIO_STREAMS 16
@@ -61,11 +61,11 @@ struct kio_stream {
         unsigned int field;
         unsigned int eof;
         unsigned int error;
-#if !KCC_BOOT_COMPACT_V64V
+#if !KCC_BOOT_COMPACT
         unsigned int pushed;
         int pushch;
 #endif
-#if !KCC_BOOT_BACKEND_V64V && !KCC_BOOT_PARSE_V63W
+#if !KCC_BOOT_BACKEND && !KCC_BOOT_PARSE
         unsigned int text_kind;
         unsigned int record_left;
         unsigned int record_newline;
@@ -91,7 +91,7 @@ static struct kio_stream streams[KIO_STREAMS];
  * while the historical KCC sources expect conventional C strings.  Keep this
  * conversion in the bootstrap runtime so compiler sources and the kernel RUN
  * ABI remain independent. */
-#if !KCC_BOOT_COMPACT_V64V
+#if !KCC_BOOT_COMPACT
 static char kcc_argv_text[SYS_RUN_ARG_MAX][SYS_RUN_ARG_MAX_CHARS + 1U];
 #endif
 static char *kcc_argv[SYS_RUN_ARG_MAX + 1U];
@@ -106,7 +106,7 @@ kcc_native_start(int argc, kword_t **argv, kword_t **envp)
         unsigned int j;
         unsigned int word;
         unsigned int shift;
-#if KCC_BOOT_COMPACT_V64V
+#if KCC_BOOT_COMPACT
         unsigned int total = 0U;
         char *text, *dst;
         int result;
@@ -116,7 +116,7 @@ kcc_native_start(int argc, kword_t **argv, kword_t **envp)
         if (argc < 0 || (unsigned int)argc > SYS_RUN_ARG_MAX ||
             (argc != 0 && argv == 0))
                 return 126;
-#if KCC_BOOT_COMPACT_V64V
+#if KCC_BOOT_COMPACT
         /* Validate the entire input before allocating. The ABI bounds
          * total to SYS_RUN_ARG_MAX * (SYS_RUN_ARG_MAX_CHARS + 1).
          * Keep the fixed pointer vector: main may replace its entries,
@@ -136,7 +136,7 @@ kcc_native_start(int argc, kword_t **argv, kword_t **envp)
         dst = text;
 #endif
         for (i = 0U; i < (unsigned int)argc; ++i) {
-#if !KCC_BOOT_COMPACT_V64V
+#if !KCC_BOOT_COMPACT
                 if (argv[i] == 0)
                         return 126;
                 count = (unsigned int)(argv[i][0] & 0777777UL);
@@ -148,14 +148,14 @@ kcc_native_start(int argc, kword_t **argv, kword_t **envp)
                 for (j = 0U; j < count; ++j) {
                         word = 1U + j / 6U;
                         shift = 30U - (j % 6U) * 6U;
-#if KCC_BOOT_COMPACT_V64V
+#if KCC_BOOT_COMPACT
                         dst[j] = (char)
 #else
                         kcc_argv_text[i][j] = (char)
 #endif
                             (((argv[i][word] >> shift) & 077UL) + 040UL);
                 }
-#if KCC_BOOT_COMPACT_V64V
+#if KCC_BOOT_COMPACT
                 dst[count] = '\0';
                 kcc_argv[i] = dst;
                 dst += count + 1U;
@@ -165,7 +165,7 @@ kcc_native_start(int argc, kword_t **argv, kword_t **envp)
 #endif
         }
         kcc_argv[argc] = 0;
-#if KCC_BOOT_COMPACT_V64V
+#if KCC_BOOT_COMPACT
         result = main(argc, kcc_argv);
         free(text);
         return result;
@@ -238,7 +238,7 @@ fopen(char *name, char *mode)
         if (name == 0 || mode == 0 || u_s6_pack(path, U_PATH_WORDS, name) != 0)
                 return 0;
         flags = 0U;
-#if KCC_BOOT_BACKEND_V64V || KCC_BOOT_PARSE_V63W
+#if KCC_BOOT_BACKEND || KCC_BOOT_PARSE
         /* A split-phase input must be an intermediate word stream. */
         if (mode[0] == 'r' && strchr(mode, 'b') == 0)
                 return 0;
@@ -320,7 +320,7 @@ fputc(int ch, FILE *fp)
         s = kio_stream(fp);
         if (s == 0 || (s->flags & KIO_WRITE) == 0U)
                 return EOF;
-#if KCC_BOOT_PARSE_V63W
+#if KCC_BOOT_PARSE
                 shift = 27U - s->field * 9U;
                 s->word |= ((kword_t)((unsigned int)ch & 0777U)) << shift;
                 if (++s->field == 4U && kio_write_word(s) == EOF)
@@ -341,7 +341,7 @@ fputc(int ch, FILE *fp)
         return ch;
 }
 
-#if !KCC_BOOT_GEN_V67C
+#if !KCC_BOOT_GEN
 int
 putc(int ch, FILE *fp)
 {
@@ -361,7 +361,7 @@ fputs(const char *text, FILE *fp)
         return 0;
 }
 
-#if !KCC_BOOT_COMPACT_V64V
+#if !KCC_BOOT_COMPACT
 int
 puts(const char *text)
 {
@@ -406,7 +406,7 @@ getc(FILE *fp)
         struct kio_stream *s;
         unsigned int shift;
         unsigned int ch;
-#if !KCC_BOOT_BACKEND_V64V && !KCC_BOOT_PARSE_V63W
+#if !KCC_BOOT_BACKEND && !KCC_BOOT_PARSE
         kword_t len;
 #endif
 
@@ -415,7 +415,7 @@ getc(FILE *fp)
         s = kio_stream(fp);
         if (s == 0 || (s->flags & KIO_READ) == 0U)
                 return EOF;
-#if !KCC_BOOT_COMPACT_V64V
+#if !KCC_BOOT_COMPACT
         if (s->pushed) {
                 s->pushed = 0U;
                 return s->pushch;
@@ -431,7 +431,7 @@ getc(FILE *fp)
                 return (int)ch;
         }
 
-#if KCC_BOOT_BACKEND_V64V || KCC_BOOT_PARSE_V63W
+#if KCC_BOOT_BACKEND || KCC_BOOT_PARSE
         return EOF;
 #else
         if (s->text_kind == KIO_TEXT_S6REC) {
@@ -501,7 +501,7 @@ getc(FILE *fp)
 #endif
 }
 
-#if !KCC_BOOT_COMPACT_V64V
+#if !KCC_BOOT_COMPACT
 int
 ungetc(int ch, FILE *fp)
 {
@@ -520,7 +520,7 @@ ungetc(int ch, FILE *fp)
 
 #endif
 
-#if !KCC_BOOT_PARSE_V63W
+#if !KCC_BOOT_PARSE
 unsigned int
 fread(void *dst, unsigned int size, unsigned int count, FILE *fp)
 {
@@ -546,7 +546,7 @@ fread(void *dst, unsigned int size, unsigned int count, FILE *fp)
 
 #endif
 
-#if !KCC_BOOT_COMPACT_V64V
+#if !KCC_BOOT_COMPACT
 int
 fseek(FILE *fp, long offset, int whence)
 {
@@ -577,7 +577,7 @@ rewind(FILE *fp)
 
 #endif
 
-#if !KCC_BOOT_GEN_V67C
+#if !KCC_BOOT_GEN
 int
 feof(FILE *fp)
 {
@@ -594,7 +594,7 @@ ferror(FILE *fp)
 
 #endif
 
-#if !KCC_BOOT_COMPACT_V64V
+#if !KCC_BOOT_COMPACT
 void
 clearerr(FILE *fp)
 {
@@ -608,7 +608,7 @@ clearerr(FILE *fp)
 static int
 fmt_put(FILE *fp, char **dst, int ch)
 {
-#if KCC_BOOT_GEN_V67C
+#if KCC_BOOT_GEN
         (void)dst;
         return fputc(ch, fp) == EOF ? -1 : 0;
 #else
@@ -728,7 +728,7 @@ fmt_core(FILE *fp, char **dst, const char *fmt, va_list *app)
                         ++count;
                 }
         }
-#if !KCC_BOOT_GEN_V67C
+#if !KCC_BOOT_GEN
         if (fp == 0)
                 **dst = 0;
 #endif
@@ -747,7 +747,7 @@ fprintf(FILE *fp, const char *fmt, ...)
         return rc;
 }
 
-#if !KCC_BOOT_COMPACT_V64V
+#if !KCC_BOOT_COMPACT
 int
 printf(const char *fmt, ...)
 {
@@ -762,7 +762,7 @@ printf(const char *fmt, ...)
 
 #endif
 
-#if !KCC_BOOT_GEN_V67C
+#if !KCC_BOOT_GEN
 int
 sprintf(char *dst, const char *fmt, ...)
 {
@@ -779,7 +779,7 @@ sprintf(char *dst, const char *fmt, ...)
 
 #endif
 
-#if !KCC_BOOT_COMPACT_V64V
+#if !KCC_BOOT_COMPACT
 char *
 ctime(long *tp)
 {

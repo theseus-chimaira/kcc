@@ -1,10 +1,10 @@
 /* CCKPREAD.C - bounded KPCODED stream reader */
 
 #include "cckpcode.h"
-#include "ccucnid-v66t.h"
+#include "ccucnid.h"
 #include <string.h>
 
-static int kp_version_v66t = KPCODE_VERSION;
+static int kp_version = KPCODE_VERSION;
 
 static int
 getoctet(FILE *fp)
@@ -70,7 +70,7 @@ kpcode_read_header(FILE *fp, struct kpcode_header *h)
         getword36(fp, &h->compile_flags) != 0)
         return -1;
     h->version = version;
-    kp_version_v66t = (int)version;
+    kp_version = (int)version;
     return 0;
 }
 
@@ -85,7 +85,7 @@ kpcode_read_record(FILE *fp, unsigned int *kind, INT *words,
         k <= 0 || n < 0)
         return -1;
     count = (unsigned int)n;
-    if (count > cap || (kp_version_v66t < 30 && count > 2048U))
+    if (count > cap || (kp_version < 30 && count > 2048U))
         return -1;
     for (i = 0; i < count; ++i)
         if (getword36(fp, &words[i]) != 0)
@@ -104,7 +104,7 @@ kpcode_decode_symbol(const INT *words, unsigned int nwords, SYMBOL *s)
     if (words == NULL || s == NULL || nwords < 8U)
         return -1;
     len = (unsigned int)words[7];
-    if (len >= (kp_version_v66t >= 28 ? IDENTSIZE : 32U) || 8U + (len + 3U)/4U > nwords)
+    if (len >= (kp_version >= 28 ? IDENTSIZE : 32U) || 8U + (len + 3U)/4U > nwords)
         return -1;
     memset((char *)s, 0, sizeof(*s));
     s->Sclass = (char)words[1];
@@ -119,9 +119,9 @@ kpcode_decode_symbol(const INT *words, unsigned int nwords, SYMBOL *s)
             s->Sname[i+j] = (char)((packed >> (24 - 8*j)) & 0377U);
     }
     s->Sname[len] = '\0';
-    if (kp_version_v66t < 29 && UCN_NAME_V66T(s->Sname)) return -1;
+    if (kp_version < 29 && UCN_NAME(s->Sname)) return -1;
     count = 8U + (len + 3U)/4U;
-    if (UCN_MAPPED_INTERNAL_V66T(s->Sname) && (s->Sclass == SC_INTREF ||
+    if (UCN_MAPPED_INTERNAL(s->Sname) && (s->Sclass == SC_INTREF ||
         s->Sclass == SC_INTDEF || s->Sclass == SC_INLINK)) {
         if (count >= nwords) return -1;
         s->Smaplab = words[count++];

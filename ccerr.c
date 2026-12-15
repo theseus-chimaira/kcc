@@ -11,7 +11,7 @@
 #include "cc.h"
 #include "cclex.h"	/* For access to error line buffer */
 #include "ccchar.h"
-#include "ccparsecfg-v67f.h"	/* For isprint() */
+#include "ccparsecfg.h"	/* For isprint() */
 #include <stdarg.h>	/* For var args */
 #include <stdlib.h>	/* calloc(), EXIT_SUCCESS, EXIT_FAILURE */
 #include <string.h>
@@ -19,13 +19,13 @@
 /* Native backend drivers do not parse source or print driver warnings.
 ** Keep all public diagnostics in hosted/integrated and parser builds. */
 #if defined(__COMPILER_KCC__) && HOST_DAIMOS
-#define NATIVE_BACKEND_V67B (KCC_PHASE_GEN || KCC_PHASE_OPT)
+#define NATIVE_BACKEND (KCC_PHASE_GEN || KCC_PHASE_OPT)
 #else
-#define NATIVE_BACKEND_V67B 0
+#define NATIVE_BACKEND 0
 #endif
 
 /* Backend phases have no source context buffer to retain. */
-#define STREAM_DIAG_V64R (KCC_PHASE_PARSE || KCC_PHASE_GEN || KCC_PHASE_OPT)
+#define STREAM_DIAG (KCC_PHASE_PARSE || KCC_PHASE_GEN || KCC_PHASE_OPT)
 
 #ifndef va_copy
 # ifdef __va_copy
@@ -47,7 +47,7 @@ void int_error (char *fmt, ...);
 void efatal (char *fmt, ...);
 
 /* Imported functions */
-#if !STREAM_DIAG_V64R
+#if !STREAM_DIAG
 static char *
 errstrcpy(char *dst, char *src)
 {
@@ -65,25 +65,25 @@ extern int nextoken(void);		/* CCLEX */
 #define MAX_ERRORS 50
 
 /* Internal functions */
-#if !STREAM_DIAG_V64R
+#if !STREAM_DIAG
 static char *errmak(char *fmt, va_list ap);
 #endif
 #if SYS_CSI
 static void buf_errmsg(char *);
 #endif
 static void context(char *etype, char *fmt, va_list ap);
-#if !KCC_PHASE_CORE && !STREAM_DIAG_V64R
+#if !KCC_PHASE_CORE && !STREAM_DIAG
 static void ectran(char *to, char *from, int cnt);
 #endif
 static char *tokname(int tok);
-#if !STREAM_DIAG_V64R
+#if !STREAM_DIAG
 static int evsprintf(char *cp, char *fmt, va_list *aap);
 static int edefarg(char *cp, char **afmt, va_list *aap);
 #endif
 #if !KCC_PHASE_CPP && !KCC_PHASE_OPT && !KCC_PHASE_GEN
 static void recover(int n);
 #endif
-#if !STREAM_DIAG_V64R
+#if !STREAM_DIAG
 static char *errputc(char *, int);
 static char *errputs(char *, char *);
 static char *errputul(char *, unsigned long, int, int);
@@ -113,8 +113,8 @@ static int errfmtnum(char *, unsigned long, int, int, int, int, int, int,
 #endif
 
 
-#if STREAM_DIAG_V64R
-#include "ccdiag-v63z.h"
+#if STREAM_DIAG
+#include "ccdiag.h"
 #else
 static char *
 errputc(char * cp, int c)
@@ -265,7 +265,7 @@ errfmtnum(char * cp, unsigned long val, int neg, int base, int upper, int width,
 
 #endif
 
-#if !NATIVE_BACKEND_V67B
+#if !NATIVE_BACKEND
 /* NOTE - print notification message
 */
 void 
@@ -315,7 +315,7 @@ warn (char *fmt, ...)
 }
 
 #endif
-#if !NATIVE_BACKEND_V67B || !KCC_PHASE_OPT
+#if !NATIVE_BACKEND || !KCC_PHASE_OPT
 void 
 int_warn (char *fmt, ...)
 {
@@ -368,16 +368,16 @@ efatal (char *fmt, ...)
     va_start(ap, fmt);
     context("[FATAL] ", fmt, ap);		/* Show context */
     va_end(ap);
-#if KCC_PHASE_CPP && defined(KCC_NATIVE_MERGED_V64J)
+#if KCC_PHASE_CPP && defined(KCC_NATIVE_MERGED)
     {
-        extern void daimos_driver_cleanup_v64j(void);
-        daimos_driver_cleanup_v64j();
+        extern void daimos_driver_cleanup(void);
+        daimos_driver_cleanup();
     }
 #endif
-#if KCC_PARSE_WORKER_V67F
+#if KCC_PARSE_WORKER
     {
-        extern void kparse_cleanup_v67f(void);
-        kparse_cleanup_v67f();
+        extern void kparse_cleanup(void);
+        kparse_cleanup();
     }
 #endif
     exit(EXIT_FAILURE);
@@ -389,22 +389,22 @@ efatal (char *fmt, ...)
 ** FATAL - print fatal job error message and die.
 */
 
-#if !STREAM_DIAG_V64R
+#if !STREAM_DIAG
 static char jerrhdr[] = "? KCC";
 #endif
-#if !STREAM_DIAG_V64R
+#if !STREAM_DIAG
 static char jwarnhdr[] = "% KCC";	/* FW 2A(47) */
 #endif
 
-#if !NATIVE_BACKEND_V67B
+#if !NATIVE_BACKEND
 void 
 jmsg (char *fmt, ...)
 {
-#if STREAM_DIAG_V64R
+#if STREAM_DIAG
     va_list ap;
     va_start(ap, fmt);
-    if (outmsgs == stdout) diagjob_v63z(outmsgs, "? KCC - ", fmt, ap);
-    diagjob_v63z(stderr, "? KCC - ", fmt, ap);
+    if (outmsgs == stdout) diagjob(outmsgs, "? KCC - ", fmt, ap);
+    diagjob(stderr, "? KCC - ", fmt, ap);
     va_end(ap);
 #else
     va_list ap; 
@@ -424,7 +424,7 @@ jmsg (char *fmt, ...)
 #endif
 
 #if !KCC_PHASE_PARSE
-#if !NATIVE_BACKEND_V67B
+#if !NATIVE_BACKEND
 /* FW 2A(47) */
 void 
 jwarn (char *fmt, ...)
@@ -433,8 +433,8 @@ jwarn (char *fmt, ...)
 
     
     va_start (ap, fmt);
-#if STREAM_DIAG_V64R
-    diagjob_v63z(outmsgs, "% KCC - ", fmt, ap);
+#if STREAM_DIAG
+    diagjob(outmsgs, "% KCC - ", fmt, ap);
 #else
     fprintf (outmsgs, "%s - %s\n", jwarnhdr, errmak (fmt, ap));
 #endif
@@ -452,8 +452,8 @@ jerr (char *fmt, ...)
     
     va_start(ap, fmt);
     ++nerrors;
-#if STREAM_DIAG_V64R
-    diagjob_v63z(outmsgs, "? KCC - ", fmt, ap);
+#if STREAM_DIAG
+    diagjob(outmsgs, "? KCC - ", fmt, ap);
 #else
     fprintf(outmsgs, "%s - %s\n", jerrhdr, errmak(fmt, ap));
 #endif
@@ -465,22 +465,22 @@ void fatal (char *fmt, ...)
     va_list ap; 
 
     va_start(ap, fmt);
-#if STREAM_DIAG_V64R
-    diagjob_v63z(outmsgs, "? KCC - Fatal error: ", fmt, ap);
+#if STREAM_DIAG
+    diagjob(outmsgs, "? KCC - Fatal error: ", fmt, ap);
 #else
     fprintf(outmsgs, "%s - Fatal error: %s\n", jerrhdr, errmak(fmt, ap));
 #endif
     va_end(ap);
-#if KCC_PHASE_CPP && defined(KCC_NATIVE_MERGED_V64J)
+#if KCC_PHASE_CPP && defined(KCC_NATIVE_MERGED)
     {
-        extern void daimos_driver_cleanup_v64j(void);
-        daimos_driver_cleanup_v64j();
+        extern void daimos_driver_cleanup(void);
+        daimos_driver_cleanup();
     }
 #endif
-#if KCC_PARSE_WORKER_V67F
+#if KCC_PARSE_WORKER
     {
-        extern void kparse_cleanup_v67f(void);
-        kparse_cleanup_v67f();
+        extern void kparse_cleanup(void);
+        kparse_cleanup();
     }
 #endif
     exit(EXIT_FAILURE);				/* stop program */
@@ -488,7 +488,7 @@ void fatal (char *fmt, ...)
 
 /* ERRFOPEN - Auxiliary for CC and CCOUT, invoked after failing fopen()s
 */
-#if !NATIVE_BACKEND_V67B
+#if !NATIVE_BACKEND
 void
 errfopen(char *desc, char *fnam)
 {
@@ -509,7 +509,7 @@ errnomem(char *s)
 /* ERRMAK - Return pointer to a static buffer containing error msg text.
 **	This does not contain a newline.
 */
-#if !STREAM_DIAG_V64R
+#if !STREAM_DIAG
 static char *
 errmak(char *fmt, va_list ap)
 {
@@ -573,9 +573,9 @@ buf_errmsg (char *errmsg)
 static void
 context(char *etype, char *fmt, va_list ap)
 {
-#if STREAM_DIAG_V64R
+#if STREAM_DIAG
     fprintf(outmsgs, "\"%s\", line %d: %s", inpfname, fline, etype);
-    diag_v63z(outmsgs, fmt, ap);
+    diag(outmsgs, fmt, ap);
     fputc('\n', outmsgs);
 #else
     char *estr;
@@ -707,7 +707,7 @@ context(char *etype, char *fmt, va_list ap)
 /* ECTRAN - translate file input string to something nice for
 **	error message output.  Always adds a NUL after "cnt" chars.
 */
-#if !KCC_PHASE_CORE && !STREAM_DIAG_V64R
+#if !KCC_PHASE_CORE && !STREAM_DIAG
 static void
 ectran(char *to, char *from, int cnt)
 {
@@ -746,7 +746,7 @@ ectran(char *to, char *from, int cnt)
 }
 #endif
 
-#if !STREAM_DIAG_V64R
+#if !STREAM_DIAG
 static int
 evsprintf(char *cp, char *fmt, va_list *aap)
 {
@@ -837,9 +837,9 @@ evsprintf(char *cp, char *fmt, va_list *aap)
 static char *
 tokname(int tok)
 {
-#if STREAM_DIAG_V64R && !DEBUG_KCC
-    extern char nopnames_v63v[];
-    char *p = nopnames_v63v;
+#if STREAM_DIAG && !DEBUG_KCC
+    extern char nopnames[];
+    char *p = nopnames;
     if (tok <= 0 || tok >= NTOKDEFS) return "??";
     while (tok--) {
         while (*p++) ;
@@ -857,7 +857,7 @@ tokname(int tok)
 ** Return value is # chars written, and
 ** FMT is updated to point at last char read.
 */
-#if !STREAM_DIAG_V64R
+#if !STREAM_DIAG
 static int
 edefarg(char *cp, char **afmt, va_list *aap)
 /* cp Points to place to deposit, afmt Points to 1st char after % */
