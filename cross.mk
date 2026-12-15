@@ -163,6 +163,7 @@ install-runtime: runtime
 install-runtime-built:
 	$(INSTALL) -d $(DESTDIR)$(KCCLIBDIR)
 	$(INSTALL) -m 644 $(RUNTIME) $(DESTDIR)$(KCCLIBDIR)/
+	$(RM) $(DESTDIR)$(KCCLIBDIR)/pdp6rt-adjbp.s $(DESTDIR)$(KCCLIBDIR)/ka10rt-adjbp.s
 
 # KCC's target headers belong to the same installed toolchain as the
 # compiler and runtime.  In particular, stdarg.h is ABI-specific; selecting
@@ -173,6 +174,7 @@ install-headers:
 	$(INSTALL) -m 644 self/include/sys/*.h $(DESTDIR)$(KCCLIBDIR)/include/sys/
 
 uninstall:
+	$(RM) $(DESTDIR)$(KCCLIBDIR)/pdp6rt-adjbp.s $(DESTDIR)$(KCCLIBDIR)/ka10rt-adjbp.s
 	$(RM) $(DESTDIR)$(BINDIR)/kcc
 	$(RM) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/kcc-libc-memcpy.s
 	$(RM) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/kcc-libc-memmove.s

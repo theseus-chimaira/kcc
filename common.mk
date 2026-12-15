@@ -159,11 +159,12 @@ DAIMOS_LIBC_SRCS != printf '%s\n' '$(DAIMOS_REPO)/userland/libc/Makefile' '$(DAI
 .s.dobj:
 	$(ASSEMBLE_NATIVE)
 
-# Architecture-specific runtime assembly installed alongside host KCC.
+# Shared and architecture-specific runtime assembly installed alongside host KCC.
+# Early CPUs share the software ADJBP helper; KS10 uses hardware ADJBP.
 RUNTIME = \
-	$(RUNTIMEDIR)/pdp6rt-adjbp.s $(RUNTIMEDIR)/pdp6rt-kdfad.s \
+	$(RUNTIMEDIR)/kccrt-adjbp.s $(RUNTIMEDIR)/pdp6rt-kdfad.s \
 	$(RUNTIMEDIR)/pdp6rt-kdfsb.s $(RUNTIMEDIR)/pdp6rt-kdfmp.s \
-	$(RUNTIMEDIR)/pdp6rt-kdfdv.s $(RUNTIMEDIR)/ka10rt-adjbp.s \
+	$(RUNTIMEDIR)/pdp6rt-kdfdv.s \
 	$(RUNTIMEDIR)/ka10rt-kdfad.s $(RUNTIMEDIR)/ka10rt-kdfsb.s \
 	$(RUNTIMEDIR)/ka10rt-kdfmp.s $(RUNTIMEDIR)/ka10rt-kdfdv.s \
 	$(RUNTIMEDIR)/ks10rt-adjbp.s $(RUNTIMEDIR)/ks10rt-kdfad.s \
