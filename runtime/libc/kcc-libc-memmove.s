@@ -37,6 +37,7 @@ memmove_end_ready:
 	xor 4,6
 	tlne 4,0777700
 	jrst memmove_reverse_bytes
+	movei 5,memmove_reverse_peel
 
 memmove_reverse_peel:
 	caige 3,4
@@ -44,17 +45,7 @@ memmove_reverse_peel:
 	hlrz 4,7
 	cain 4,0331100
 	jrst memmove_reverse_words
-	; Reverse a canonical local 9-bit pointer: increase P by 9.
-	; P=36 wraps to P=0 in the preceding word. No carry into S.
-	add 7,[0110000,,0]
-	tlne 7,0400000
-	sub 7,[0440000,,1]
-	add 6,[0110000,,0]
-	tlne 6,0400000
-	sub 6,[0440000,,1]
-	ldb 4,6
-	dpb 4,7
-	soja 3,memmove_reverse_peel
+	jrst memmove_reverse_byte_loop
 
 memmove_reverse_words:
 	move 5,3
@@ -73,6 +64,8 @@ memmove_reverse_word_loop:
 	hrli 6,0331100
 
 memmove_reverse_bytes:
+	movei 5,memmove_reverse_byte_loop
+memmove_reverse_byte_loop:
 	; Reverse a canonical local 9-bit pointer: increase P by 9.
 	; P=36 wraps to P=0 in the preceding word. No carry into S.
 	add 7,[0110000,,0]
@@ -83,7 +76,7 @@ memmove_reverse_bytes:
 	sub 6,[0440000,,1]
 	ldb 4,6
 	dpb 4,7
-	sojn 3,memmove_reverse_bytes
+	sojn 3,(5)
 
 memmove_done:
 	popj 17,

@@ -2,12 +2,10 @@
 # Canonical common PDP-6 library. Both toolchains consume the same build.
 set -eu
 src=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
-root=$(CDPATH= cd -- "$src/../.." && pwd)
 out=$1
 part=${2:-all}
 case "$part" in all|core|heap) ;; *) echo "invalid common library part: $part" >&2; exit 2;; esac
 : "${PDP10_PREFIX:?set PDP10_PREFIX}"
-cc=${P10_CORE_KCC:-$PDP10_PREFIX/bin/kcc}
 das=${PDP10_DAS:-$PDP10_PREFIX/bin/das}
 darc=${PDP10_DARC:-$PDP10_PREFIX/bin/darc}
 tmp=${TMPDIR:-$HOME/tmp}
@@ -16,15 +14,14 @@ out=$(CDPATH= cd -- "$out" && pwd)
 work=$(mktemp -d "$tmp/p10-common-core.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 if [ "$part" != heap ]; then
-    "$cc" -S -v=nostats -x=pdp6 -I"$root/self/include/" -o "$work/kcc-libc-string.s" "$src/kcc-libc-string.c"
     set --
     for name in kcc-libc-memcpy kcc-libc-memmove kcc-libc-memset \
         kcc-libc-memcmp kcc-libc-strlen kcc-libc-strcmp \
         kcc-libc-strncmp kcc-libc-strstr kcc-libc-strpbrk \
         kcc-libc-strspn kcc-libc-dimode-float-pdp6 p10bytes \
-        kcc-libc-string; do
+        kcc-libc-strcpy kcc-libc-strncpy kcc-libc-strcat kcc-libc-strncat \
+        kcc-libc-strchr kcc-libc-strrchr kcc-libc-strcspn kcc-libc-strtok; do
         input=$src/$name.s
-        if [ "$name" = kcc-libc-string ]; then input=$work/$name.s; fi
         "$das" -F -C -O "$work/$name.dobj" "$input"
         cp "$input" "$out/$name.s"
         set -- "$@" "$work/$name.dobj"

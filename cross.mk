@@ -206,6 +206,14 @@ uninstall:
 	$(RM) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/kcc-libc-fp36-signed-df-pdp6.s
 	$(RM) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/libp10fp36-signed-df-pdp6.a
 	$(RM) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/kcc-libc-string.s
+	$(RM) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/kcc-libc-strcpy.s
+	$(RM) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/kcc-libc-strncpy.s
+	$(RM) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/kcc-libc-strcat.s
+	$(RM) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/kcc-libc-strncat.s
+	$(RM) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/kcc-libc-strchr.s
+	$(RM) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/kcc-libc-strrchr.s
+	$(RM) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/kcc-libc-strcspn.s
+	$(RM) $(DESTDIR)$(FREESTANDING_LIBC_DIR)/kcc-libc-strtok.s
 	@for f in $(RUNTIME); do \
 	    $(RM) "$(DESTDIR)$(KCCLIBDIR)/$${f##*/}"; \
 	done

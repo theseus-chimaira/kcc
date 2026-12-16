@@ -27,25 +27,13 @@ memcpy_words:
 	andi 3,3
 	hrrz 6,6
 	hrrz 2,2
-	; With two or more complete words BLT amortizes its setup on
-	; the Type 166 (Task E v59). Preserve the DPB byte tail.
-	caige 5,2
-	jrst memcpy_word_loop
-	hrrz 4,6
+	; Copy complete words with BLT, including the single-word case.
+	; Keep both next-word addresses independently of BLT's final AC.
+	move 4,6
 	hrl 4,2
-	move 7,6
-	add 7,5
-	subi 7,1
-	blt 4,(7)
 	add 6,5
+	blt 4,-1(6)
 	add 2,5
-	jrst memcpy_tail
-memcpy_word_loop:
-	move 4,(2)
-	movem 4,(6)
-	addi 2,1
-	addi 6,1
-	sojn 5,memcpy_word_loop
 memcpy_tail:
 	jumpe 3,memcpy_done
 	hrli 6,0331100

@@ -152,6 +152,12 @@ DAIMOS_CPP_INCLUDES = -I$(DAIMOS_REPO)/userland/libc \
 	-I$(PDP10_PREFIX)/include
 # Track the actual libc source directory, not a second file inventory.
 DAIMOS_LIBC_SRCS != printf '%s\n' '$(DAIMOS_REPO)/userland/libc/Makefile' '$(DAIMOS_REPO)'/userland/libc/*.[csh]
+DAIMOS_LIBC_SRCS += runtime/libc/kcc-libc-memcpy.s runtime/libc/kcc-libc-memmove.s \
+	runtime/libc/kcc-libc-memset.s runtime/libc/kcc-libc-memcmp.s \
+	runtime/libc/kcc-libc-strlen.s \
+	runtime/libc/kcc-libc-strcmp.s runtime/libc/kcc-libc-strncmp.s \
+	runtime/libc/kcc-libc-strcpy.s runtime/libc/kcc-libc-strncpy.s runtime/libc/kcc-libc-strcat.s runtime/libc/kcc-libc-strncat.s \
+	runtime/libc/kcc-libc-strchr.s runtime/libc/kcc-libc-strrchr.s runtime/libc/kcc-libc-strcspn.s runtime/libc/kcc-libc-strtok.s
 
 # Discard built-in suffix rules; retain only PDP-10 assembly inference.
 .SUFFIXES:

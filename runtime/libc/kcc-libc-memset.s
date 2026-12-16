@@ -23,9 +23,7 @@ memset_words:
 	move	4,2
 	lsh	4,11	; 9 bits (DAS reads bare literals as octal)
 	ior	4,2
-	move	5,4
-	lsh	5,22	; 18 bits
-	ior	4,5
+	hrl	4,4	; replicate the low 18-bit half
 	move	5,3
 	ash	5,-2
 	andi	3,3
@@ -35,14 +33,11 @@ memset_words:
 	caige	5,4
 	jrst	memset_word_loop
 	movem	4,(6)
-	hrrz	7,6
-	addi	7,1
+	movei	7,1(6)
 	hrl	7,6
 	; Keep the byte fill in AC2 and share the scalar word tail.
-	add	5,6
-	move	6,5
-	subi	5,1
-	blt	7,(5)
+	add	6,5
+	blt	7,-1(6)
 	jrst	memset_tail
 memset_word_loop:
 	movem	4,(6)
