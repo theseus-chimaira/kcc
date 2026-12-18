@@ -25,6 +25,7 @@
 
 /* Imported functions */
 extern int adjboffset(INT, INT *, int);			/* from CCOUT */
+extern INT sizetype(TYPE *);				/* from CCSYM */
 extern int changereg(int, int, PCODE *);                 /* CCCREG */
 extern int sameaddr(PCODE *, PCODE *, INT), alias(PCODE *, PCODE *, INT);
 extern void foldidx(PCODE *), swappseudo(PCODE *, PCODE *);
@@ -379,13 +380,53 @@ foldadjbp(struct pcode * p)
     */
     if (p->Ptype == PTA_PCONST)
 	{
-	p->Poffset += n->Pvalue;	/* Add together the byte offsets */
+	INT minoff, maxoff;
+	int bpw;
+
+	/* A pointer literal has an 18-bit word-address relocation, while
+	** ADJBP accepts a full-word byte count.  Do not fold a displacement
+	** that DAS cannot represent.  Check the interval before adding,
+	** so this also works when INT is a native 36-bit signed word.
+	** DAS accepts signed negative or unsigned positive 18-bit addends.
+	*/
+	bpw = p->Pbsize == 0 ? 1 :
+	    (p->Pbsize > 0 && p->Pbsize <= TGSIZ_WORD
+	     ? TGSIZ_WORD / (int)p->Pbsize : 0);
+	if (!bpw)
+	    goto no_ptr_fold;
+	minoff = -(INT)0400000L * bpw;
+	maxoff = (INT)0777777L * bpw + bpw - 1;
+	if (p->Poffset < minoff || p->Poffset > maxoff
+	  || n->Pvalue < minoff - p->Poffset
+	  || n->Pvalue > maxoff - p->Poffset)
+	    goto no_ptr_fold;
+
+	/* With a dynamic count, folding also creates an intermediate
+	** symbolic address.  Even an encodable relocation addend can
+	** overflow when the linker adds the symbol's address.  Rebase
+	** only inside a known allocated object; otherwise leave the
+	** displacement in the integer count until ADJBP executes.
+	*/
+	if (p->Pptr && n->Pop == P_ADD)
+	    {
+	    TYPE *t = static_storage(p->Pptr->Sclass) ? p->Pptr->Stype : NULL;
+	    INT words, offset = p->Poffset + n->Pvalue;
+	    if (!t || t->Tspec != TS_ARRAY)
+		goto no_ptr_fold;
+	    words = sizetype(t);
+	    if (words <= 0 || words > 0777777L
+	      || offset < 0 || offset >= words * bpw)
+		goto no_ptr_fold;
+	    }
+
+	p->Poffset += n->Pvalue;	/* Add representable byte offsets */
 	if (n->Pop == P_MOVE)		/* Was R set by a MOVEI? */
 	    p->Pop = P_MOVE;		/* Yes, turn ADJBP R,x into MOVE R,x */
 	n->Pop = P_NOP;			/* Now flush the ADDI or MOVEI */
 	return;				/* Win, win! */
 	}
 
+no_ptr_fold:
     /* Now see if there is a byte-pointer construction instruction
     ** before an ADJBP R,S in which case we may also be able to flush
     ** the ADJBP (and a MOVEI if that is what sets R) by changing the
