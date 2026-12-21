@@ -521,8 +521,8 @@ ungetc(int ch, FILE *fp)
 #endif
 
 #if !KCC_BOOT_PARSE
-unsigned int
-fread(void *dst, unsigned int size, unsigned int count, FILE *fp)
+size_t
+fread(void *dst, size_t size, size_t count, FILE *fp)
 {
         unsigned char *p;
         unsigned int total;
