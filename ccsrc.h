@@ -3,6 +3,15 @@
 
 #include <stdio.h>
 
+/* A source word must retain all 36 bits on both native and host builds.
+ * Do not use a double-word type on the native PDP-10. */
+#ifdef __COMPILER_KCC__
+typedef unsigned long CCSRC_WORD;
+#else
+#include <stdint.h>
+typedef uint_least64_t CCSRC_WORD;
+#endif
+
 /*
  * Raw C source reader.  This layer is below C translation phase 1.
  * It accepts host byte text, native/host-container packed 7-bit ASCII,
@@ -21,7 +30,7 @@ typedef struct ccsrc {
     int error;
     int pushed;
     int pushch;
-    unsigned long word;
+    CCSRC_WORD word;
     unsigned long word_count;
     unsigned long word_index;
     unsigned long record_left;

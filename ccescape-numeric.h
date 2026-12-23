@@ -54,6 +54,8 @@ ucn_decode(char **text, unsigned INT *value)
         && (v >= 0xa0 || v == 0x24 || v == 0x40 || v == 0x60);
 }
 
+/* Only literal consumers need execution character mapping. */
+#ifdef CCESCAPE_LITERAL_EXEC
 /* The single-byte execution set uses the code point where representable.
 ** C99 translation phase 5 permits a nonzero implementation-defined
 ** replacement for unrepresentable source characters. Do not truncate. */
@@ -62,4 +64,5 @@ ucn_exec(unsigned INT value, int wide)
 {
     return wide || value <= (unsigned INT)tgcmask ? value : '?';
 }
+#endif
 #endif

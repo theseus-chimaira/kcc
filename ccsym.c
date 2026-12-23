@@ -34,7 +34,7 @@ int
 ucn_ident_allowed(unsigned INT v, int initial)
 {
     int lo = 0, hi = sizeof(ucn_ranges)/sizeof(ucn_ranges[0]);
-    unsigned long r;
+    unsigned INT r;
     while (lo < hi) {
         int mid = lo + (hi-lo)/2;
         r = ucn_ranges[mid];

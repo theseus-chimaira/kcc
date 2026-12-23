@@ -12,6 +12,7 @@
 #include "ccsrc.h"
 #include "ccchar.h"
 #include "ccescape-simple.h"
+#define CCESCAPE_LITERAL_EXEC 1
 #include "ccescape-numeric.h"
 #include "ccucnid.h"
 #include "cclex.h"

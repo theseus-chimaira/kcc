@@ -1,6 +1,7 @@
 /* ISO C99 TC3, Annex D (WG14 N1256, pp.440-441). Sorted ranges;
 ** bits 31..16 start, 15..0 end, bit 32 forbids an initial digit. */
-static const unsigned long ucn_ranges[] = {
+/* Use the compiler word type: bit 32 must survive on ILP32 hosts. */
+static const unsigned INT ucn_ranges[] = {
     0x000aa00aaUL, 0x000b500b5UL, 0x000b700b7UL,
     0x000ba00baUL, 0x000c000d6UL, 0x000d800f6UL,
     0x000f801f5UL, 0x001fa0217UL, 0x0025002a8UL,

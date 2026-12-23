@@ -9,13 +9,12 @@
 
 #include <string.h>
 
-#define CCSRC_WORD_MASK       0777777777777UL
 #define CCSRC_S6_TYPE_SHIFT   30U
 #define CCSRC_S6_TYPE_MASK    077UL
 #define CCSRC_S6_TEXT         1UL
 #define CCSRC_S6_LEN_MASK     077777777UL
 
-static int raw_word_get(CCSRC *, unsigned long *);
+static int raw_word_get(CCSRC *, CCSRC_WORD *);
 static int raw_rewind(CCSRC *);
 static int host_is_word_container(CCSRC *, unsigned long *);
 static int scan_s6rec(CCSRC *);
@@ -26,7 +25,7 @@ static int csix_getc(CCSRC *);
  * little-endian container.  Native KCC's C byte is 9 bits, so four binary
  * C bytes carry one 36-bit file word, most-significant 9-bit byte first. */
 static int
-raw_word_get(CCSRC *s, unsigned long *wp)
+raw_word_get(CCSRC *s, CCSRC_WORD *wp)
 {
 #ifdef __COMPILER_KCC__
     unsigned char b[4];
@@ -41,14 +40,14 @@ raw_word_get(CCSRC *s, unsigned long *wp)
         s->error = 1;
         return 0;
     }
-    *wp = ((unsigned long)b[0] << 27)
-        | ((unsigned long)b[1] << 18)
-        | ((unsigned long)b[2] << 9)
-        | (unsigned long)b[3];
+    *wp = ((CCSRC_WORD)b[0] << 27)
+        | ((CCSRC_WORD)b[1] << 18)
+        | ((CCSRC_WORD)b[2] << 9)
+        | (CCSRC_WORD)b[3];
 #else
     unsigned char b[8];
     size_t n;
-    unsigned long w;
+    CCSRC_WORD w;
 
     n = fread(b, 1, 8, s->fp);
     if (n == 0) {
@@ -60,11 +59,11 @@ raw_word_get(CCSRC *s, unsigned long *wp)
         s->error = 1;
         return 0;
     }
-    w = (unsigned long)b[0]
-        | ((unsigned long)b[1] << 8)
-        | ((unsigned long)b[2] << 16)
-        | ((unsigned long)b[3] << 24)
-        | ((unsigned long)(b[4] & 017U) << 32);
+    w = (CCSRC_WORD)b[0]
+        | ((CCSRC_WORD)b[1] << 8)
+        | ((CCSRC_WORD)b[2] << 16)
+        | ((CCSRC_WORD)b[3] << 24)
+        | ((CCSRC_WORD)(b[4] & 017U) << 32);
     *wp = w;
 #endif
     s->word_index++;
@@ -90,7 +89,8 @@ static int
 host_is_word_container(CCSRC *s, unsigned long *countp)
 {
 #ifdef __COMPILER_KCC__
-    unsigned long w, n;
+    CCSRC_WORD w;
+    unsigned long n;
 
     n = 0;
     while (raw_word_get(s, &w)) n++;
@@ -127,7 +127,8 @@ host_is_word_container(CCSRC *s, unsigned long *countp)
 static int
 scan_s6rec(CCSRC *s)
 {
-    unsigned long h, len, words, i;
+    CCSRC_WORD h;
+    unsigned long len, words, i;
     int saw;
 
     saw = 0;
@@ -186,7 +187,8 @@ ccsrc_init(CCSRC *s, FILE *fp)
 static int
 physical_getc(CCSRC *s)
 {
-    unsigned long h, len;
+    CCSRC_WORD h;
+    unsigned long len;
     unsigned int shift, c;
 
     if (s->mode == CCSRC_ASCII_BYTES) {
