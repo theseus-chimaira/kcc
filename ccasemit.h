@@ -798,9 +798,9 @@ asm_emit(const INT *w, unsigned int n)
     case ASM_MASK_LOW:
         if (n != 4) return -1;
         return fprintf(out, "\tSETZ\t%o,\n"
-            "\tAND\t%o,[%lo]\n",
+            "\tAND\t%o,[%" INT_OFMT "]\n",
             (unsigned int)w[1], (unsigned int)w[2],
-            (unsigned long)((unsigned INT)w[3] & 0777777777777)) < 0 ? -1 : 0;
+            ((unsigned INT)w[3] & 0777777777777)) < 0 ? -1 : 0;
     case ASM_DIV_HIGH_UNSIGNED:
         /* For sh >= 35, the original low35 contributes no quotient
         ** bits. Transfer the high36, then split at the canonical
@@ -826,21 +826,21 @@ asm_emit(const INT *w, unsigned int n)
             (unsigned int)w[1]) < 0 ? -1 : 0;
     case ASM_MASK_HIGH:
         if (n != 3) return -1;
-        return fprintf(out, "\tAND\t%o,[%lo]\n",
-            (unsigned int)w[1], (unsigned long)((unsigned INT)w[2] & 0777777777777)) < 0 ? -1 : 0;
+        return fprintf(out, "\tAND\t%o,[%" INT_OFMT "]\n",
+            (unsigned int)w[1], ((unsigned INT)w[2] & 0777777777777)) < 0 ? -1 : 0;
     case ASM_DIV_HIGH_SIGNED:
         if (n != 6) return -1;
         return fprintf(out, "\tJUMPGE\t%o,%%DIWP%d\n"
             "\tADD\t%o,[0377777777777]\n"
             "\tTLZE\t%o,400000\n"
             "\t ADDI\t%o,1\n"
-            "\tADD\t%o,[%lo]\n"
+            "\tADD\t%o,[%" INT_OFMT "]\n"
             "%%DIWP%d:\n"
             "\tASHC\t%o,-%o\n"
             "\tAND\t%o,[0377777777777]\n",
             (unsigned int)w[1], (int)w[2], (unsigned int)w[3], (unsigned int)w[3],
             (unsigned int)w[1], (unsigned int)w[1],
-            (unsigned long)((unsigned INT)w[4] & 0777777777777), (int)w[2], (unsigned int)w[1],
+            ((unsigned INT)w[4] & 0777777777777), (int)w[2], (unsigned int)w[1],
             (unsigned int)w[5], (unsigned int)w[3]) < 0 ? -1 : 0;
     case ASM_MOD_HIGH_SIGNED:
         if (n != 5) return -1;
@@ -850,7 +850,7 @@ asm_emit(const INT *w, unsigned int n)
             "\t SUBI\t%o,1\n"
             "\tMOVN\t%o,%o\n"
             "\tAND\t%o,[0377777777777]\n"
-            "\tAND\t%o,[%lo]\n"
+            "\tAND\t%o,[%" INT_OFMT "]\n"
             "\tMOVN\t%o,%o\n"
             "\tSKIPE\t%o\n"
             "\t SUBI\t%o,1\n"
@@ -858,17 +858,17 @@ asm_emit(const INT *w, unsigned int n)
             "\tAND\t%o,[0377777777777]\n"
             "\tJRST\t%%DIWM%dD\n"
             "%%DIWM%dP:\n"
-            "\tAND\t%o,[%lo]\n"
+            "\tAND\t%o,[%" INT_OFMT "]\n"
             "%%DIWM%dD:\n",
             (unsigned int)w[1], (int)w[2], (unsigned int)w[1], (unsigned int)w[1],
             (unsigned int)w[3], (unsigned int)w[1], (unsigned int)w[3], (unsigned int)w[3],
             (unsigned int)w[3], (unsigned int)w[1],
-            (unsigned long)((unsigned INT)w[4] & 0777777777777),
+            ((unsigned INT)w[4] & 0777777777777),
             (unsigned int)w[1], (unsigned int)w[1],
             (unsigned int)w[3], (unsigned int)w[1],
             (unsigned int)w[3], (unsigned int)w[3], (unsigned int)w[3],
             (int)w[2], (int)w[2], (unsigned int)w[1],
-            (unsigned long)((unsigned INT)w[4] & 0777777777777), (int)w[2]) < 0 ? -1 : 0;
+            ((unsigned INT)w[4] & 0777777777777), (int)w[2]) < 0 ? -1 : 0;
     case ASM_MOD_LOW_SIGNED:
         if (n != 5) return -1;
         return fprintf(out, "\tJUMPGE\t%o,%%DIM2%dP\n"
@@ -878,7 +878,7 @@ asm_emit(const INT *w, unsigned int n)
             "\tMOVN\t%o,%o\n"
             "\tAND\t%o,[0377777777777]\n"
             "\tSETZ\t%o,\n"
-            "\tAND\t%o,[%lo]\n"
+            "\tAND\t%o,[%" INT_OFMT "]\n"
             "\tSKIPE\t%o\n"
             "\t SETO\t%o,\n"
             "\tMOVN\t%o,%o\n"
@@ -886,26 +886,26 @@ asm_emit(const INT *w, unsigned int n)
             "\tJRST\t%%DIM2%dD\n"
             "%%DIM2%dP:\n"
             "\tSETZ\t%o,\n"
-            "\tAND\t%o,[%lo]\n"
+            "\tAND\t%o,[%" INT_OFMT "]\n"
             "%%DIM2%dD:\n",
             (unsigned int)w[1], (int)w[2], (unsigned int)w[1], (unsigned int)w[1],
             (unsigned int)w[3], (unsigned int)w[1], (unsigned int)w[3], (unsigned int)w[3],
             (unsigned int)w[3], (unsigned int)w[1], (unsigned int)w[3],
-            (unsigned long)((unsigned INT)w[4] & 0777777777777), (unsigned int)w[3],
+            ((unsigned INT)w[4] & 0777777777777), (unsigned int)w[3],
             (unsigned int)w[1], (unsigned int)w[3], (unsigned int)w[3], (unsigned int)w[3],
             (int)w[2], (int)w[2], (unsigned int)w[1], (unsigned int)w[3],
-            (unsigned long)((unsigned INT)w[4] & 0777777777777), (int)w[2]) < 0 ? -1 : 0;
+            ((unsigned INT)w[4] & 0777777777777), (int)w[2]) < 0 ? -1 : 0;
     case ASM_DIV_LOW_SIGNED:
         if (n != 6) return -1;
         return fprintf(out, "\tJUMPGE\t%o,%%DIP2%d\n"
-            "\tADD\t%o,[%lo]\n"
+            "\tADD\t%o,[%" INT_OFMT "]\n"
             "\tTLZE\t%o,400000\n"
             "\t ADDI\t%o,1\n"
             "%%DIP2%d:\n"
             "\tASHC\t%o,-%o\n"
             "\tAND\t%o,[0377777777777]\n",
             (unsigned int)w[1], (int)w[2], (unsigned int)w[3],
-            (unsigned long)((unsigned INT)w[4] & 0777777777777), (unsigned int)w[3],
+            ((unsigned INT)w[4] & 0777777777777), (unsigned int)w[3],
             (unsigned int)w[1], (int)w[2], (unsigned int)w[1], (unsigned int)w[5],
             (unsigned int)w[3]) < 0 ? -1 : 0;
     case ASM_INC:

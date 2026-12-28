@@ -2851,7 +2851,7 @@ gbinary(NODE *n)
                 hi = vrreal(r1);
                 lo = vrreal(VR2(r1));
                 asmcode(ASM_MASK_LOW, 3,
-                    (INT)hi, (INT)lo, (INT)((long)clo));
+                    (INT)hi, (INT)lo, clo);
                 r1->Vrtype = n->Ntype;
                 return r1;
             }
