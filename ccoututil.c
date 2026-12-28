@@ -63,6 +63,29 @@ oneinstr(PCODE *p)
 
 #endif
 
+/* Convert a boolean opcode to its immediate form; shared by KGEN and KOPT. */
+#if !KCC_PHASE_PARSE
+int
+immedop(int op)
+{
+    switch (op & POF_OPCODE)
+	{
+	case P_CAM:
+	    return op ^ (P_CAM ^ P_CAI);
+	case P_TDN:
+	    return op ^ (P_TDN ^ P_TRN);
+	case P_TDO:
+	    return op ^ (P_TDO ^ P_TRO);
+	case P_TDC:
+	    return op ^ (P_TDC ^ P_TRC);
+	case P_TDZ:
+	    return op ^ (P_TDZ ^ P_TRZ);
+	default:
+	    return 0;
+	}
+}
+#endif
+
 /* Byte offsets are lowered by KGEN and KOPT, not the parser. */
 #if !KCC_PHASE_PARSE
 /* ADJBOFFSET - split a byte offset into word and in-word offsets. */

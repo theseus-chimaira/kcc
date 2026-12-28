@@ -464,7 +464,11 @@ genfunct (NODE* n)
     fnindreg = 0;
     indptrreg = 0;
     indvarsym = indbasesym = NULL;
-    if (_reg_count < R_PRESERVE_COUNT - (fnvla != 0)
+    /* Dynamic frames already reserve a stable base register and have
+    ** data-dependent stack demand. Do not buy an optional second loop
+    ** address with another word in every such invocation's fixed frame.
+    */
+    if (!fnvla && _reg_count < R_PRESERVE_COUNT
       && fn_has_indloop(n->Nright)) {
         fnindreg = r_maxnopreserve + 1 + _reg_count;
     }

@@ -3325,8 +3325,12 @@ gnu_builtin_stdio(SYMBOL *s)
     TYPE *params, *str, *stream, *result = inttype;
     int op;
 
-    if (strncmp(name, "__builtin_", 10)) return s;
-    name += 10;
+    if (!strncmp(name, "__builtin_", 10))
+        name += 10;
+    else if (!clevkcc || (strcmp(name, "printf") && strcmp(name, "fprintf")))
+        return s;
+    /* A legacy undeclared variadic library call must use the real
+    ** variadic ABI, not the unprototyped fixed-register convention. */
     if (!strcmp(name, "printf")) op = 0;
     else if (!strcmp(name, "fprintf")) op = 1;
     else if (!strcmp(name, "puts")) op = 2;
@@ -3366,6 +3370,28 @@ gnu_builtin_stdio(SYMBOL *s)
         break;
     }
     return builtin_proto(s, result, params, 0);
+}
+
+/* GNU implicit declarations of standard termination functions use their
+** actual library prototype, just as the implicit memory builtins do.
+** In particular, treating exit as int() can turn a terminal call into
+** a returning tail transfer that needlessly restores the caller frame.
+** Explicit declarations and source-local definitions retain precedence.
+*/
+static SYMBOL *
+gnu_builtin_termination(SYMBOL *s)
+{
+    TYPE *params;
+
+    if (!clevkcc)
+        return s;
+    if (!strcmp(s->Sname, "abort"))
+        params = findptype(TS_PARVOID, NULL, NULL);
+    else if (!strcmp(s->Sname, "exit") || !strcmp(s->Sname, "_Exit"))
+        params = findptype(TS_PARAM, NULL, inttype);
+    else
+        return s;
+    return builtin_proto(s, voidtype, params, 0);
 }
 
 /* Alloca is a caller-frame allocation expression, not an external
@@ -3701,6 +3727,8 @@ primary(void)
 		        s = gnu_builtin_stdio(s);
 		    if (s->Sclass == SC_UNDEF)
 		        s = gnu_builtin_alloca(s);
+                    if (s->Sclass == SC_UNDEF)
+                        s = gnu_builtin_termination(s);
                     if (s->Sclass == SC_UNDEF)
                         s = implicit_exit(s);
 		    if (s->Sclass == SC_UNDEF)

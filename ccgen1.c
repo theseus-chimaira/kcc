@@ -1073,6 +1073,11 @@ indref(NODE *n, SYMBOL *iv, NODE **basep, SYMBOL **basesp)
     s = a->Nid;
     if (s == NULL || s->Stype == NULL || s->Stype->Tspec != TS_ARRAY
       || s->Stype->Tsubt == NULL || tisanyvolat(s->Stype->Tsubt)
+      /* A static word array already admits symbol(index) addressing.
+      ** Keeping a second induction value in a preserved AC costs a
+      ** stack word plus pointer increment without eliminating a costly
+      ** address calculation.  Keep the original index. */
+      || static_storage(s->Sclass)
       || a->Ntype == NULL
       || a->Ntype->Tspec != TS_PTR || sizeptobj(a->Ntype) != 1
       || tisbytearray(s->Stype))
@@ -1094,18 +1099,32 @@ indleaf(NODE *n)
     }
 }
 
-/* INDFINDREF - Find one suitable array[i] reference in a loop body. */
+/* INDFINDREF - Require repeated use of the same derived local address.
+** A single use per iteration does not justify a separate frame word for
+** the saved pointer: the pointer increment replaces just one address
+** calculation.  Preserve the selected address only when reused.
+*/
 static int
-indfindref(NODE *n, SYMBOL *iv, NODE **basep, SYMBOL **basesp, int *budget)
+indfindref(NODE *n, SYMBOL *iv, NODE **basep, SYMBOL **basesp,
+           int *budget, int *refs)
 {
+    NODE *base;
+    SYMBOL *bs;
+
     if (n == NULL || --*budget < 0)
         return 0;
-    if (indref(n, iv, basep, basesp))
-        return 1;
+    if (indref(n, iv, &base, &bs)) {
+        if (*refs == 0) {
+            *basep = base;
+            *basesp = bs;
+        }
+        if (bs == *basesp && ++*refs >= 2)
+            return 1;
+    }
     if (indleaf(n))
         return 0;
-    return indfindref(n->Nleft, iv, basep, basesp, budget)
-        || indfindref(n->Nright, iv, basep, basesp, budget);
+    return indfindref(n->Nleft, iv, basep, basesp, budget, refs)
+        || indfindref(n->Nright, iv, basep, basesp, budget, refs);
 }
 
 /* INDBODYWRITES - Reject loops which can desynchronize the scalar IV from
@@ -1203,7 +1222,7 @@ indloopmatch(NODE *n, NODE **basep, SYMBOL **basesp, SYMBOL **ivp)
 {
     NODE *pre, *pair, *init, *cond, *incr, *lhs;
     SYMBOL *iv;
-    int budget;
+    int budget, refs = 0;
 
     if (!optgen || n == NULL || n->Nop != Q_FOR || labchk(n->Nright))
         return 0;
@@ -1241,7 +1260,7 @@ indloopmatch(NODE *n, NODE **basep, SYMBOL **basesp, SYMBOL **ivp)
     if (indbodyhazards(n->Nright) || indbodywrites(n->Nright, iv))
         return 0;
     budget = 1024;
-    if (!indfindref(n->Nright, iv, basep, basesp, &budget))
+    if (!indfindref(n->Nright, iv, basep, basesp, &budget, &refs))
         return 0;
     *ivp = iv;
     return 1;

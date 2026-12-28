@@ -5,6 +5,25 @@
 #ifndef CCEVAL_SHARED_H
 #define CCEVAL_SHARED_H
 
+/* Address formation does not read the designated object. Walk through
+ * direct aggregate members until the address actually needs a value
+ * (e.g. the pointer in p->field or *p). Unknown lvalue extensions retain
+ * their original evaluation.
+ */
+static NODE *
+addr_effect_input(NODE *n)
+{
+    while (n && n->Nop == Q_DOT && (n->Nflag & NF_LVALUE))
+        n = n->Nleft;
+    if (n) {
+        if (n->Nop == Q_IDENT)
+            return NULL;
+        if (n->Nop == Q_MEMBER || n->Nop == N_PTR)
+            return n->Nleft;
+    }
+    return n;
+}
+
 int
 sideffp(NODE *n)
 {
@@ -42,15 +61,7 @@ sideffp(NODE *n)
                 return 1;
             break;
         case N_ADDR:
-            switch (n->Nleft->Nop) {
-            case Q_IDENT:
-                return 0;
-            case Q_DOT:
-            case Q_MEMBER:
-            case N_PTR:
-                return sideffp(n->Nleft->Nleft);
-            }
-            break;
+            return sideffp(addr_effect_input(n->Nleft));
         }
         return sideffp(n->Nleft);
     case TKTY_BOOLUN:

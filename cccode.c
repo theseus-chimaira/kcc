@@ -2278,33 +2278,7 @@ codgolab(struct symbol * lab)
 #endif
 }
 
-/* This code should be flushed eventually,
-** and TXO, TXZ, TXC forms substituted for this silly nonsense.
-*/
 
-/* ------------------------------------------------------ */
-/*	return immediate version of boolean operator      */
-/* ------------------------------------------------------ */
-
-int
-immedop(int op)
-{
-    switch (op & POF_OPCODE)
-	{
-	case P_CAM:
-	    return op ^ (P_CAM ^ P_CAI);
-	case P_TDN:
-	    return op ^ (P_TDN ^ P_TRN);
-	case P_TDO:
-	    return op ^ (P_TDO ^ P_TRO);
-	case P_TDC:
-	    return op ^ (P_TDC ^ P_TRC);
-	case P_TDZ:
-	    return op ^ (P_TDZ ^ P_TRZ);
-	default:
-	    return 0;
-	}
-}
 
 /* PEEPHOLER PSEUDO-OP OPTIMIZATION ROUTINES */
 

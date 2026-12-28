@@ -2797,6 +2797,21 @@ grotate(NODE *n)
     return r1;
 }
 
+/* GLEFTCALL - Recognize a call at the head of a scalar arithmetic
+** accumulator chain.  The canonical left operand can be reduced to one
+** value before evaluating another call.  Reversing such a chain instead
+** holds each right-hand call result over the entire remaining chain.
+** Follow only binary integer nodes (not union payloads of primary nodes).
+*/
+static int
+gleftcall(NODE *n)
+{
+    while (n && TOKTYPE(n->Nop) == TKTY_BINOP
+      && n->Ntype && tisinteg(n->Ntype) && sizetype(n->Ntype) == 1)
+        n = n->Nleft;
+    return n && n->Nop == N_FNCALL;
+}
+
 /* GBINARY - Generate code for binary operators.
 **
 */
@@ -3172,14 +3187,19 @@ gbinary(NODE *n)
     /* No pointer arithmetic involved, can just generate arithmetic stuff.
     ** Normally we generate the left operand first, but if the right operand
     ** is a function call then we reverse the order so as to avoid
-    ** saving/restoring registers across the call.
+    ** saving/restoring registers across the call.  If both operands are
+    ** calls (including a scalar arithmetic chain starting with a call),
+    ** either order requires a saved result.  Retain the canonical
+    ** left-first order instead of accumulating saved results over the
+    ** deeper left operand.
     ** Also, if using normal ordering, we check to see whether the left
     ** operand will need to be widened (since integer division requires
     ** a doubleword register), and if so widen it ahead of time so that
     ** the generation of the right operand won't suboptimally seize the
     ** 2nd register and then have to be shuffled around later.
     */
-    if (n->Nright->Nop == N_FNCALL && optgen)
+    if (n->Nright->Nop == N_FNCALL && !gleftcall(n->Nleft)
+      && optgen)
 	{
 	r2 = genexpr(n->Nright);	/* Do function call first */
 	r1 = genexpr(n->Nleft);		/* then left operand */

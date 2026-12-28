@@ -1507,6 +1507,27 @@ outinstr (PCODE *p)
 		outaddress (p);	/* and address */
 		break;
 		}
+        /* A direct local symbol address is an 18-bit E operand.
+        ** ADDI/SUBI and CAI use the very same value as MOVEI.  Avoid
+        ** materializing it in the reserved, callee-preserved AC16:
+        ** a late peephole may introduce this form after the prologue
+        ** summary has proved that the function does not need AC16.
+        */
+        if (p->Pptr && !p->Pindex && !(p->Ptype & PTF_IND)) {
+            if (p->Pop == P_ADD || p->Pop == P_SUB) {
+                outop(p->Pop);
+                outc(GAS_DIALECT ? 'i' : 'I');
+                outreg(p->Preg);
+                outaddress(p);
+                break;
+            }
+            if ((p->Pop & POF_OPCODE) == P_CAM) {
+                outop(immedop(p->Pop));
+                outreg(p->Preg);
+                outaddress(p);
+                break;
+            }
+        }
 	/* Instruction needs an MOVEI preceding it.  Barf if we
 	** generated a skip over this instr in the mistaken belief it
 	** only occupied 1 word, which means that oneinstr () was either
@@ -1935,36 +1956,14 @@ simadjsp (PCODE *p)
     outinstr(p);
 }
 
+/* Common signed byte displacement calculation. The caller supplies real
+** stack slots for pointer, count, and divisor (at 0(17)).  AC13/14 are
+** scratch; AC13 can also form the address once its quotient is stored.
+*/
 static void
-outadjbp_body (void)
+outadjbp_calculate (int n, int ptr, int count)
 {
-    static int adjbp_label = 0;
-    int n = adjbp_label++;
-
-    /* Convert the signed byte displacement to a whole-word displacement
-    ** plus a nonnegative byte remainder.  For byte size S, a word holds
-    ** floor(36/S) bytes.  At most floor(36/S)-1 IBPs are then required.
-    **
-    ** PDP-6 accumulators cannot be read as low-core memory operands.
-    ** Marshal the registers and both IDIV divisors through actual stack
-    ** memory.  Six words hold saved AC13-15, pointer, count, and divisor.
-    **
-    ** Entry:  AC1  = byte pointer
-    **         AC16 = signed byte count
-    ** Exit:   AC1  = adjusted byte pointer
-    ** Preserves AC13, AC14, AC15 and AC16.
-    */
-    fprintf(out, "\tJUMPE\t1,%%ADJX%o\n", n);
-    fprintf(out, "\tJUMPE\t16,%%ADJX%o\n", n);
-    outadjsp(6);
-    outstr("\tMOVEM\t13,-5(17)\n");
-    outstr("\tMOVEM\t14,-4(17)\n");
-    outstr("\tMOVEM\t15,-3(17)\n");
-    outstr("\tMOVEM\t1,-2(17)\n");
-    outstr("\tMOVEM\t16,-1(17)\n");
-
-    /* Extract S, then compute bytes per word = 36 / S. */
-    outstr("\tHLRZ\t13,-2(17)\n");
+    fprintf(out, "\tHLRZ\t13,%d(17)\n", ptr);
     outstr("\tLSH\t13,-6\n");
     outstr("\tANDI\t13,077\n");
     fprintf(out, "\tJUMPE\t13,%%ADJR%o\n", n);
@@ -1973,30 +1972,112 @@ outadjbp_body (void)
     outstr("\tIDIV\t14,0(17)\n");
     fprintf(out, "\tJUMPE\t14,%%ADJR%o\n", n);
 
-    /* IDIV gives a truncated quotient.  Correct the negative remainder
-    ** to obtain floor(count / bytes_per_word) and 0 <= rem < bpw. */
+    /* IDIV truncates: adjust negative remainder to floor division. */
     outstr("\tMOVEM\t14,0(17)\n");
-    outstr("\tMOVE\t13,-1(17)\n");
+    fprintf(out, "\tMOVE\t13,%d(17)\n", count);
     outstr("\tIDIV\t13,0(17)\n");
     fprintf(out, "\tJUMPGE\t14,%%ADJA%o\n", n);
     outstr("\tSUBI\t13,1\n");
     outstr("\tADD\t14,0(17)\n");
 
-    /* Adjust only the word-address half; keep P/S/index fields intact. */
+    /* Change only the address half, preserving P/S/index fields. */
     fprintf(out, "%%ADJA%o:\tMOVEM\t13,0(17)\n", n);
-    outstr("\tHRRZ\t15,-2(17)\n");
-    outstr("\tADD\t15,0(17)\n");
-    outstr("\tHRRM\t15,-2(17)\n");
+    fprintf(out, "\tHRRZ\t13,%d(17)\n", ptr);
+    outstr("\tADD\t13,0(17)\n");
+    fprintf(out, "\tHRRM\t13,%d(17)\n", ptr);
     fprintf(out, "\tJUMPE\t14,%%ADJR%o\n", n);
-    fprintf(out, "%%ADJP%o:\tIBP\t-2(17)\n", n);
+    fprintf(out, "%%ADJP%o:\tIBP\t%d(17)\n", n, ptr);
     fprintf(out, "\tSOJG\t14,%%ADJP%o\n", n);
+}
 
-    fprintf(out, "%%ADJR%o:\tMOVE\t1,-2(17)\n", n);
-    outstr("\tMOVE\t15,-3(17)\n");
-    outstr("\tMOVE\t14,-4(17)\n");
-    outstr("\tMOVE\t13,-5(17)\n");
-    outadjsp(-6);
+static void
+outadjbp_body (void)
+{
+    static int adjbp_label = 0;
+    int n = adjbp_label++;
+
+    if (tgcpu == TGCPU_PDP6) {
+        /* Private local helper ABI: caller owns count and pointer slots
+        ** immediately beneath the return address. Update the pointer in
+        ** place; preserve every AC except the stack pointer.  Do not
+        ** duplicate operands or require the caller to save AC1.
+        */
+        outadjsp(3);
+        outstr("\tMOVEM\t13,-2(17)\n");
+        outstr("\tMOVEM\t14,-1(17)\n");
+        outstr("\tMOVE\t13,-4(17)\n");
+        fprintf(out, "\tJUMPE\t13,%%ADJR%o\n", n);
+        outstr("\tMOVE\t13,-5(17)\n");
+        fprintf(out, "\tJUMPE\t13,%%ADJR%o\n", n);
+        outadjbp_calculate(n, -4, -5);
+        fprintf(out, "%%ADJR%o:\tMOVE\t14,-1(17)\n", n);
+        outstr("\tMOVE\t13,-2(17)\n");
+        outadjsp(-3);
+    } else {
+        /* Register ABI for the local helper on later targets. */
+        fprintf(out, "\tJUMPE\t1,%%ADJX%o\n", n);
+        fprintf(out, "\tJUMPE\t16,%%ADJX%o\n", n);
+        outadjsp(5);
+        outstr("\tMOVEM\t13,-4(17)\n");
+        outstr("\tMOVEM\t14,-3(17)\n");
+        outstr("\tMOVEM\t1,-2(17)\n");
+        outstr("\tMOVEM\t16,-1(17)\n");
+        outadjbp_calculate(n, -2, -1);
+        fprintf(out, "%%ADJR%o:\tMOVE\t1,-2(17)\n", n);
+        outstr("\tMOVE\t14,-3(17)\n");
+        outstr("\tMOVE\t13,-4(17)\n");
+        outadjsp(-5);
+    }
     fprintf(out, "%%ADJX%o:\n", n);
+}
+
+/* Marshal into the private PDP-6 helper's two actual memory operands.
+** The result replaces the pointer slot and can be loaded straight into
+** the destination without an AC1 save/restore or any low-core AC read.
+*/
+static void
+simadjbp_stack (PCODE *p)
+{
+    PCODE q;
+
+    outadjsp(2);
+    if ((p->Ptype & ~PTF_SKIPPED) == PTV_IMMED) {
+        fprintf(out, "\tMOVEM\t%o,0(17)\n", p->Preg);
+        outstr("\tMOVE\t16,[");
+        outnum(p->Pvalue);
+        outstr("]\n\tMOVEM\t16,-1(17)\n");
+    } else {
+        fprintf(out, "\tMOVEM\t%o,-1(17)\n", p->Preg);
+        if ((p->Ptype & PTF_ADRMODE) == PTA_REGIS) {
+            fprintf(out, "\tMOVEM\t%o,0(17)\n", p->Pr2);
+        } else {
+            q = *p;
+            q.Pop = P_MOVE;
+            q.Preg = R_SCRREG;
+            if ((q.Ptype & PTF_ADRMODE) == PTA_BYTEPOINT &&
+                q.Pptr == NULL) {
+                outstr("\tMOVEI\t16,");
+                outnum(q.Poffset - (q.Pindex == R_SP ? 2 : 0));
+                if (q.Pindex != 0)
+                    fprintf(out, "(%o)", q.Pindex);
+                outnl();
+                outstr("\tHRLI\t16,");
+                outnum(q.Pbsize);
+                outnl();
+            } else {
+                if (q.Pindex == R_SP &&
+                    (q.Ptype & PTF_ADRMODE) != PTA_BYTEPOINT &&
+                    q.Pbsize == 0)
+                    q.Poffset -= 2;
+                outinstr(&q);
+            }
+            outstr("\tMOVEM\t16,0(17)\n");
+        }
+    }
+    outstr("\tPUSHJ\t17,%ADJBPH\n");
+    simadjbp_ref = 1;
+    fprintf(out, "\tMOVE\t%o,0(17)\n", p->Preg);
+    outadjsp(-2);
 }
 
 static void
@@ -2005,6 +2086,13 @@ simadjbp (PCODE *p)
     PCODE q;
     INT n;
     int npush, srcreg;
+
+    if (GAS_DIALECT && tgcpu == TGCPU_PDP6 &&
+        ((p->Ptype & ~PTF_SKIPPED) != PTV_IMMED ||
+         p->Pvalue < 0 || p->Pvalue > 3)) {
+        simadjbp_stack(p);
+        return;
+    }
 
     if ((p->Ptype & ~PTF_SKIPPED) != PTV_IMMED) {
         srcreg = (((p->Ptype & PTF_ADRMODE) == PTA_REGIS) ? p->Pr2 : -1);

@@ -2332,6 +2332,9 @@ eseqdisc(NODE *l, NODE *r)
     return ndef(N_EXPRLIST, r->Ntype, 0, l, r);
 }
 
+/* Small evaluator shared with the native KGEN phase. */
+#include "ccevalshared.h"
+
 /* EDISC - Evaluate node, discarding anything that doesn't have
 **	side effects.  This is very similar to sideffp() in CCEVAL!
 **
@@ -2403,17 +2406,10 @@ edisc(NODE *n)
 			return n;		/* never be struct/union */
 		    break;		/* so needn't use tisanyvolat */
 
-		case N_ADDR:		/* Special checks to bypass qualifs */
-		    switch (n->Nleft->Nop) {
-			case Q_IDENT: ++discnt;	/* OK to just flush this */
-				return NULL;
-			case Q_DOT:
-			case Q_MEMBER:
-			case N_PTR:
-			    ++discnt;
-			    return edisc(n->Nleft->Nleft);
-		    }
-		    break;
+		case N_ADDR:
+		    ++discnt;
+		    return edisc(addr_effect_input(n->Nleft));
+
 	    }
 	    /* Drop through to flush unary operator */
 
@@ -2525,8 +2521,6 @@ edisc(NODE *n)
 ** spuriously flagging these cases, we have to handle N_ADDR by checking
 ** its operand for the lvalue objects and bypassing the first level.
 */
-/* Small evaluator shared with the native KGEN phase. */
-#include "ccevalshared.h"
 #include "ccloopproof.h"
 
 /* Canonical target floating images. The normalized magnitude always has
