@@ -43,145 +43,145 @@ $(NATIVE_DAIMOS_LIBC): $(KCC) $(DAIMOS_LIBC_SRCS)
 		CC='$(KCC)' P10_COMMON_LIBC_DIR='$(KCC_ROOT)/runtime/libc'
 
 $(NATIVE_DAIMOS_SYSCALL_OBJ): $(DAIMOS_REPO)/userland/libc/syscall.s $(NATIVE_DAIMOS_LIBC)
-	$(PDP10_DAS) -F -C -O $@ $<
+	$(PDP10_DAS) -F -C -O $@ $(DAIMOS_REPO)/userland/libc/syscall.s
 
 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap.s: runtime/daimos-bootstrap.c $(KCC)
 	mkdir -p $(NATIVE_RUNTIME_DIR) && \
 	$(COMPILE_NATIVE) \
-		$(DAIMOS_CPP_INCLUDES) -S $< -o $@
+		$(DAIMOS_CPP_INCLUDES) -S runtime/daimos-bootstrap.c -o $@
 
 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap.dobj: $(NATIVE_RUNTIME_DIR)/daimos-bootstrap.s
-	$(PDP10_DAS) -F -C -O $@ $<
+	$(PDP10_DAS) -F -C -O $@ $(NATIVE_RUNTIME_DIR)/daimos-bootstrap.s
 
 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-parse.s: runtime/daimos-bootstrap.c $(KCC)
 	mkdir -p $(NATIVE_RUNTIME_DIR) && \
 	$(COMPILE_NATIVE) -DKCC_BOOT_PARSE=1 \
-		$(DAIMOS_CPP_INCLUDES) -S $< -o $@
+		$(DAIMOS_CPP_INCLUDES) -S runtime/daimos-bootstrap.c -o $@
 
 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-parse.dobj: $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-parse.s
-	$(PDP10_DAS) -F -C -O $@ $<
+	$(PDP10_DAS) -F -C -O $@ $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-parse.s
 
 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-backend.s: runtime/daimos-bootstrap.c $(KCC)
 	mkdir -p $(NATIVE_RUNTIME_DIR) && \
 	$(COMPILE_NATIVE) -DKCC_BOOT_BACKEND=1 \
-		$(DAIMOS_CPP_INCLUDES) -S $< -o $@
+		$(DAIMOS_CPP_INCLUDES) -S runtime/daimos-bootstrap.c -o $@
 
 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-backend.dobj: $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-backend.s
-	$(PDP10_DAS) -F -C -O $@ $<
+	$(PDP10_DAS) -F -C -O $@ $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-backend.s
 
 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-gen.s: runtime/daimos-bootstrap.c $(KCC)
 	mkdir -p $(NATIVE_RUNTIME_DIR) && \
 	$(COMPILE_NATIVE) -DKCC_BOOT_BACKEND=1 -DKCC_BOOT_GEN=1 \
-		$(DAIMOS_CPP_INCLUDES) -S $< -o $@
+		$(DAIMOS_CPP_INCLUDES) -S runtime/daimos-bootstrap.c -o $@
 
 $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-gen.dobj: $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-gen.s
-	$(PDP10_DAS) -F -C -O $@ $<
+	$(PDP10_DAS) -F -C -O $@ $(NATIVE_RUNTIME_DIR)/daimos-bootstrap-gen.s
 
 $(NATIVE_RUNTIME_DIR)/daimos-driver.s: runtime/daimos-driver.c $(KCC)
 	mkdir -p $(NATIVE_RUNTIME_DIR) && \
 	$(COMPILE_NATIVE) \
-		$(DAIMOS_CPP_INCLUDES) -S $< -o $@
+		$(DAIMOS_CPP_INCLUDES) -S runtime/daimos-driver.c -o $@
 
 $(NATIVE_RUNTIME_DIR)/daimos-driver.dobj: $(NATIVE_RUNTIME_DIR)/daimos-driver.s
-	$(PDP10_DAS) -F -C -O $@ $<
+	$(PDP10_DAS) -F -C -O $@ $(NATIVE_RUNTIME_DIR)/daimos-driver.s
 
 $(NATIVE_RUNTIME_DIR)/daimos-chain.s: runtime/daimos-chain.c $(KCC)
 	mkdir -p $(NATIVE_RUNTIME_DIR) && \
 	$(COMPILE_NATIVE) \
-		$(DAIMOS_CPP_INCLUDES) -S $< -o $@
+		$(DAIMOS_CPP_INCLUDES) -S runtime/daimos-chain.c -o $@
 
 $(NATIVE_RUNTIME_DIR)/daimos-chain.dobj: $(NATIVE_RUNTIME_DIR)/daimos-chain.s
-	$(PDP10_DAS) -F -C -O $@ $<
+	$(PDP10_DAS) -F -C -O $@ $(NATIVE_RUNTIME_DIR)/daimos-chain.s
 
 $(NATIVE_RUNTIME_DIR)/daimos-chain-gen.s: runtime/daimos-chain.c $(KCC)
 	mkdir -p $(NATIVE_RUNTIME_DIR) && \
 	$(COMPILE_NATIVE) -DKCC_CHAIN_GEN=1 \
-		$(DAIMOS_CPP_INCLUDES) -S $< -o $@
+		$(DAIMOS_CPP_INCLUDES) -S runtime/daimos-chain.c -o $@
 
 $(NATIVE_RUNTIME_DIR)/daimos-chain-gen.dobj: $(NATIVE_RUNTIME_DIR)/daimos-chain-gen.s
-	$(PDP10_DAS) -F -C -O $@ $<
+	$(PDP10_DAS) -F -C -O $@ $(NATIVE_RUNTIME_DIR)/daimos-chain-gen.s
 
 $(NATIVE_RUNTIME_DIR)/daimos-chain-parse.s: runtime/daimos-chain.c $(KCC)
 	mkdir -p $(NATIVE_RUNTIME_DIR) && \
 	$(COMPILE_NATIVE) -DKCC_CHAIN_PARSE=1 \
-		$(DAIMOS_CPP_INCLUDES) -S $< -o $@
+		$(DAIMOS_CPP_INCLUDES) -S runtime/daimos-chain.c -o $@
 
 $(NATIVE_RUNTIME_DIR)/daimos-chain-parse.dobj: $(NATIVE_RUNTIME_DIR)/daimos-chain-parse.s
-	$(PDP10_DAS) -F -C -O $@ $<
+	$(PDP10_DAS) -F -C -O $@ $(NATIVE_RUNTIME_DIR)/daimos-chain-parse.s
 
 $(NATIVE_RUNTIME_DIR)/daimos-path.s: runtime/daimos-path.c $(KCC)
 	mkdir -p $(NATIVE_RUNTIME_DIR) && \
 	$(COMPILE_NATIVE) \
-		$(DAIMOS_CPP_INCLUDES) -S $< -o $@
+		$(DAIMOS_CPP_INCLUDES) -S runtime/daimos-path.c -o $@
 
 $(NATIVE_RUNTIME_DIR)/daimos-path.dobj: $(NATIVE_RUNTIME_DIR)/daimos-path.s
-	$(PDP10_DAS) -F -C -O $@ $<
+	$(PDP10_DAS) -F -C -O $@ $(NATIVE_RUNTIME_DIR)/daimos-path.s
 
 # KCPP is a compatibility name for the same merged executable.
 $(NATIVE_KCPP_DXR): $(NATIVE_DRIVER_DXR)
-	cp $< $@
+	cp $(NATIVE_DRIVER_DXR) $@
 
 
 $(NATIVE_RUNTIME_DIR)/crt0.dobj: runtime/daimos-crt0.s
-	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ $<
+	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ runtime/daimos-crt0.s
 
 $(NATIVE_RUNTIME_DIR)/syscall-helpers.dobj: $(DAIMOS_REPO)/userland/libc/syscall_helpers.s
-	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ $<
+	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ $(DAIMOS_REPO)/userland/libc/syscall_helpers.s
 
 # Native compiler phases may require exact D-format conversion helpers.
 # Keep these in a separate archive so only referenced compiler ABI
 # routines are linked; signed conversion calls the unsigned helper.
 NATIVE_FP36_ARCHIVE = $(NATIVE_RUNTIME_DIR)/fp36-conversions.a
 $(NATIVE_RUNTIME_DIR)/fp36-signed-df.dobj: runtime/libc/kcc-libc-fp36-signed-df-pdp6.s
-	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ $<
+	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ runtime/libc/kcc-libc-fp36-signed-df-pdp6.s
 
 $(NATIVE_RUNTIME_DIR)/fp36-unsigned.dobj: runtime/libc/kcc-libc-fp36-pdp6.s
-	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ $<
+	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ runtime/libc/kcc-libc-fp36-pdp6.s
 
 $(NATIVE_RUNTIME_DIR)/kccrt-dfcore.dobj: runtime/kccrt-dfcore.s
-	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ $<
+	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ runtime/kccrt-dfcore.s
 
 $(NATIVE_RUNTIME_DIR)/kccrt-dfadd.dobj: runtime/kccrt-dfadd.s
-	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ $<
+	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ runtime/kccrt-dfadd.s
 
 $(NATIVE_RUNTIME_DIR)/kccrt-dfmul.dobj: runtime/kccrt-dfmul.s
-	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ $<
+	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ runtime/kccrt-dfmul.s
 
 $(NATIVE_RUNTIME_DIR)/kccrt-dfdiv.dobj: runtime/kccrt-dfdiv.s
-	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ $<
+	mkdir -p $(NATIVE_RUNTIME_DIR) && $(PDP10_DAS) -F -C -O $@ runtime/kccrt-dfdiv.s
 
 $(NATIVE_FP36_ARCHIVE): $(NATIVE_RUNTIME_DIR)/fp36-signed-df.dobj $(NATIVE_RUNTIME_DIR)/fp36-unsigned.dobj \
     $(NATIVE_RUNTIME_DIR)/kccrt-dfcore.dobj $(NATIVE_RUNTIME_DIR)/kccrt-dfadd.dobj \
     $(NATIVE_RUNTIME_DIR)/kccrt-dfmul.dobj $(NATIVE_RUNTIME_DIR)/kccrt-dfdiv.dobj
-	$(PDP10_DARC) -o $@ $^
+	$(PDP10_DARC) -o $@ $(NATIVE_RUNTIME_DIR)/fp36-signed-df.dobj $(NATIVE_RUNTIME_DIR)/fp36-unsigned.dobj $(NATIVE_RUNTIME_DIR)/kccrt-dfcore.dobj $(NATIVE_RUNTIME_DIR)/kccrt-dfadd.dobj $(NATIVE_RUNTIME_DIR)/kccrt-dfmul.dobj $(NATIVE_RUNTIME_DIR)/kccrt-dfdiv.dobj
 
 $(NATIVE_DRIVER_DXR): $(NATIVE_LINK_RUNTIME) $(NATIVE_RUNTIME_DIR)/daimos-driver.dobj $(NATIVE_KCPP_OBJS) $(NATIVE_DAIMOS_LIBC)
 	@echo "LINK $@"
 	@$(PDP10_DLINK) --daimos-uuo-relax -b 020 -o $@ -M $(NATIVE_BUILD_DIR)/KCC.map \
-		$^
+		$(NATIVE_LINK_RUNTIME) $(NATIVE_RUNTIME_DIR)/daimos-driver.dobj $(NATIVE_KCPP_OBJS) $(NATIVE_DAIMOS_LIBC)
 
 $(NATIVE_KPARSE_DXR): $(NATIVE_PARSE_RUNTIME) $(NATIVE_KPARSE_OBJS) $(NATIVE_FP36_ARCHIVE) $(NATIVE_DAIMOS_LIBC)
 	@echo "LINK $@"
 	@$(PDP10_DLINK) --daimos-uuo-relax -b 020 -o $@ -M $(NATIVE_BUILD_DIR)/KPARSE.map \
-		$^
+		$(NATIVE_PARSE_RUNTIME) $(NATIVE_KPARSE_OBJS) $(NATIVE_FP36_ARCHIVE) $(NATIVE_DAIMOS_LIBC)
 
 $(NATIVE_KGEN_DXR): $(NATIVE_GEN_RUNTIME) $(NATIVE_KGEN_OBJS) $(NATIVE_FP36_ARCHIVE) $(NATIVE_DAIMOS_LIBC)
 	@echo "LINK $@"
 	@$(PDP10_DLINK) --daimos-uuo-relax -b 020 -o $@ -M $(NATIVE_BUILD_DIR)/KGEN.map \
-		$^
+		$(NATIVE_GEN_RUNTIME) $(NATIVE_KGEN_OBJS) $(NATIVE_FP36_ARCHIVE) $(NATIVE_DAIMOS_LIBC)
 
 $(NATIVE_KOPT_DXR): $(NATIVE_BACKEND_RUNTIME) $(NATIVE_KOPT_OBJS) $(NATIVE_FP36_ARCHIVE) $(NATIVE_DAIMOS_LIBC)
 	@echo "LINK $@"
 	@$(PDP10_DLINK) --daimos-uuo-relax -b 020 -o $@ -M $(NATIVE_BUILD_DIR)/KOPT.map \
-		$^
+		$(NATIVE_BACKEND_RUNTIME) $(NATIVE_KOPT_OBJS) $(NATIVE_FP36_ARCHIVE) $(NATIVE_DAIMOS_LIBC)
 
 
 # Native source dependencies; shared recipes vary only by phase.
 
 # Ordinary native sources share their suffixes with the host source inventory.
 # The KIR reader and writer are native-only in the split bootstrap.
-NATIVE_PLAIN_ASMS = $(filter-out $(NATIVE_BUILD_DIR)/ccpp.s,$(NATIVE_ASMS)) $(NATIVE_BUILD_DIR)/cckirread.s \
-    $(NATIVE_BUILD_DIR)/cckirwrite.s
+NATIVE_PLAIN_ASMS != for src in $(HOST_SOURCE_FILES) cckirread.c cckirwrite.c; do \
+    case "$$src" in ccpp.c) continue;; esac; printf '%s/%s.s ' '$(NATIVE_BUILD_DIR)' "$${src%.c}"; done
 
 $(NATIVE_PLAIN_ASMS): $(KCC)
 	@mkdir -p $(NATIVE_BUILD_DIR)

@@ -13,7 +13,7 @@ $(HOST_BUILD_DIR):
 .DELETE_ON_ERROR:
 
 $(KCC): $(OBJS)
-	$(CC) $(LDFLAGS) -o $@ $^
+	$(CC) $(LDFLAGS) -o $@ $(OBJS)
 
 $(HOST_BUILD_DIR)/ccgen.o $(HOST_BUILD_DIR)/ccgen1.o $(HOST_BUILD_DIR)/ccgen2.o: cc.h ccgen.h
 
@@ -82,7 +82,7 @@ freestanding-heap:
 	    sh runtime/libc/build-core.sh "$(FREESTANDING_CORE_DIR)" heap
 
 $(FREESTANDING_STDIO_ASM): $(FREESTANDING_STDIO_SOURCE) $(KCC) self/include/stdarg.h self/include/stddef.h self/include/limits.h
-	$(KCC) -S -v=nostats -x=pdp6 -m=gas -Iself/include/ -o $@ $<
+	$(KCC) -S -v=nostats -x=pdp6 -m=gas -Iself/include/ -o $@ $(FREESTANDING_STDIO_SOURCE)
 
 $(FREESTANDING_STDIO_ARCHIVE): $(FREESTANDING_STDIO_ASM)
 	$(PDP10_DAS) -F -C -O $(HOST_BUILD_DIR)/p10stdio-format-integer.dobj $(FREESTANDING_STDIO_ASM)
@@ -91,7 +91,7 @@ $(FREESTANDING_STDIO_ARCHIVE): $(FREESTANDING_STDIO_ASM)
 freestanding-stdio: $(FREESTANDING_STDIO_ARCHIVE)
 
 $(FREESTANDING_STDIO_FLOAT_ASM): $(FREESTANDING_STDIO_FLOAT_SOURCE) $(FREESTANDING_STDIO_SOURCE) runtime/libc/p10stdio-float.h $(KCC) self/include/stdarg.h self/include/stddef.h self/include/limits.h
-	$(KCC) -S -v=nostats -x=pdp6 -m=gas -Iself/include/ -o $@ $<
+	$(KCC) -S -v=nostats -x=pdp6 -m=gas -Iself/include/ -o $@ $(FREESTANDING_STDIO_FLOAT_SOURCE)
 
 $(FREESTANDING_STDIO_FLOAT_ARCHIVE): $(FREESTANDING_STDIO_FLOAT_ASM)
 	$(PDP10_DAS) -F -C -O $(HOST_BUILD_DIR)/p10stdio-format-float.dobj $(FREESTANDING_STDIO_FLOAT_ASM)
