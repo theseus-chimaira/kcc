@@ -2641,6 +2641,22 @@ simsubbp (PCODE *p)
 	p->Pop = oldop;
 	p->Preg = oldreg;
 
+        /* Four 9-bit bytes fit a word.  The top three bits of each
+        ** pointer are 3, 2, 1, 0 in byte order.  Subtract the word
+        ** addresses first, then add right position minus left position.
+        ** The input pair and AC16 suffice, without a stack frame.
+        */
+        if (siz == 9 && oldreg + 1 < 016) {
+            fprintf(out, "\tHRRZ\t%o,%o\n", oldreg + 1, oldreg);
+            fprintf(out, "\tSUBI\t%o,0(16)\n", oldreg + 1);
+            fprintf(out, "\tLSH\t%o,2\n", oldreg + 1);
+            fprintf(out, "\tLSH\t%o,-041\n", oldreg);
+            outstr("\tLSH\t16,-041\n");
+            fprintf(out, "\tSUB\t%o,%o\n", oldreg + 1, oldreg);
+            fprintf(out, "\tADD\t%o,16\n", oldreg + 1);
+            return;
+        }
+
 	/* Current DAS does not alias low-core effective addresses to PDP-6
 	** accumulators.  Keep both byte pointers and the call-preserved AC15
 	** in real stack memory while this expansion decomposes them.  This
