@@ -1968,12 +1968,14 @@ outadjbp_calculate (int n, int ptr, int count)
     outstr("\tANDI\t13,077\n");
     fprintf(out, "\tJUMPE\t13,%%ADJR%o\n", n);
     outstr("\tMOVEM\t13,0(17)\n");
-    outstr("\tMOVEI\t14,044\n");
-    outstr("\tIDIV\t14,0(17)\n");
-    fprintf(out, "\tJUMPE\t14,%%ADJR%o\n", n);
+    /* Both divides must use the saved AC13:14 pair.  IDIV 14 would
+    ** overwrite the caller's AC15 with the remainder. */
+    outstr("\tMOVEI\t13,044\n");
+    outstr("\tIDIV\t13,0(17)\n");
+    fprintf(out, "\tJUMPE\t13,%%ADJR%o\n", n);
 
     /* IDIV truncates: adjust negative remainder to floor division. */
-    outstr("\tMOVEM\t14,0(17)\n");
+    outstr("\tMOVEM\t13,0(17)\n");
     fprintf(out, "\tMOVE\t13,%d(17)\n", count);
     outstr("\tIDIV\t13,0(17)\n");
     fprintf(out, "\tJUMPGE\t14,%%ADJA%o\n", n);
