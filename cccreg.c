@@ -288,8 +288,6 @@ creg(int to, int from, struct pcode * p, struct pcode * dguard, struct pcode * d
 	return crossfence(to, from, p, dguard,dstart);	/* Yeah, stop. */
 #endif
     if (dropsout(p)) {			/* in an alternate universe? */
-	if (from == R_RETVAL)		/* want this register saved, lose */
-		return 0;
 	return cregbefore (to, from, p, dguard, dstart);
     }
 
@@ -453,7 +451,9 @@ cregbefore(int to, int from, struct pcode * p, struct pcode * dguard, struct pco
     if (uptolab && uptolab == jumplab(p))	/* Moving past boundary? */
 	return crossfence(to, from, p,dguard,dstart);	/* Yeah, stop. */
 #endif
-    if ((from == R_RETVAL) && dropsout(p))	/* return uses AC1 */
+    /* A taken return edge can use AC1 implicitly.  Renaming either
+    ** from or into AC1 across it can destroy that result. */
+    if ((from == R_RETVAL || to == R_RETVAL) && dropsout(p))
 	return 0;
 
     switch (p->Ptype & PTF_ADRMODE) {
