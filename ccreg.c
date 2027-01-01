@@ -403,9 +403,9 @@ vrwiden(VREG *reg, int low)			/* Old existing register */
 	}
 
     /* Existing reg is in a real reg, see if neighbor is free */
-    if (regis[nreg->Vrloc] == NULL	/* New reg available? */
-      && vr1->Vrloc >= R_RETVAL		/* And pair is within range of */
-      && vr2->Vrloc <= r_maxnopreserve)	/* useable registers? FW 2A(47) */
+    if (vr1->Vrloc >= R_RETVAL && vr2->Vrloc <= r_maxnopreserve
+      && !(fnargkeepmask & (1 << nreg->Vrloc))
+      && regis[nreg->Vrloc] == NULL)
 	{
 	regis[nreg->Vrloc] = nreg;	/* Win!  Take the new reg */
 	return vr1;			/* and return */
@@ -851,6 +851,7 @@ rrdfind (void)
 	if (!vr->Vrflags)
             {
 	    if (((vr->Vrloc + 1) <= r_maxnopreserve) /* FW 2A(47) */
+		    && !(fnargkeepmask & (1 << (vr->Vrloc + 1)))
 		    && (regis[vr->Vrloc + 1] == NULL))
 		{
 		r = vr->Vrloc;
@@ -858,6 +859,7 @@ rrdfind (void)
 		return r;
 		}
 	    else if (((vr->Vrloc - 1) >= r_minnopreserve)
+		    && !(fnargkeepmask & (1 << (vr->Vrloc - 1)))
 		    && (regis[vr->Vrloc - 1] == NULL))
 		{
 		r = vr->Vrloc - 1;

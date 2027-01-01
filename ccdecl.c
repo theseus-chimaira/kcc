@@ -694,7 +694,7 @@ fn_abi_cast_call(NODE *n)
 ** visited nodes all disable the optimization.
 */
 enum abi_scan {
-    ABI_LEAF, ABI_DIMODE, ABI_REFS
+    ABI_LEAF, ABI_REGPAIR, ABI_REFS
 };
 
 /* Classify only the node layouts accepted by the existing ABI scans.
@@ -750,8 +750,14 @@ abi_scan(NODE *root, int mode, SYMBOL *sym, int limit, int *has_query)
         if (mode == ABI_LEAF) {
             if (op == N_FNCALL || fn_abi_cast_call(n)) return limit;
             if (op == Q_QUERY && has_query) *has_query = 1;
-        } else if (mode == ABI_DIMODE) {
+        } else if (mode == ABI_REGPAIR) {
             if (tisdimode(n->Ntype)) return limit;
+            /* Scalar integer division and unsigned multiplication also
+            ** require consecutive temporary accumulators. */
+            if (n->Ntype && tisinteg(n->Ntype) &&
+                (op == Q_DIV || op == Q_MOD || op == Q_ASDIV ||
+                 op == Q_ASMOD || ((op == Q_MPLY || op == Q_ASMPLY) &&
+                 tisunsign(n->Ntype)))) return limit;
         } else if (op == Q_IDENT && n->Nid == sym) {
             if (++count >= limit) return limit;
         }
@@ -776,9 +782,9 @@ fn_abi_leaf(NODE *root, int *has_query)
 }
 
 static int
-fn_abi_has_dimode(NODE *root)
+fn_abi_has_regpair(NODE *root)
 {
-    return abi_scan(root, ABI_DIMODE, NULL, 1, NULL);
+    return abi_scan(root, ABI_REGPAIR, NULL, 1, NULL);
 }
 
 /* FN_ABI_QUERY_NORMAL - Is this scalar ?: safe to merge in a normal AC?
@@ -1410,7 +1416,25 @@ promote_abi_params(SYMBOL *args, SYMBOL *fn, NODE *body)
     ** peephole coalescing.  No prologue copies or preserved-register saves
     ** are then required for the parameters.
     */
-    if (need <= 4 && !(nargs >= 3 && fn_abi_has_dimode(body))) {
+    /* Pair-heavy expressions need the volatile ACs for temporaries.
+    ** Bind all scalar parameters to preserved ACs when possible. */
+    if (nargs >= 3 && fn_abi_has_regpair(body)) {
+        if (_reg_count + nargs > fnregcap())
+            return;
+        for (s = args; s; s = s->Spmnext)
+            if (s->Sclass != SC_ARG)
+                return;
+        for (s = args; s; s = s->Spmnext) {
+            s->Sclass = SC_RARG;
+            s->Sreg = _reg_count + r_maxnopreserve + 1;
+            Reg_Id[_reg_count++] = s;
+            s->Sflags |= SF_ABIREG;
+        }
+        fnabidirect = 1;
+        return;
+    }
+
+    if (need <= 4) {
         int leaf, has_query, nsave;
 
         leaf = fn_abi_leaf(body, &has_query);

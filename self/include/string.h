@@ -3,9 +3,9 @@
 
 #include <stddef.h>
 
-int memcmp(void *, void *, size_t);
-void *memcpy(void *, void *, size_t);
-void *memmove(void *, void *, size_t);
+int memcmp(const void *, const void *, size_t);
+void *memcpy(void *, const void *, size_t);
+void *memmove(void *, const void *, size_t);
 void *memset(void *, int, size_t);
 char *strcat(char *, char *);
 char *strchr(char *, int);
