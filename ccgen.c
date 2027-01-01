@@ -494,6 +494,10 @@ genfunct (NODE* n)
 	    }
 	}
 
+#if HOST_UNIX && !HOST_DAIMOS
+    if (optfunctionsections)
+        outstr("\t.gcstart\n");
+#endif
     outmidef(n->Nleft->Nleft->Nid);	/* Output function label */
 
     if (curfn != n->Nleft->Nleft->Nid)
@@ -613,6 +617,13 @@ genfunct (NODE* n)
         (maxauto > 0 || _reg_count > 0 || fnindreg || fnsavescr || fnargregs > 0))
 	genretepilog(nsave);
     endcode ();				/* Wrap up code */
+#if HOST_UNIX && !HOST_DAIMOS
+    /* endcode emits this function's literals after its instructions. */
+    if (optfunctionsections) {
+        codeseg();
+        outstr("\t.gcend\n");
+    }
+#endif
 
     if (vrbfun) 
 	fprintf (outmsgs, "%d words\n", _word_cnt);

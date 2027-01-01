@@ -233,6 +233,9 @@ extern char *libpath;		/* -Lpath  for -l library files */
 
 /* General "extended syntax" switches */
 GEN_UNUSED_EXT int optinstrument; /* Parser-owned opt-in GNU instrumentation */
+#if HOST_UNIX && !HOST_DAIMOS
+EXT int optfunctionsections; /* Emit discardable TEXT regions in GAS output. */
+#endif
 EXT int
 				/* -O or -O=all	All optimizer flags */
     optpar,			/* -O=parse	Parse tree optimizations */

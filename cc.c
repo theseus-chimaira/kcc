@@ -421,6 +421,10 @@ main (int argc, char **argv)
 
     settgcpu(tgcpu);
 
+#if HOST_UNIX && !HOST_DAIMOS
+    if (optfunctionsections && asmdialect != ASM_GAS)
+        jerr("-ffunction-sections requires GAS/DAS output");
+#endif
 #if KCC_PHASE_CPP && defined(KCC_NATIVE_MERGED)
     if (daimos_driver_active &&
         (tgcpu!=TGCPU_PDP6 || tgits || asmdialect!=ASM_GAS))
@@ -622,6 +626,16 @@ cswitch (char *s, int *aac, char ***aav)
         optinstrument = 0;
         return 1;
     }
+#if HOST_UNIX && !HOST_DAIMOS
+    if (!strcmp(s, "-ffunction-sections")) {
+        optfunctionsections = 1;
+        return 1;
+    }
+    if (!strcmp(s, "-fno-function-sections")) {
+        optfunctionsections = 0;
+        return 1;
+    }
+#endif
     if (!strncmp(s, "-std=", 5)) {
 	cportlev(s + 5);
 	return 1;
